@@ -26,7 +26,7 @@ def test_every_landmark_says_how_it_is_known():
     assert len(rows) > 20
     for row in rows:
         assert row["kind"] in KINDS and row["evidence"] and row["certainty"] in ("確認", "目視", "推定位置", "実物なし")
-        assert -57 <= row["start"] <= row["end"] <= 3580
+        assert -57 <= row["start"] <= row["end"] <= 3605
 
 
 def test_wall_style_depends_on_place_and_side():

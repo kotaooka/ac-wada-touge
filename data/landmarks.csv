@@ -131,30 +131,18 @@ rail,3405,3447,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
 manhole,3431,3431,both,,0.1,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 edge,3443,3461,left,straight,,確認,オルソ画像。橋の所は真っすぐ
 edge,3443,3461,right,straight,,確認,オルソ画像。橋の所は真っすぐ
-norail,3447,3578,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+norail,3447,3602,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
 railing,3447,3456,left,blue,1.0,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 kerb,3447,3456,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 railing,3447,3456,right,blue,1.0,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 kerb,3447,3456,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
-pole,3448,3448,left,concrete lamp,0.5,確認,Mapillary (CC BY-SA) mura 2019-03-17
-clearing,3456,3578,right,,45,確認,東京都のオルソ画像。集落で杉が無い
-rail,3456,3478,left,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
-wall,3457,3508,right,masonry,1.3;0.05,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。高さと範囲は東京都の標高データの段差
-house,3461,3461,right,woodwall/roofing,1.0;8;7;4.0,確認,東京都のオルソ画像と標高データ。形は簡略
-house,3472,3472,right,whitewall/greywall,6;15;16;6,確認,東京都のオルソ画像と標高データ。形は簡略
-house,3475,3475,right,woodwall/roofing,1.0;17;2.2;3.3,確認,東京都のオルソ画像と標高データ。形は簡略
-edge,3478,3493,left,,,確認,同じ（オルソ画像）
-clearing,3478,3578,left,,18,確認,同じオルソ画像
-edge,3484,3502,right,,,確認,東京都のオルソ画像（CC BY 4.0）。道の横の庭や空き地を路面と取り違えていた
-house,3488,3488,left,greywall/redroof,1.5;5;3.5;2.8,確認,東京都のオルソ画像と標高データ。形は簡略
-mirror,3491,3491,left,orange,,確認,Mapillary (CC BY-SA) mura 2019-03-17
-pole,3492,3492,left,concrete lamp,0.5,確認,Mapillary (CC BY-SA) mura 2019-03-17
-grate,3496,3496,both,steel,,確認,Mapillary (CC BY-SA) mura 2019-03-17
-house,3499,3499,right,whitehouse/roofing,4;10;9;5.5,確認,東京都のオルソ画像と標高データ。形は簡略
-house,3506,3506,left,woodhouse/redroof,3.5;10;6;4.6,確認,東京都のオルソ画像と標高データ。形は簡略
-edge,3507,3518,left,,,確認,同じ（オルソ画像）
-mirror,3512,3512,right,orange,,確認,Mapillary (CC BY-SA) mura 2019-03-17
-pole,3524,3524,left,concrete,0.5,確認,Mapillary (CC BY-SA) mura 2019-03-17
-house,3540,3540,left,woodhouse/roofing,3.6;12;6;6.2,確認,東京都のオルソ画像と標高データ。形は簡略
-barrier,3572,3572,both,concrete,,実物なし,ふもと側の道の終わりの車止め
-shoulder,3456,3479,left,,0.7,確認,ユーザーが示した写真。ガードレールの足元がコンクリートの帯
+pole,3448,3448,left,concrete,0.5,確認,Mapillary (CC BY-SA) mura 2019-03-17
+rail,3456,3472,left,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+wall,3457,3483,right,v_stone,1.3;0.05,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。高さと範囲は東京都の標高データの段差
+mirror,3490,3490,left,orange,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+grate,3492,3492,both,steel,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+mirror,3507,3507,right,orange,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+shoulder,3456,3478,left,,0.7,確認,ユーザーが示した写真。ガードレールの足元がコンクリートの帯
+norail,3479,3602,left,,,確認,ユーザーが示した写真（2024年5月）。集落にはガードレールが無い
+barrier,3598,3598,both,concrete,,実物なし,ふもと側の道の終わりの車止め
+wall,3491,3506,right,v_stone,0.95;0.1,確認,ユーザーが示した写真（2024年5月）。上にコンクリートの縁がある低い石垣

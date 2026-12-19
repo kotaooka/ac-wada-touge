@@ -156,6 +156,13 @@ def ease_jolts(z, step, limit=0.3, length=3.0, reach=2.0, speed=50 / 3.6):
     return np.where(weight > 0, z * (1 - weight) + smooth * weight, z)
 
 
+def ease(path, first, last, sigma=2.5):
+    out = path.copy()
+    first, last = max(first, 1), min(last, len(path) - 1)
+    out[first:last] = gaussian_filter1d(path, sigma, axis=0, mode="nearest")[first:last]
+    return out
+
+
 def bridge_edge(line, edge, start, end, straight=False):
     s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
     i, j = np.searchsorted(s, [start, end])
@@ -167,7 +174,7 @@ def bridge_edge(line, edge, start, end, straight=False):
     if straight:
         out = edge.copy()
         out[i : j + 1] = np.linspace(a, b, j - i + 1)
-        return out
+        return ease(ease(out, i - lead, i), j + 1, j + lead)
     ways = [(edge[i] - edge[i - lead]), (edge[j + lead] - edge[j])]
     p, q = (w / np.hypot(*w) * reach for w in ways)
     t = np.linspace(0, 1, 4 * (j - i) + 1)[:, None]
@@ -179,7 +186,43 @@ def bridge_edge(line, edge, start, end, straight=False):
     return out
 
 
-def extract_road(dem, line, rounds=6, across=17, fixes=()):
+def crossing(at, way, edge, reach=12.0):
+    p, d = edge[:-1], np.diff(edge, axis=0)
+    cross = way[0] * d[:, 1] - way[1] * d[:, 0]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = ((p[:, 0] - at[0]) * d[:, 1] - (p[:, 1] - at[1]) * d[:, 0]) / cross
+        u = ((p[:, 0] - at[0]) * way[1] - (p[:, 1] - at[1]) * way[0]) / cross
+    t = t[(u >= -1e-9) & (u <= 1 + 1e-9) & (t > 0) & (t < reach)]
+    return at + way * t.min() if len(t) else np.full(2, np.nan)
+
+
+def between(left, right):
+    right = smooth_line(resample(right, STEP), 2)
+    left = smooth_line(resample(left, STEP), 2)
+    near = np.hypot(*(right[:, None] - left[None]).transpose(2, 0, 1)).argmin(1)
+    near = np.maximum.accumulate(near)
+    line = smooth_line(resample((right + left[near]) / 2, STEP), 5)
+    n = left_normal(line)
+    a = np.array([crossing(p, way, left) for p, way in zip(line, n)])
+    b = np.array([crossing(p, -way, right) for p, way in zip(line, n)])
+    ok = np.isfinite(a).all(1) & np.isfinite(b).all(1)
+    if not ok[4:-4].all():
+        raise ValueError("the drawn edges do not face each other")
+    return line[ok], a[ok], b[ok]
+
+
+def redraw_end(line, left, right, drawn, blend=10):
+    centre, a, b = between(*drawn)
+    i = int(np.hypot(*(line - centre[0]).T).argmin())
+    keep = i - 1
+    k = np.linspace(0, 1, blend)[:, None]
+    k = k * k * (3 - 2 * k)
+    for new, old in ((centre, line), (a, left), (b, right)):
+        new[:blend] += (old[i] - new[0]) * (1 - k)
+    return tuple(ease(np.vstack([old[:keep], new]), keep - 14, keep + 14, 4) for old, new in ((line, centre), (left, a), (right, b)))
+
+
+def extract_road(dem, line, rounds=6, across=17, fixes=(), drawn=None):
     line = smooth_line(resample(np.asarray(line, float), STEP), 4)
     offsets = np.arange(-REACH, REACH + FINE / 2, FINE)
     for r in range(rounds):
@@ -206,6 +249,9 @@ def extract_road(dem, line, rounds=6, across=17, fixes=()):
             left = bridge_edge(line, left, start, end, straight)
         else:
             right = bridge_edge(line, right, start, end, straight)
+    if drawn is not None:
+        line, left, right = redraw_end(line, left, right, drawn)
+        good = np.r_[good, np.ones(max(len(line) - len(good), 0), bool)][: len(line)]
     along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
     line = (left + right) / 2
     f = np.linspace(0, 1, across)

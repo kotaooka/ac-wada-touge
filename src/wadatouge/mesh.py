@@ -100,7 +100,9 @@ def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads
     ]
     edges3 = np.concatenate([sides[0], sides[1], *(x[1:-1] for x in sides[2:])])
     for pad in pads:
-        rim = dense_edge(np.c_[np.vstack([pad["polygon"], pad["polygon"][:1]]), np.full(len(pad["polygon"]) + 1, pad["z"])])
+        rim = dense_edge(np.c_[np.vstack([pad["polygon"], pad["polygon"][:1]]), np.zeros(len(pad["polygon"]) + 1)])
+        rim[:, 2] = dem.sample(rim[:, 0], rim[:, 1]) if pad["z"] is None else pad["z"]
+        rim = rim[np.isfinite(rim[:, 2])]
         near, _ = cKDTree(edges3[:, :2]).query(rim[:, :2])
         edges3 = np.concatenate([edges3, rim[(near > 0.35) & ~inside_road(road, rim[:, :2])]])
     edges3 = edges3[np.unique(np.round(edges3[:, :2], 4), axis=0, return_index=True)[1]]
@@ -110,6 +112,8 @@ def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads
     g = g[~inside_road(road, g)]
     z = dem.sample(g[:, 0], g[:, 1])
     for pad in pads:
+        if pad["z"] is None:
+            continue
         z[inside_polygon(g, pad["polygon"])] = pad["z"]
     keep = np.isfinite(z)
     g, z = g[keep], z[keep]

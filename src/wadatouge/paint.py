@@ -99,14 +99,16 @@ def paint(field, key, pixels=2048, coarse=256):
     gap = np.abs(off) - half
 
     litter = smooth(-gap + 0.25 * mid + 0.12 * small, 0.62, 0.0)
-    moss = 0.6 * smooth(-gap + 0.3 * mid + 0.2 * small, 0.32, 0.0) * smooth(big, 0.2, 1.3)
+    town = smooth(s, 3448, 3470)
+    litter = litter * (1 - 0.75 * town)
+    moss = (0.6 - 0.5 * town) * smooth(-gap + 0.3 * mid + 0.2 * small, 0.32, 0.0) * smooth(big, 0.2, 1.3)
     wheel = np.exp(-(((np.abs(off) - 0.75) / 0.33) ** 2))
     middle = np.exp(-((off / 0.3) ** 2)) * smooth(mid + big * 0.5, 0.2, 1.4)
     patch_row = np.sin(s / 11.0 + 2 * np.sin(s / 37.0))
     patch = smooth(patch_row, 0.90, 0.905) * (off > -0.2 * half) * trusted
     cracks = crack_lines(s, off, east, north) * trusted
     tone = 0.43 + 0.018 * big + 0.016 * mid + 0.014 * small + 0.014 * grain + 0.022 * wheel - 0.05 * patch
-    tone = tone * (1 - 0.35 * cracks)
+    tone = (tone + 0.06 * town) * (1 - 0.35 * cracks)
     stain = smooth(noise(east, north, 1.5, 14) + 0.6 * small, 1.2, 2.2)
     tone = tone * (1 - 0.18 * stain)
     damp = smooth(noise(east, north, 3.2, 16) + 0.35 * mid, 1.1, 1.5) * smooth(-gap, 0.1, 0.8)
