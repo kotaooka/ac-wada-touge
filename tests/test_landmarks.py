@@ -4,13 +4,12 @@ from test_road import synthetic
 
 from wadatouge.landmarks import (
     KINDS,
+    barrier,
     box,
     clear_walls,
     grate,
     load,
     mirror,
-    monument,
-    shelter,
     wall_style,
 )
 from wadatouge.road import extract_road
@@ -26,8 +25,8 @@ def test_every_landmark_says_how_it_is_known():
     rows = load("data/landmarks.csv")
     assert len(rows) > 20
     for row in rows:
-        assert row["kind"] in KINDS and row["evidence"] and row["certainty"] in ("確認", "目視", "推定位置")
-        assert 0 <= row["start"] <= row["end"] <= 3560
+        assert row["kind"] in KINDS and row["evidence"] and row["certainty"] in ("確認", "目視", "推定位置", "実物なし")
+        assert -57 <= row["start"] <= row["end"] <= 3580
 
 
 def test_wall_style_depends_on_place_and_side():
@@ -68,13 +67,6 @@ def test_trees_are_moved_out_of_built_walls(road):
     assert np.allclose(moved[1], spots[1])
 
 
-@pytest.mark.parametrize("make,tall", [(monument, 2.5), (shelter, 2.2)])
-def test_pass_top_buildings_stand_clear_of_the_road(road, make, tall):
-    parts = make(road, 100, "right", origin=(0.0, 0.0))
-    p = np.concatenate([q[0] for q in parts.values()])
-    d = np.hypot(road.centre[:, None, 0] - p[:, 0], road.centre[:, None, 1] + p[:, 2])
-    assert (d.min(0) > road.width[d.argmin(0)] / 2 + 0.2).all()
-    assert tall < np.ptp(p[:, 1]) < 4.5
 
 
 def test_box_faces_point_outwards():
@@ -82,3 +74,13 @@ def test_box_faces_point_outwards():
     face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
     middle = p[t].mean(1) - [0, 0.5, 0]
     assert ((face * middle).sum(1) > 0).all() and ((face * n[t[:, 0]]).sum(1) > 0).all()
+
+
+def test_end_barrier_spans_the_road(road):
+    p = barrier(road, 200, 0.0, origin=(0.0, 0.0))["concrete"][0]
+    i = np.argmin(abs(road.s - 200))
+    along = road.centre[i + 2] - road.centre[i - 2]
+    across = np.array([-along[1], along[0]]) / np.hypot(*along)
+    reach = (np.c_[p[:, 0], -p[:, 2]] - road.centre[i]) @ across
+    assert reach.min() < -road.width[i] / 2 and reach.max() > road.width[i] / 2
+    assert p[:, 1].max() > road.heights[i].max() + 0.6

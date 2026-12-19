@@ -69,7 +69,17 @@ def dense_edge(points, longest=0.45):
     return np.concatenate([*parts, points[-1:]])
 
 
-def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0))):
+def inside_polygon(points, polygon):
+    p, q = np.asarray(points, float), np.asarray(polygon, float)
+    hit = np.zeros(len(p), bool)
+    for a, b in zip(q, np.roll(q, -1, 0)):
+        cross = (a[1] > p[:, 1]) != (b[1] > p[:, 1])
+        run = np.divide(b[0] - a[0], b[1] - a[1]) if a[1] != b[1] else 0.0
+        hit ^= cross & (p[:, 0] < run * (p[:, 1] - a[1]) + a[0])
+    return hit
+
+
+def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads=()):
     lo, hi = road.centre.min(0) - rings[-1][0], road.centre.max(0) + rings[-1][0]
     tree = cKDTree(road.centre)
     clouds = []
@@ -89,12 +99,18 @@ def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0))):
         dense_edge(np.c_[road.position([0, 1])[-1], road.heights[-1, [0, -1]]]),
     ]
     edges3 = np.concatenate([sides[0], sides[1], *(x[1:-1] for x in sides[2:])])
+    for pad in pads:
+        rim = dense_edge(np.c_[np.vstack([pad["polygon"], pad["polygon"][:1]]), np.full(len(pad["polygon"]) + 1, pad["z"])])
+        near, _ = cKDTree(edges3[:, :2]).query(rim[:, :2])
+        edges3 = np.concatenate([edges3, rim[(near > 0.35) & ~inside_road(road, rim[:, :2])]])
     edges3 = edges3[np.unique(np.round(edges3[:, :2], 4), axis=0, return_index=True)[1]]
     edges = edges3[:, :2]
     d, _ = cKDTree(edges).query(g, distance_upper_bound=0.35)
     g = g[~np.isfinite(d)]
     g = g[~inside_road(road, g)]
     z = dem.sample(g[:, 0], g[:, 1])
+    for pad in pads:
+        z[inside_polygon(g, pad["polygon"])] = pad["z"]
     keep = np.isfinite(z)
     g, z = g[keep], z[keep]
     xy = np.concatenate([edges, g])

@@ -32,7 +32,15 @@ wall,3290,3350,left,concrete,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の
 mirror,3384,3384,right,orange,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14 の 3384 m 付近
 wall,3375,3412,left,masonry,確認,同上。民家の石垣
 wall,3430,3475,left,concrete,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 3458 m 付近。高いコンクリートの擁壁
-monument,16,16,left,granite,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 22 m 付近。大きな石碑。実在は確認、位置は数 m ずれうる。碑文は入れない
-shelter,9,9,right,wood,推定位置,同上。屋根つきの休憩所とベンチ。実在は確認、位置と大きさは推定
 wall,322,375,right,net,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 358 m 付近。苔むしたネット張りの崖。前後の長さは推定
 kerb,840,900,right,concrete,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14 の 860 m 付近。ガードレールの下の縁石。前後の長さは推定
+barrier,3572,3572,both,concrete,実物なし,ふもと側の道の終わりの車止め
+summit,0,0,both,pass_gate,推定位置,位置は Wikimedia Commons Wada_pass_01.JPG のカメラ位置の計算と国土地理院の航空写真（誤差は数 m）。形と文はユーザーが示した写真
+summit,0,0,both,teahouse,確認,位置と屋根の高さは東京都の航空写真と点群。形は高尾山マガジン blog/8909 と tamata2.com の写真を目で見た
+summit,0,0,both,monument,確認,位置は東京都の点群と Wikimedia Commons Wada_pass_01.JPG。形と文字は Wada_pass_03.JPG。大きさは Wada_pass_01 から計算（誤差は 1 割ほど）
+summit,0,0,both,kerbs,推定位置,縁石は東京都の航空写真。低い壁は高尾山マガジン blog/8909 の写真。奥の石積みの長さは推定
+summit,0,0,both,manhole,確認,東京都の航空写真に写っている
+summit,0,0,both,toilet,推定位置,位置は Wikimedia Commons Wada_pass_01.JPG から計算。形は tozanguchinavi.com trailhead-678 の写真
+summit,0,0,both,trail,推定位置,階段は東京都の点群と tamata2.com の写真。車止めは高尾山マガジン blog/8909 の写真
+rail,-56,-40,left,,推定位置,Wada_pass_01.JPG とユーザーが示した写真。ゲートの先の右側
+wall,-57,14,left,bank,確認,石碑の裏は草と土の斜面。Wikimedia Commons Wada_pass_03.JPG

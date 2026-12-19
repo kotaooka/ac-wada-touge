@@ -17,7 +17,7 @@ def road():
 
 
 SHORT = {
-    "downhill": dict(LAYOUTS["downhill"], start=40, finish=230, pit=30, spacing=6),
+    "downhill": dict(LAYOUTS["downhill"], start=40, finish=230, pit=30, spacing=6, spawn="road"),
     "uphill": dict(LAYOUTS["uphill"], start=240, finish=40, pit=252, spacing=6),
 }
 
@@ -81,4 +81,4 @@ def test_timed_section_starts_and_ends_at_the_gate():
     up, down = LAYOUTS["uphill"], LAYOUTS["downhill"]
     assert up["start"] == down["finish"] == gate["start"]
     assert up["finish"] == down["start"]
-    assert 5 <= up["pit"] - up["start"] <= 10
+    assert 20 <= up["pit"] - up["start"] <= 40

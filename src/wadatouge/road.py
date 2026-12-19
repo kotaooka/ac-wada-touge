@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d, median_filter
+from scipy.ndimage import gaussian_filter1d, maximum_filter1d, median_filter
 
 STEP = 0.5
 REACH = 9.0
@@ -107,6 +107,8 @@ class Road:
     right: np.ndarray
     heights: np.ndarray
     filled: np.ndarray
+    start: float = 0.0
+    top: tuple | None = None
 
     @property
     def width(self):
@@ -114,7 +116,7 @@ class Road:
 
     @property
     def s(self):
-        return np.r_[0, np.cumsum(np.hypot(*np.diff(self.centre, axis=0).T))]
+        return self.start + np.r_[0, np.cumsum(np.hypot(*np.diff(self.centre, axis=0).T))]
 
     def surface(self, fractions):
         t = np.linspace(0, 1, self.heights.shape[1])
@@ -136,6 +138,19 @@ def calm_surface(z, step, length=2.0, most=0.12):
     base = gaussian_filter1d(level, length / step, mode="nearest")[:, None]
     base = base + gaussian_filter1d(tilt, 1.5 * length / step, mode="nearest")[:, None] * x
     return gaussian_filter1d(base + np.clip(z - base, -most, most), length / step, axis=0, mode="nearest")
+
+
+def ease_jolts(z, step, limit=0.3, length=3.0, reach=2.0, speed=50 / 3.6):
+    jolt = np.abs(np.gradient(np.gradient(z, step, axis=0), step, axis=0)) * speed**2 / 9.81
+    rough = jolt[:, 2:-2].max(1) > limit
+    near = maximum_filter1d(rough.astype(float), int(2 * reach / step) + 1)
+    weight = gaussian_filter1d(near, 2 / step)[:, None]
+    pad = int(5 * length / step)
+    k = np.arange(1, pad + 1)[:, None]
+    before = z[0] - (z[4] - z[0]) / 4 * k[::-1]
+    after = z[-1] + (z[-1] - z[-5]) / 4 * k
+    smooth = gaussian_filter1d(np.vstack([before, z, after]), length / step, axis=0)[pad:-pad]
+    return np.where(weight > 0, z * (1 - weight) + smooth * weight, z)
 
 
 def extract_road(dem, line, rounds=6, across=17):
@@ -170,5 +185,5 @@ def extract_road(dem, line, rounds=6, across=17):
     for j in range(across):
         ok = ~missing[:, j]
         z[:, j] = fill(z[:, j], ok)
-    z = calm_surface(gaussian_filter1d(z, 1.0, axis=1, mode="nearest"), STEP)
+    z = ease_jolts(calm_surface(gaussian_filter1d(z, 1.0, axis=1, mode="nearest"), STEP), STEP)
     return Road(line, left, right, z, missing.any(1) | ~good)

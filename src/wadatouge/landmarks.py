@@ -8,7 +8,7 @@ from .mesh import to_track
 from .roadside import outward
 from .scenery import join, tube
 
-KINDS = ("wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "monument", "shelter")
+KINDS = ("wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit")
 
 
 def load(path):
@@ -162,26 +162,13 @@ def box(base, along, size, tilt=0.0):
     return np.concatenate(points), np.concatenate(uvs), np.concatenate(normals), np.concatenate(tris)
 
 
-def monument(road, s, side, origin=ORIGIN):
-    foot, facing, _ = stand(road, s, side, 1.3, origin)
-    along = np.cross([0, 1, 0], facing)
-    plinth = box(foot - [0, 0.3, 0], along, (1.5, 0.95, 0.9))
-    slab = box(foot + [0, 0.65, 0], along, (0.95, 2.5, 0.28))
-    return {"granite": join([plinth, slab])}
 
-
-def shelter(road, s, side, origin=ORIGIN, long=6.0, deep=2.4):
-    foot, facing, _ = stand(road, s, side, 2.2 + deep / 2, origin)
-    along = np.cross([0, 1, 0], facing)
-    wood = []
-    for x in (-long / 2 + 0.15, 0, long / 2 - 0.15):
-        for y in (-deep / 2 + 0.15, deep / 2 - 0.15):
-            wood.append(box(foot + along * x + facing * y - [0, 0.3, 0], along, (0.12, 2.6, 0.12)))
-    for x in (-long / 4, long / 4):
-        wood.append(box(foot + along * x + [0, 0.66, 0], along, (1.8, 0.07, 0.75)))
-        wood.append(box(foot + along * x, along, (0.12, 0.66, 0.5)))
-        for y in (-0.7, 0.7):
-            wood.append(box(foot + along * x + facing * y + [0, 0.36, 0], along, (1.8, 0.06, 0.3)))
-            wood.append(box(foot + along * x + facing * y, along, (0.1, 0.36, 0.25)))
-    roof = box(foot + [0, 2.35, 0], along, (long + 0.7, 0.07, deep + 0.7))
-    return {"wood": join(wood), "roofing": roof}
+def barrier(road, s, ahead, origin=ORIGIN, length=2.0, count=13):
+    i = int(np.clip(np.argmin(abs(road.s - s)), 2, len(road.s) - 3))
+    track = to_track(np.c_[road.centre, road.heights.mean(1)], origin)
+    way = (track[i + 2] - track[i - 2]) * [1, 0, 1]
+    way /= np.linalg.norm(way)
+    across = np.cross(way, [0, 1, 0])
+    middle = track[i] + way * ahead
+    blocks = [box(middle + across * length * (k - (count - 1) / 2) - [0, 1.0, 0], across, (length - 0.06, 1.9, 0.5)) for k in range(count)]
+    return {"concrete": join(blocks)}

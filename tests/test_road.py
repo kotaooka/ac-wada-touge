@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from wadatouge.grid import Raster
-from wadatouge.road import calm_surface, extract_road
+from wadatouge.road import calm_surface, ease_jolts, extract_road
 
 CELL = 0.25
 
@@ -94,3 +94,15 @@ def test_bank_caught_at_the_edge_does_not_lift_the_road():
     z = np.zeros((300, 17))
     z[140:150, 14:] = 1.4
     assert np.abs(calm_surface(z, 0.5)).max() < 0.13
+
+
+def test_a_lone_hump_is_eased_and_the_rest_is_left_alone():
+    s = np.arange(0, 300, 0.5)
+    slope = np.repeat((-0.1 * s)[:, None], 17, axis=1)
+    hump = 0.09 * np.exp(-(((s - 150) / 2.5) ** 2))[:, None]
+    z = slope + hump
+    eased = ease_jolts(z, 0.5)
+    jolt = np.abs(np.gradient(np.gradient(eased, 0.5, axis=0), 0.5, axis=0)) * (50 / 3.6) ** 2 / 9.81
+    assert jolt.max() < 0.2
+    assert np.array_equal(eased[s < 120], z[s < 120]) and np.array_equal(eased[s > 180], z[s > 180])
+    assert np.abs(eased - slope).max() < 0.09

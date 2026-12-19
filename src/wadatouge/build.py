@@ -11,11 +11,11 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
-from . import landmarks, roadside, scenery, walls
+from . import landmarks, roadside, scenery, summit, walls
 from . import paint as painting
 from .grid import ORIGIN
 from .kn5 import Material, Mesh
-from .mesh import road_meshes, settle, split_by_chunk, to_track
+from .mesh import inside_polygon, road_meshes, settle, split_by_chunk, to_track
 from .paint import Field, paint, tile_keys, tile_uv
 from .texture import dds
 
@@ -96,10 +96,13 @@ def asset_textures(assets, branches):
     metal, rust = metal / metal.std(), np.clip(rust / rust.std() - 1.2, 0, 1)
     drip = np.linspace(0.92, 1.06, 256)[:, None]
     steel = (np.array([176, 168, 140]) * (drip + 0.05 * metal)[..., None]) * (1 - 0.6 * rust[..., None]) + np.array([92, 66, 44]) * 0.6 * rust[..., None]
-    for name, picture in {**walls.pictures(ph), **walls.signs(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "meiryob.ttc")}.items():
+    font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "meiryob.ttc"
+    for name, picture in {**walls.pictures(ph), **walls.signs(font), **walls.summit_pictures(font)}.items():
         out[f"{name}.dds"] = dds(picture)
+    worn = detail(ph / "worn_asphalt" / "Diffuse.jpg", keep=0.5, level=0.5)
+    out["lot.dds"] = dds(Image.fromarray((np.asarray(worn.convert("RGB")) * [0.80, 0.79, 0.77]).astype(np.uint8)))
     out["grate.dds"] = dds(walls.steel_grate())
-    for name, colour in (("orange", (205, 84, 22)), ("steel", (128, 126, 120)), ("wood", (112, 70, 44)), ("granite", (118, 118, 114)), ("roofing", (74, 66, 62)), ("mirror", (150, 168, 180))):
+    for name, colour in (("orange", (205, 84, 22)), ("steel", (128, 126, 120)), ("mirror", (150, 168, 180))):
         out[f"{name}.dds"] = dds(Image.new("RGB", (16, 16), colour))
     out["rail.dds"] = dds(Image.fromarray(np.clip(steel, 0, 255).astype(np.uint8)))
     for name, cells in (("fern", "fern_02"),):
@@ -145,8 +148,9 @@ def field_tangent(road):
     return t / np.linalg.norm(t, axis=1, keepdims=True)
 
 
-def ground(road, dem, points, tris, cache, rows=()):
+def ground(road, dem, points, tris, cache, rows=(), pads=()):
     materials, meshes, jobs = [], [], {}
+    lots = summit.gravel(road) if pads else []
     origin = ORIGIN
     for mesh in road_meshes(road, origin, length=100):
         world = np.c_[mesh.points[:, 0] + origin[0], origin[1] - mesh.points[:, 2], mesh.points[:, 1]]
@@ -158,7 +162,14 @@ def ground(road, dem, points, tris, cache, rows=()):
     d, i = cKDTree(road.centre).query(points[:, :2][tris].mean(1))
     track = to_track(points, origin)
     whole = Mesh("x", track, track[:, [0, 2]], tris, "x").normals()
-    near = d < NEAR
+    paved = np.zeros(len(tris), bool)
+    for lot in lots:
+        paved |= inside_polygon(points[:, :2][tris].mean(1), lot)
+    for _, used, local in split_by_chunk(points, tris[paved], np.zeros(paved.sum(), int)):
+        meshes.append(Mesh(f"1ROAD_LOT_{len(meshes):03d}", track[used], track[used][:, [0, 2]] / 3.1, local, "lot", normal=whole[used]))
+    if lots:
+        materials.append(Material("lot", "ksPerPixel", {**PLAIN, "ksAmbient": 0.17, "ksDiffuse": 0.17}, {"txDiffuse": "lot.dds"}))
+    near = (d < NEAR) & ~paved
     cut = track[tris]
     face = np.cross(cut[:, 1] - cut[:, 0], cut[:, 2] - cut[:, 0])
     face /= np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-9)
@@ -168,9 +179,10 @@ def ground(road, dem, points, tris, cache, rows=()):
     style = landmarks.wall_style(rows, road.s[i], lean[:, 0] * offset[:, 1] - lean[:, 1] * offset[:, 0] > 0)
     beyond = d - road.width[i] / 2
     rise = points[:, 2][tris].mean(1) - road.heights[i].mean(1)
-    built = near & (style != "cliff") & (face[:, 1] < 0.8) & (beyond < 9) & (rise > -0.1) & (rise < 7)
+    planted = near & (style == "bank")
+    built = near & (style != "cliff") & ~planted & (face[:, 1] < 0.8) & (beyond < 9) & (rise > -0.1) & (rise < 7)
     style[~built] = "cliff"
-    steep = near & (face[:, 1] < 0.56) & (beyond < 14)
+    steep = near & ~planted & (face[:, 1] < 0.56) & (beyond < 14)
     style[near & ~built & ~steep] = "ground"
     style[near] = settle(tris[near], style[near])
     cliff = near & (style != "ground")
@@ -185,7 +197,7 @@ def ground(road, dem, points, tris, cache, rows=()):
             uv = np.c_[along / walls.METRES, -slope / walls.METRES]
             meshes.append(Mesh(f"1GROUND_{kind.upper()}_{chunk:02d}_{len(meshes):03d}", track[used], uv, local, str(kind), normal=whole[used]))
     near &= ~cliff
-    far = ~near & ~cliff
+    far = ~near & ~cliff & ~paved
     for key, used, local in by_tile(points, tris[near], tile_keys(points[tris[near]].mean(1))):
         key = tuple(int(x) for x in key)
         jobs.setdefault(key, False)
@@ -213,8 +225,9 @@ def ground(road, dem, points, tris, cache, rows=()):
     return materials, meshes, textures
 
 
-def trees(road, dem, table, seed=3, rows=()):
+def trees(road, dem, table, seed=3, rows=(), pads=()):
     rng = np.random.default_rng(seed)
+    table = np.vstack([table[~summit.covered(table[:, :2], pads, 1.6)], *([summit.cherry(road)] if pads else [])])
     d, i = cKDTree(road.centre).query(table[:, :2])
     close = d < road.width[i] / 2 + 1.5
     spots = np.concatenate([table[~close], np.c_[scenery.keep_off_road(road, table[close, :2], 1.0), table[close, 2]]]) if close.any() else table
@@ -331,20 +344,20 @@ def plant_shapes(folder, most=1300):
     return shapes
 
 
-def undergrowth(road, dem, assets, seed=21, per_metre=0.33):
+def undergrowth(road, dem, assets, seed=21, per_metre=0.33, pads=()):
     rng = np.random.default_rng(seed)
     kinds = {"fern": ("fern_02", 1.5)}
     shapes = {k: plant_shapes(Path(assets) / folder, 900) for k, (folder, _) in kinds.items()}
     groups = {}
     for side in ("left", "right"):
         edge, out, _ = roadside.outward(road, side)
-        count = int(road.s[-1] * per_metre)
+        count = int((road.s[-1] - road.s[0]) * per_metre)
         i = rng.integers(4, len(road.s) - 4, count)
         away = 0.5 + rng.gamma(1.6, 0.9, count)
         spot = edge[i] + out[i] * away[:, None]
         z = dem.sample(*spot.T)
         clear = cKDTree(road.centre).query(spot)
-        good = np.isfinite(z) & (clear[0] > road.width[clear[1]] / 2 + 0.3)
+        good = np.isfinite(z) & (clear[0] > road.width[clear[1]] / 2 + 0.3) & ~summit.covered(spot, pads, 0.4)
         where = to_track(np.c_[spot, np.nan_to_num(z) - 0.04], ORIGIN)
         for k in np.flatnonzero(good):
             kind = rng.choice(list(kinds), p=(1.0,))
@@ -372,18 +385,22 @@ def objects(road, rows):
             made = landmarks.monument(road, row["start"], row["side"])
         elif row["kind"] == "shelter":
             made = landmarks.shelter(road, row["start"], row["side"])
+        elif row["kind"] == "barrier":
+            made = landmarks.barrier(road, row["start"], 0.0)
+        elif row["kind"] == "summit":
+            made = summit.PARTS[row["style"]](road)
         elif row["kind"] == "kerb":
             made = {"concrete": roadside.kerb(road, row["side"], row["start"], row["end"])}
         else:
             continue
         for material, part in made.items():
             groups.setdefault(material, []).append(part)
-    names = {"grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB", "granite": "1WALL_STONE", "wood": "1WALL_WOOD"}
+    names = {"grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT"}
     meshes = [m for k, parts in groups.items() for m in scenery.merge(names.get(k, f"OBJ_{k}"), k, parts)]
     paint = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0.2, "ksSpecularEXP": 30}
     materials = []
     for k in groups:
-        if k == "concrete":
+        if k in ("concrete", "masonry"):
             continue
         if k == "mirror":
             values = {**paint, "ksSpecular": 0.6, "ksSpecularEXP": 200, "fresnelC": 0.75, "fresnelEXP": 1, "fresnelMaxLevel": 0.9, "isAdditive": 0}

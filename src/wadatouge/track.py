@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+from . import summit
 from .grid import ORIGIN
 from .kn5 import Kn5, Node, write_kn5
 from .mesh import to_track
@@ -17,12 +18,12 @@ LAYOUTS = {
     "downhill": {
         "title": "Wada Pass - Downhill",
         "text": "和田峠（標高 約 690 m）からふもとのゲートへ下る。",
-        "start": 34.0, "finish": 3190.0, "pit": 28.0, "spacing": 6.5, "sign": 1,
+        "start": 34.0, "finish": 3190.0, "pit": 28.0, "spacing": 6.5, "sign": 1, "spawn": "lot",
     },
     "uphill": {
         "title": "Wada Pass - Uphill",
         "text": "ふもとのゲートから和田峠（標高 約 690 m）へ上る。",
-        "start": 3190.0, "finish": 34.0, "pit": 3197.0, "spacing": 7.0, "sign": -1,
+        "start": 3190.0, "finish": 34.0, "pit": 3218.0, "spacing": 7.0, "sign": -1,
     },
 }
 CREDITS = (
@@ -60,10 +61,13 @@ def place(road, s, fraction, origin, lift=0.0, sign=1):
 def layout_nodes(road, layout, origin=ORIGIN):
     sign = layout["sign"]
     out = []
-    for i in range(PITS):
-        p, d = place(road, layout["pit"] - sign * i * layout["spacing"], 0.5, origin, 0.5, sign)
+    if layout.get("spawn") == "lot":
+        spots = summit.parking_spots(road, PITS, origin)
+    else:
+        spots = [place(road, layout["pit"] - sign * i * layout["spacing"], 0.5, origin, 0.5, sign) for i in range(PITS)]
+    for i, (p, d) in enumerate(spots):
         out += [Node(f"AC_PIT_{i}", frame(p, d)), Node(f"AC_START_{i}", frame(p, d))]
-    p, d = place(road, layout["pit"], 0.5, origin, 0.5, sign)
+    p, d = spots[0]
     out.append(Node("AC_HOTLAP_START_0", frame(p, d)))
     for kind in ("start", "finish"):
         for side in "LR":
