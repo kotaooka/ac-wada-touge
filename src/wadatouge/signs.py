@@ -594,15 +594,24 @@ def tagged_wall(road, side, start, end, high=2.0, low=0.42, origin=ORIGIN):
     k = np.arange(n - 1)
     t = np.concatenate([np.c_[k, k + 1, k + n + 1], np.c_[k, k + n + 1, k + n]])
     faces = []
+    rng = np.random.default_rng(int(start))
+    reach = s - s[0]
+    knots = np.arange(0, reach[-1] + 3.0, 3.0)
+    rise = np.interp(reach, knots, rng.uniform(-0.28, 0.12, len(knots)))
+    lean = np.interp(reach, knots, rng.uniform(-0.3, 0.22, len(knots)))
+    dent = reach[-1] * 0.58
+    rise -= 0.75 * np.clip(1 - np.abs(reach - dent) / 2.2, 0, 1)
+    lean += 0.45 * np.clip(1 - np.abs(reach - dent) / 2.2, 0, 1)
+    top = UP * (low + high + rise)[:, None] + facing * lean[:, None]
     for sign in (1, -1):
         base = path + facing * 0.03 * sign
-        p = np.concatenate([base + UP * (low - 0.9), base + UP * (low + high)])
+        p = np.concatenate([base + UP * (low - 0.9), base + top])
         along = u if (np.cross(UP, facing[0]) @ (path[-1] - path[0])) > 0 else 1 - u
         uv = np.concatenate([np.c_[along, np.ones(n)], np.c_[along, np.zeros(n)]])
         normal = np.tile(facing * sign, (2, 1))
         out = (np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]) * normal[t[:, 0]]).sum(1).mean() > 0
         faces.append((p, uv, normal, t if out else t[:, ::-1]))
-    return {"tagwall": join(faces), "steel": pipe(path + UP * (low + high), 0.035, 6)}
+    return {"tagwall": join(faces)}
 
 
 def spout(road, s, side, choice="", gap=0.12, high=1.0, radius=0.15, origin=ORIGIN):
