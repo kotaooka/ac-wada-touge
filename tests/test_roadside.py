@@ -3,7 +3,7 @@ import pytest
 from test_road import synthetic
 
 from wadatouge.road import extract_road
-from wadatouge.roadside import RAIL_TOP, guardrail, kerb, spans, valley_side
+from wadatouge.roadside import RAIL_TOP, guardrail, kerb, seen_rails, spans, valley_side
 
 
 @pytest.fixture(scope="module")
@@ -48,3 +48,16 @@ def test_kerb_is_low_and_stays_off_the_road(flat_road):
     i = gap.argmin(0)
     assert (gap.min(0) > road.width[i] / 2 - 0.02).all()
     assert 0.1 < (p[:, 1] - road.heights[i, 0]).max() < 0.3
+
+
+def test_seen_rails_override_the_guess_from_the_ground():
+    s = np.arange(0, 100, 1.0)
+    guess = {"left": np.zeros(100, bool), "right": np.ones(100, bool)}
+    rows = [
+        {"kind": "rail", "start": 10, "end": 20, "side": "left"},
+        {"kind": "norail", "start": 40, "end": 60, "side": "right"},
+    ]
+    out = seen_rails(s, guess, rows)
+    assert np.flatnonzero(out["left"]).tolist() == list(range(10, 21))
+    assert np.flatnonzero(~out["right"]).tolist() == list(range(40, 61))
+    assert guess["right"].all()

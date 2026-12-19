@@ -246,13 +246,11 @@ def trees(road, dem, table, seed=3, rows=()):
     return materials, meshes
 
 
-def rails(road, dem, gaps=()):
-    drop = roadside.valley_side(road, dem)
+def rails(road, dem, rows=()):
+    drop = roadside.seen_rails(road.s, roadside.valley_side(road, dem), rows)
     parts = {"rail": [], "rail_post": []}
     used = []
     for side, flag in drop.items():
-        for start, end in gaps:
-            flag = flag & ~((road.s >= start) & (road.s <= end))
         for start, end in roadside.spans(road.s, flag):
             used.append((side, start, end))
             for a in np.arange(start, end, 100.0):

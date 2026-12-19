@@ -29,6 +29,14 @@ def valley_side(road, dem, reach=(2.5, 4.0), drop=0.9):
     return out
 
 
+def seen_rails(s, guess, rows):
+    out = {side: flag.copy() for side, flag in guess.items()}
+    for row in rows:
+        if row["kind"] in ("rail", "norail"):
+            out[row["side"]][(s >= row["start"]) & (s <= row["end"])] = row["kind"] == "rail"
+    return out
+
+
 def spans(s, flag, shortest=12.0, gap=8.0):
     step = s[1] - s[0]
     k = max(round(gap / step), 1)

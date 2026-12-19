@@ -8,19 +8,27 @@ wall,1215,1270,right,concrete,目視,動画 348-356 秒を目で見た
 wall,1400,1455,right,net,目視,動画 316-324 秒を目で見た
 wall,1640,1710,left,net,目視,動画 272-280 秒を目で見た
 wall,1845,1930,left,masonry,推定位置,動画 240-252 秒を目で見た。位置は前後 50 m ほどずれうる
-wall,2055,2215,left,concrete,推定位置,動画 196-220 秒を目で見た。位置は前後 50 m ほどずれうる
 wall,2350,2430,left,net,推定位置,動画 164-180 秒を目で見た。位置は前後 50 m ほどずれうる
-wall,2870,2905,left,masonry,推定位置,動画 92-96 秒を目で見た。位置は前後 50 m ほどずれうる
 wall,3110,3140,left,concrete,推定位置,動画 56-60 秒を目で見た。位置は前後 50 m ほどずれうる
-wall,3180,3230,left,masonry,推定位置,動画 40-52 秒を目で見た。位置は前後 50 m ほどずれうる
-wall,3270,3325,left,masonry,推定位置,動画 20-28 秒を目で見た。位置は前後 50 m ほどずれうる
 mirror,206,206,left,orange,確認,動画 578-580 秒を目で見た／Mapillary 358781882445732 付近
 mirror,1477,1477,right,orange,目視,動画 312 秒を目で見た
 mirror,1871,1871,right,orange,推定位置,動画 248 秒を目で見た
 mirror,2240,2240,right,orange,推定位置,動画 192 秒を目で見た
 mirror,2425,2425,right,orange,推定位置,動画 164 秒を目で見た
-gate,3400,3400,both,banner,推定位置,BE-PAL 同「例の地獄のゲート」。ふもとにあることだけ確認
 grate,2700,2700,both,steel,推定位置,BE-PAL 同「グレーチング」。実在は確認、位置は不明
 sign,1700,1700,right,trail,推定位置,BE-PAL 同「距離標示」に和田峠まで 1.7 km とある
 kerb,565,640,right,concrete,確認,Mapillary 508644126934249 (tmogi21a 2019-12-14 CC BY-SA)。ガードレールの下に低いコンクリートの縁石。前後の長さは推定
 board,557,557,right,warning,推定位置,Mapillary 508644126934249。ヘアピンの外側に円い標識と黄・白の看板。文字は読めない
+gate,3190,3190,both,banner,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14 の 3212 m と 3230 m 付近の 2 枚。林道の分岐のすぐ先。位置の誤差は 15 m ほど
+wall,1060,1112,left,net,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14 の 1114 m 付近。前後の長さは推定
+wall,1440,1478,left,masonry,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14 の 1481 m 付近。前後の長さは推定
+wall,2100,2262,left,net,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 2251 m 付近。高いネット張りの壁。上端側は動画からの推定
+board,2251,2251,right,notice,確認,同上。林道の分岐に白い掲示板
+rail,2805,2850,left,w-beam,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 2828 m 付近。両側にガードレール。前後の長さは推定
+norail,2880,2990,right,gravel,確認,Mapillary (CC BY-SA) mura 2019-03-17 の 2949 m 付近。谷側は砂利の路肩でガードレールなし。前後の長さは推定
+wall,2870,3000,left,masonry,確認,同上。苔むした石積み。前後の長さは推定
+wall,3212,3262,left,masonry,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14 の 3230 m と mura 2019-03-17 の 3252 m 付近
+wall,3290,3350,left,concrete,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 3342 m 付近。明るい色の高い壁。前後の長さは推定
+mirror,3384,3384,right,orange,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14 の 3384 m 付近
+wall,3375,3412,left,masonry,確認,同上。民家の石垣
+wall,3430,3475,left,concrete,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 3458 m 付近。高いコンクリートの擁壁
