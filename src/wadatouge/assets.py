@@ -58,6 +58,9 @@ def wanted(name, folder, kind, size):
             if not target.is_relative_to((folder / name).resolve()):
                 raise RuntimeError(f"{name} lists a file outside its folder: {relative}")
             yield item["url"], target, item["md5"]
+        if "Alpha" in listing:
+            entry = listing["Alpha"][size]["jpg"]
+            yield entry["url"], folder / name / "Alpha.jpg", entry["md5"]
         return
     for key, ext in MAPS.items():
         if key in listing:

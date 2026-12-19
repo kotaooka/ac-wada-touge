@@ -45,10 +45,12 @@ def tube(path, radius, sides=7, tile=(1.0, 2.5)):
     return p.reshape(-1, 3), uv.reshape(-1, 2), n.reshape(-1, 3).copy(), t
 
 
-def cards(base, heading, pitch, droop, length, width, cell, centre, steps=2):
+def cards(base, heading, pitch, droop, length, width, cell, centre, roll, steps=2):
     n = len(base)
     out = np.c_[np.cos(heading), np.zeros(n), np.sin(heading)]
     side = np.c_[-np.sin(heading), np.zeros(n), np.cos(heading)]
+    lift = np.cross(side, out * np.cos(pitch)[:, None] + [0, 1, 0] * np.sin(pitch)[:, None])
+    side = side * np.cos(roll)[:, None] + lift * np.sin(roll)[:, None]
     rows, at = [], np.array(base, float)
     for k in range(steps + 1):
         rows.append(np.stack([at - side * width[:, None] / 2, at + side * width[:, None] / 2], 1))
@@ -91,9 +93,9 @@ def cedar(height, rng, crown=0.45, count=34):
     reach = (0.085 * height + 0.5) * (1.02 - f) ** 0.6 * rng.uniform(0.8, 1.2, count) + 0.5
     reach *= np.where(f < 0.12, 0.75, 1)
     heading = np.arange(count) * 2.39996 + rng.normal(0, 0.3, count)
-    pitch = np.interp(f, [0, 0.6, 1], [-0.15, 0.25, 1.1]) + rng.normal(0, 0.12, count)
+    pitch = np.interp(f, [0, 0.6, 1], [-0.35, 0.05, 1.0]) + rng.normal(0, 0.12, count)
     centre = np.c_[x[:, 0], y - reach * 0.4, x[:, 2]]
-    leaf = cards(x, heading, pitch, 0.6 + 0 * f, reach, reach * 1.0, CEDAR_CELLS[rng.integers(0, 2, count)], centre)
+    leaf = cards(x, heading, pitch, 0.6 + 0 * f, reach, reach * 1.0, CEDAR_CELLS[rng.integers(0, 2, count)], centre, rng.uniform(0.35, 1.05, count) * rng.choice((-1, 1), count))
     leaf[0][:, 1] = np.minimum(leaf[0][:, 1], height)
     return {"cedar_bark": trunk, "cedar_leaf": leaf}
 
@@ -117,7 +119,7 @@ def broadleaf(height, rng, count=44):
     size = np.clip(0.13 * height, 1.1, 2.8) * rng.uniform(0.8, 1.25, count)
     pitch = rng.normal(0.35, 0.45, count)
     centre = np.c_[path[3, 0] * np.ones(count), np.full(count, 0.52 * height), path[3, 2] * np.ones(count)]
-    leaf = cards(base, heading, pitch, 0.7 + 0 * f, size, size, LEAF_CELLS[rng.integers(0, 3, count)], centre)
+    leaf = cards(base, heading, pitch, 0.7 + 0 * f, size, size, LEAF_CELLS[rng.integers(0, 3, count)], centre, rng.uniform(-1.0, 1.0, count))
     leaf[0][:, 1] = np.minimum(leaf[0][:, 1], height)
     return {"oak_bark": join(trunk), "leaf": leaf}
 

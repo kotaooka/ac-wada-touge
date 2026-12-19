@@ -1,5 +1,6 @@
 import hashlib
 import inspect
+import json
 import os
 import pickle
 from concurrent.futures import ProcessPoolExecutor
@@ -7,10 +8,11 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
 from . import paint as painting
-from . import scenery
+from . import roadside, scenery
 from .grid import ORIGIN
 from .kn5 import Material, Mesh
 from .mesh import road_meshes, split_by_chunk, to_track
@@ -36,6 +38,13 @@ def detail(path, size=1024, keep=0.6, level=0.5):
     tint = mean / grey * keep + (1 - keep)
     out = a / mean * tint * level
     return Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8))
+
+
+def plant_picture(folder):
+    colour = Image.open(next((folder / "textures").glob("*_diff_1k.*"))).convert("RGB")
+    out = colour.convert("RGBA")
+    out.putalpha(Image.open(folder / "Alpha.jpg").convert("L").resize(colour.size))
+    return out
 
 
 def normal_map(path, size=1024):
@@ -66,6 +75,10 @@ def asset_textures(assets, branches):
     }
     for name, (source, keep, level) in details.items():
         out[f"{name}.dds"] = dds(detail(ph / source / "Diffuse.jpg", keep=keep, level=level))
+    rock = np.asarray(Image.open(ph / "lichen_rock" / "Diffuse.jpg").convert("RGB").resize((2048, 2048))).astype(np.float32)
+    moss = np.asarray(Image.open(ph / "mossy_rock" / "Diffuse.jpg").convert("RGB").resize((2048, 2048))).astype(np.float32)
+    out["cliff.dds"] = dds(Image.fromarray(np.clip(rock * 0.62 + moss * 0.38, 0, 255).astype(np.uint8)))
+    out["cliff_nm.dds"] = dds(normal_map(ph / "lichen_rock" / "nor_dx.jpg", 2048))
     out["asphalt_nm.dds"] = dds(normal_map(ph / "asphalt_04" / "nor_dx.jpg"))
     out["ground_nm.dds"] = dds(normal_map(ph / "forest_leaves_04" / "nor_dx.jpg"))
     for name, source in (("cedar_bark", "japanese_cedar_bark"), ("oak_bark", "jolcham_oak_bark_01")):
@@ -77,6 +90,19 @@ def asset_textures(assets, branches):
     leaf = Image.new("RGBA", (2048, 2048))
     for i, n in enumerate(("leaf_a", "leaf_b", "leaf_c")):
         leaf.paste(Image.open(b / f"{n}.png"), (1024 * (i % 2), 1024 * (i // 2)))
+    rng = np.random.default_rng(5)
+    metal = gaussian_filter(rng.normal(0, 1, (256, 1024)), (2, 14), mode="wrap")
+    rust = gaussian_filter(rng.normal(0, 1, (256, 1024)), (9, 5), mode="wrap")
+    metal, rust = metal / metal.std(), np.clip(rust / rust.std() - 1.2, 0, 1)
+    drip = np.linspace(0.92, 1.06, 256)[:, None]
+    steel = (np.array([168, 166, 158]) * (drip + 0.05 * metal)[..., None]) * (1 - 0.4 * rust[..., None]) + np.array([92, 66, 44]) * 0.4 * rust[..., None]
+    out["rail.dds"] = dds(Image.fromarray(np.clip(steel, 0, 255).astype(np.uint8)))
+    for name, cells in (("fern", "fern_02"),):
+        out[f"{name}.dds"] = dds(plant_picture(ph / cells), cutout=0.4)
+    for i, name in enumerate(("cedar_full", "leaf_full")):
+        source = b / f"{name}.png"
+        if source.exists():
+            out[f"{name}.dds"] = dds(Image.open(source).convert("RGBA").resize((512, 1024), Image.LANCZOS), cutout=0.4)
     out["cedar_leaf.dds"] = dds(cedar, cutout=0.45)
     out["leaf.dds"] = dds(leaf, cutout=0.45)
     return out
@@ -109,6 +135,11 @@ def by_tile(points, tris, keys):
         yield keys[np.nonzero(group.ravel() == g)[0][0]], used, t
 
 
+def field_tangent(road):
+    t = np.gradient(road.centre, axis=0)
+    return t / np.linalg.norm(t, axis=1, keepdims=True)
+
+
 def ground(road, dem, points, tris, cache):
     materials, meshes, jobs = [], [], {}
     origin = ORIGIN
@@ -123,12 +154,24 @@ def ground(road, dem, points, tris, cache):
     track = to_track(points, origin)
     whole = Mesh("x", track, track[:, [0, 2]], tris, "x").normals()
     near = d < NEAR
+    cut = track[tris]
+    face = np.cross(cut[:, 1] - cut[:, 0], cut[:, 2] - cut[:, 0])
+    face /= np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-9)
+    cliff = near & (face[:, 1] < 0.56) & (d < road.width[i] / 2 + 14)
+    for chunk, used, local in split_by_chunk(points, tris[cliff], (road.s[i[cliff]] // 100).astype(int)):
+        _, j = cKDTree(road.centre).query(points[used][:, :2])
+        along = road.s[j] + ((points[used][:, :2] - road.centre[j]) * field_tangent(road)[j]).sum(1)
+        uv = np.c_[along / 3.0, -points[used][:, 2] / 3.0]
+        meshes.append(Mesh(f"1GROUND_CLIFF_{chunk:02d}_{len(meshes):03d}", track[used], uv, local, "cliff", normal=whole[used]))
+    near &= ~cliff
+    far = ~near & ~cliff
     for key, used, local in by_tile(points, tris[near], tile_keys(points[tris[near]].mean(1))):
         key = tuple(int(x) for x in key)
         jobs.setdefault(key, False)
         meshes.append(Mesh(f"1GROUND_{len(meshes):03d}", track[used], tile_uv(points[used], key), local, f"ground_{key[0]}_{key[1]}", normal=whole[used]))
-    for _, used, local in split_by_chunk(points, tris[~near], (road.s[i[~near]] // 300).astype(int)):
+    for _, used, local in split_by_chunk(points, tris[far], (road.s[i[far]] // 300).astype(int)):
         meshes.append(Mesh(f"FAR_{len(meshes):03d}", track[used], track[used][:, [0, 2]] / 6, local, "far", normal=whole[used]))
+    materials.append(Material("cliff", "ksPerPixelNM", {**PLAIN, "ksAmbient": 0.24, "ksDiffuse": 0.24}, {"txDiffuse": "cliff.dds", "txNormal": "cliff_nm.dds"}))
     materials.append(Material("far", "ksPerPixel", {**PLAIN, "ksAmbient": 0.16, "ksDiffuse": 0.14}, {"txDiffuse": "needles.dds"}))
     for key, on_road in jobs.items():
         tag = f"{key[0]}_{key[1]}"
@@ -177,3 +220,130 @@ def trees(road, dem, table, seed=3):
     materials = [Material(n, "ksPerPixel", bark, {"txDiffuse": f"{n}.dds"}) for n in ("cedar_bark", "oak_bark")]
     materials += [Material(n, "ksTree", leaf, {"txDiffuse": f"{n}.dds"}, alpha_test=True) for n in ("cedar_leaf", "leaf")]
     return materials, meshes
+
+
+def rails(road, dem, gaps=()):
+    drop = roadside.valley_side(road, dem)
+    parts = {"rail": [], "rail_post": []}
+    used = []
+    for side, flag in drop.items():
+        for start, end in gaps:
+            flag = flag & ~((road.s >= start) & (road.s <= end))
+        for start, end in roadside.spans(road.s, flag):
+            used.append((side, start, end))
+            for a in np.arange(start, end, 100.0):
+                stop = min(a + 100.5, end)
+                if stop - a < 3:
+                    continue
+                made = roadside.guardrail(road, dem, side, a, stop)
+                for name, part in made.items():
+                    parts[name].append(part)
+    meshes = [m for name, group in parts.items() for m in scenery.merge(f"1WALL_{name}", "rail", group)]
+    steel = {**PLAIN, "ksAmbient": 0.3, "ksDiffuse": 0.3, "ksSpecular": 0.25, "ksSpecularEXP": 30}
+    return [Material("rail", "ksPerPixel", steel, {"txDiffuse": "rail.dds"})], meshes, used
+
+
+def far_forest(road, points, tris, seed=9, spacing=4.2):
+    rng = np.random.default_rng(seed)
+    corner = points[tris]
+    d, i = cKDTree(road.centre).query(corner.mean(1)[:, :2])
+    keep = d > 37
+    corner, i = corner[keep], i[keep]
+    area = 0.5 * np.abs(np.cross(corner[:, 1, :2] - corner[:, 0, :2], corner[:, 2, :2] - corner[:, 0, :2]))
+    count = int(area.sum() / spacing**2)
+    pick = rng.choice(len(area), count, p=area / area.sum())
+    w = rng.dirichlet((1, 1, 1), count)
+    spot = to_track((corner[pick] * w[..., None]).sum(1), ORIGIN)
+    height = rng.uniform(19, 31, count)
+    leafy = rng.random(count) < 0.12
+    height[leafy] *= 0.7
+    wide = height * np.where(leafy, 0.62, 0.36)
+    turn = rng.uniform(0, np.pi, count)
+    groups = {}
+    for name, chosen in (("cedar_full", ~leafy), ("leaf_full", leafy)):
+        chunk = (road.s[i[pick]] // 300).astype(int)
+        for c in np.unique(chunk[chosen]):
+            k = np.flatnonzero(chosen & (chunk == c))
+            for extra in (0, np.pi / 2):
+                a = turn[k] + extra
+                side = np.c_[np.cos(a), np.zeros(len(k)), np.sin(a)] * wide[k, None] / 2
+                foot, top = spot[k] - [0, 0.8, 0], np.c_[np.zeros(len(k)), height[k] + 0.8, np.zeros(len(k))]
+                p = np.stack([foot - side, foot + side, foot + side + top, foot - side + top], 1).reshape(-1, 3)
+                uv = np.tile([[0, 1], [1, 1], [1, 0], [0, 0]], (len(k), 1)).astype(float)
+                out = np.stack([-side, side, side, -side], 1).reshape(-1, 3)
+                n = out / np.linalg.norm(out, axis=1, keepdims=True) * 0.5 + [0, 0.85, 0]
+                n /= np.linalg.norm(n, axis=1, keepdims=True)
+                t = np.array([[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]])
+                t = (t[None] + 4 * np.arange(len(k))[:, None, None]).reshape(-1, 3)
+                for a0 in range(0, len(k), 10000):
+                    a1 = min(a0 + 10000, len(k))
+                    groups.setdefault((name, c), []).append((p[4 * a0 : 4 * a1], uv[4 * a0 : 4 * a1], n[4 * a0 : 4 * a1], t[4 * a0 : 4 * a1] - 4 * a0))
+    meshes = [m for (name, c), parts in groups.items() for m in scenery.merge(f"FOREST_{name}_{c}", name, parts)]
+    leaf = {**PLAIN, "ksAmbient": 0.3, "ksDiffuse": 0.18, "ksSpecular": 0, "ksAlphaRef": 0.4}
+    return [Material(n, "ksTree", leaf, {"txDiffuse": f"{n}.dds"}, alpha_test=True) for n in ("cedar_full", "leaf_full")], meshes
+
+
+def plant_shapes(folder, most=1300):
+    listing = json.loads((folder / f"{folder.name}.gltf").read_text(encoding="utf-8"))
+    blob = (folder / listing["buffers"][0]["uri"]).read_bytes()
+
+    def read(index, width):
+        a = listing["accessors"][index]
+        view = listing["bufferViews"][a["bufferView"]]
+        kind = {5123: "<u2", 5125: "<u4", 5126: "<f4"}[a["componentType"]]
+        start = view.get("byteOffset", 0) + a.get("byteOffset", 0)
+        return np.frombuffer(blob, kind, a["count"] * width, start).reshape(-1, width)
+
+    shapes = []
+    for mesh in listing["meshes"]:
+        for part in mesh["primitives"]:
+            t = read(part["indices"], 1).reshape(-1, 3).astype(int)
+            if len(t) > most:
+                continue
+            p = read(part["attributes"]["POSITION"], 3).astype(float)
+            p = p - [p[:, 0].mean(), p[:, 1].min(), p[:, 2].mean()]
+            uv = read(part["attributes"]["TEXCOORD_0"], 2).astype(float)
+            n = read(part["attributes"]["NORMAL"], 3) * 0.4 + [0, 0.8, 0]
+            n /= np.linalg.norm(n, axis=1, keepdims=True)
+            shapes.append((p, uv, n, np.concatenate([t, t[:, ::-1]])))
+    return shapes
+
+
+def undergrowth(road, dem, assets, seed=21, per_metre=0.33):
+    rng = np.random.default_rng(seed)
+    kinds = {"fern": ("fern_02", 1.5)}
+    shapes = {k: plant_shapes(Path(assets) / folder, 900) for k, (folder, _) in kinds.items()}
+    groups = {}
+    for side in ("left", "right"):
+        edge, out, _ = roadside.outward(road, side)
+        count = int(road.s[-1] * per_metre)
+        i = rng.integers(4, len(road.s) - 4, count)
+        away = 0.5 + rng.gamma(1.6, 0.9, count)
+        spot = edge[i] + out[i] * away[:, None]
+        z = dem.sample(*spot.T)
+        clear = cKDTree(road.centre).query(spot)
+        good = np.isfinite(z) & (clear[0] > road.width[clear[1]] / 2 + 0.3)
+        where = to_track(np.c_[spot, np.nan_to_num(z) - 0.04], ORIGIN)
+        for k in np.flatnonzero(good):
+            kind = rng.choice(list(kinds), p=(1.0,))
+            p, uv, n, t = shapes[kind][rng.integers(len(shapes[kind]))]
+            size = kinds[kind][1] * rng.uniform(0.7, 1.5)
+            part = scenery.put((p * size, uv, n, t), where[k], rng.uniform(0, 2 * np.pi))
+            groups.setdefault((kind, int(road.s[i[k]] // 60)), []).append(part)
+    meshes = [m for (kind, c), parts in groups.items() for m in scenery.merge(f"PLANT_{kind}_{c}", kind, parts, lod_out=70.0)]
+    leaf = {**PLAIN, "ksAmbient": 0.32, "ksDiffuse": 0.24, "ksSpecular": 0, "ksAlphaRef": 0.4}
+    return [Material(k, "ksTree", leaf, {"txDiffuse": f"{k}.dds"}, alpha_test=True) for k in kinds], meshes
+
+
+EXTENSION = """[ABOUT]
+AUTHOR=kotaooka
+
+[GRASS_FX]
+GRASS_MATERIALS=ground_?
+OCCLUDING_MATERIALS=road_?,rail,cliff
+MASK_MAIN_THRESHOLD=0.02
+MASK_RED_THRESHOLD=0.4
+MASK_MIN_LUMINANCE=0.05
+SHAPE_SIZE=0.9
+SHAPE_TIDY=0.2
+"""
