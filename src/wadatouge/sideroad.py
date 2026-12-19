@@ -1,12 +1,12 @@
 import csv
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import binary_dilation, gaussian_filter1d
 from scipy.spatial import cKDTree
 
 from .grid import ORIGIN
 from .kn5 import Mesh
-from .mesh import inside_road, to_track
+from .mesh import dense_edge, inside_road, to_track
 from .road import left_normal, resample, smooth_line
 
 LIFT = 0.04
@@ -14,6 +14,7 @@ HIDE = 0.25
 TILE = 3.1
 STEP = 0.5
 TRACK = 9.8
+PROUD = 0.01
 LOOKS = {"asphalt": ("lane", "ROAD", 0.0), "gravel": ("gravel", "ROAD", 0.0), "grassy": ("grasstrack", "SHOULDER", -0.05)}
 ACROSS = np.array([-1.0, -0.98, -0.5, 0.0, 0.5, 0.98, 1.0])
 
@@ -71,6 +72,30 @@ def carve(rows, points):
     return out
 
 
+def rim(road):
+    cols = np.linspace(0, 1, road.heights.shape[1])
+    flat = road.position(cols)
+    way = np.gradient(road.centre, axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    out = (road.left - road.right) / road.width[:, None]
+    lines = [np.c_[road.left, road.heights[:, -1], out], np.c_[road.right, road.heights[:, 0], -out]]
+    lines += [np.c_[flat[k], road.heights[k], np.tile(way[k] * turn, (len(cols), 1))] for k, turn in ((0, -1.0), (-1, 1.0))]
+    return np.concatenate([dense_edge(line, 0.02) for line in lines])
+
+
+def mouth(road, flat, z):
+    hidden = inside_road(road, flat.reshape(-1, 2)).reshape(z.shape)
+    lip = hidden & binary_dilation(~hidden, np.ones((3, 3), bool))
+    if not lip.any():
+        return flat, z, hidden
+    edge = rim(road)
+    _, k = cKDTree(edge[:, :2]).query(flat[lip])
+    flat, z = flat.copy(), z.copy()
+    flat[lip] = edge[k, :2] + edge[k, 3:] * PROUD
+    z[lip] = edge[k, 2]
+    return flat, z, hidden & ~lip
+
+
 def ribbon(road, dem, row, origin=ORIGIN):
     line = middle(row)
     across = columns(row)
@@ -83,8 +108,9 @@ def ribbon(road, dem, row, origin=ORIGIN):
     smooth = levelled(dem, flat) if "widths" in row else gaussian_filter1d(gaussian_filter1d(z, 3, axis=0, mode="nearest"), 0.7, axis=1, mode="nearest")
     z = smooth + LIFT + LOOKS[style][2]
     z[:, [0, -1]] -= 0.5
+    flat, z, hidden = mouth(road, flat, z)
     q = flat.reshape(-1, 2)
-    z = np.where(inside_road(road, q).reshape(z.shape), ground - HIDE, z)
+    z = np.where(hidden, ground - HIDE, z)
     p = to_track(np.c_[q, z.ravel()], origin)
     k = len(across)
     i = np.arange(len(p)).reshape(-1, k)
@@ -92,6 +118,7 @@ def ribbon(road, dem, row, origin=ORIGIN):
     t = np.concatenate([np.c_[a, b, c], np.c_[a, c, d]])
     face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
     t[face[:, 1] < 0] = t[face[:, 1] < 0][:, ::-1]
+    t = t[abs(face[:, 1]) > 1e-9]
     uv = np.c_[np.tile((across + 1) / 2, len(line)), np.repeat(np.arange(len(line)) * STEP / TRACK, k)] if style == "grassy" else q / TILE
     return p, uv, np.tile([0.0, 1.0, 0.0], (len(p), 1)), t
 

@@ -1,6 +1,7 @@
 import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter
+from scipy.spatial import cKDTree
 
 from .grid import ORIGIN
 from .hardware import wound
@@ -14,6 +15,8 @@ SLAB = 0.5
 GIRDER = 0.98
 REACH = 1.6
 KERB_IN = 0.05
+TUCK = 0.04
+DROP = 0.012
 BRIDGES = (
     {"name": "gully", "left": {"open": (1086.0, 1089.6), "deck": (1084.6, 1091.0), "rail": "beam"}, "right": {"open": (1084.6, 1090.0), "deck": (1083.6, 1091.0), "rail": "beam"}},
     {"name": "upper", "left": {"open": (1148.0, 1154.5), "deck": (1147.0, 1155.5), "rail": "beam"}, "right": {"open": (1139.5, 1145.5), "deck": (1138.5, 1146.5), "rail": "beam"}},
@@ -198,8 +201,20 @@ def carve(road, dem, points):
         near[:] = np.abs(out[:, :2] - ring.mean(0)).max(1) < 40
         k = np.flatnonzero(near)
         k = k[inside_polygon(out[k, :2], ring)]
+        k = k[~abutting(road, bridge, out[k, :2])]
         out[k, 2] = np.minimum(out[k, 2], bed_level(found, out[k, :2]))
     return out
+
+
+def abutting(road, bridge, spots, reach=0.01, room=15.0):
+    kept = np.zeros(len(spots), bool)
+    spans = [bridge[name]["deck"] for name in ("left", "right") if bridge[name]]
+    s = samples(min(a for a, _ in spans) - room, max(b for _, b in spans) + room, 0.02)
+    for name in ("left", "right"):
+        gap, i = cKDTree(Edge(road, name).plan(s)[0]).query(spots)
+        start, end = bridge[name]["deck"] if bridge[name] else (np.inf, -np.inf)
+        kept |= (gap < reach) & ((s[i] < start + 0.5) | (s[i] > end - 0.5))
+    return kept
 
 
 def kerb(edge, spec, slots=False):
@@ -215,6 +230,18 @@ def kerb(edge, spec, slots=False):
         base, out = edge.at(samples(a + 0.06, b - 0.06))
         parts.append(sweep(base, out, [(KERB_IN, 0.04), (KERB_IN, high), (wide, high), (wide, 0.04)]))
     return parts
+
+
+def filler(true, edge, spec):
+    s = samples(*spec["deck"], 0.25)
+    near, inward = true.at(s)
+    far, out = edge.at(s)
+    p = np.stack([near - inward * TUCK, far + out * (KERB_IN + 0.01)], 1).reshape(-1, 3) - UP * DROP
+    wide = np.linalg.norm(p[1::2] - p[::2], axis=1)
+    uv = np.stack([np.c_[s, np.zeros(len(s))], np.c_[s, wide]], 1).reshape(-1, 2) / TILE
+    i = np.arange(len(p)).reshape(-1, 2)
+    t = np.concatenate([np.c_[i[:-1, 0], i[:-1, 1], i[1:, 1]], np.c_[i[:-1, 0], i[1:, 1], i[1:, 0]]])
+    return wound(p, uv, np.tile(UP, (len(p), 1)), t)
 
 
 def drains(edge, spec):
@@ -372,10 +399,10 @@ def built(road, bridge, dem, origin=ORIGIN):
         spec = bridge[name]
         if not spec:
             continue
-        edge = Edge(road, name, origin)
+        true = edge = Edge(road, name, origin)
         if spec["rail"] == "picket":
             edge = Chord(edge, *spec["deck"])
-        made["v_bconc"] += kerb(edge, spec)
+        made["v_bconc"] += [*kerb(edge, spec), filler(true, edge, spec)]
         if spec["rail"] != "beam":
             made["bjoint"] += drains(edge, spec)
         if spec["rail"] == "pipe":

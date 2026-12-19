@@ -131,7 +131,13 @@ def weir(road, s, side, gap=5.0, wide=3.2, high=1.6, origin=ORIGIN):
     face = quad([low - a, low + a, top + b, top - b], double=True)
     crest = box(top - UP * 0.16 - facing * 0.3, right, (wide - 0.3, 0.16, 0.7))
     wings = [box(foot + right * x * (wide / 2 + 0.15) - UP * 0.6 - facing * 0.2, right, (0.35, high + 0.75, 1.3)) for x in (-1, 1)]
-    runs = [quad([low + right * (x - 0.09) + facing * 0.03, low + right * (x + 0.09) + facing * 0.03, top + right * (x * 0.9 + 0.07) + facing * 0.03, top + right * (x * 0.9 - 0.07) + facing * 0.03], double=True) for x in (-0.7, -0.25, 0.2, 0.75)]
+    rng, runs = np.random.default_rng(int(s * 10)), []
+    for x in np.linspace(-0.82, 0.82, 7) + rng.uniform(-0.08, 0.08, 7):
+        steps = np.linspace(0, 1, 7)
+        sway = np.cumsum(rng.normal(0, 0.035, 7))
+        half = rng.uniform(0.03, 0.07) * (1 + 1.6 * (1 - steps) ** 2)
+        mids = [low + (top - low) * t + right * (x * (wide / 2 - 0.35) * (1 - 0.1 * t) + w) + facing * 0.03 for t, w in zip(steps, sway)]
+        runs += [quad([mids[k] - right * half[k], mids[k] + right * half[k], mids[k + 1] + right * half[k + 1], mids[k + 1] - right * half[k + 1]], double=True) for k in range(6)]
     return {"masonry": face, "concrete": join([crest, *wings]), "streamwater": join(runs)}
 
 

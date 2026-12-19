@@ -358,8 +358,66 @@ def posters(font):
         return weathered(image, 851 + w, rust=0, edge=0.12, specks=0.02)
 
     made["v_map_black"] = charted((512, 448), (30, 30, 34), (164, 206, 168), "陣馬高原下周辺案内マップ", WHITE)
-    made["v_map_wood"] = charted((640, 448), (206, 204, 194), (172, 198, 160), "関東ふれあいの道", (170, 72, 50))
+    made["v_map_wood"] = trail_map(font, (768, 448))
     return made
+
+
+def trail_map(font, size):
+    w, h = size
+    image, draw = blank(size, (232, 230, 220))
+    left, top, right, bottom = int(w * 0.3), int(h * 0.2), int(w * 0.97), int(h * 0.94)
+    wide, high = right - left, bottom - top
+    relief = noise(861, (high, wide), 46) + 0.5 * noise(862, (high, wide), 14)
+    bands = np.round(relief * 3.5) / 3.5
+    green = np.array([168.0, 198, 150]) * (1 - 0.1 * bands)[..., None] + np.array([30.0, 22, 6]) * np.clip(bands, 0, None)[..., None]
+    ridge = np.abs(relief * 3.5 - np.round(relief * 3.5)) > 0.44
+    green[ridge] *= 0.9
+    image.paste(Image.fromarray(np.clip(green, 0, 255).astype(np.uint8)), (left, top))
+    draw = ImageDraw.Draw(image)
+    rng = np.random.default_rng(863)
+
+    def wander(start, end, count, sway):
+        t = np.linspace(0, 1, count)[:, None]
+        path = np.array(start) * (1 - t) + np.array(end) * t + np.cumsum(rng.normal(0, sway, (count, 2)), 0) * np.sin(np.pi * t)
+        return [(left + wide * x, top + high * y) for x, y in np.clip(path, 0.03, 0.97)]
+
+    for start, end in (((0.05, 0.3), (0.95, 0.62)), ((0.4, 0.05), (0.52, 0.5))):
+        draw.line(wander(start, end, 22, 0.02), fill=(96, 150, 196), width=3, joint="curve")
+    draw.line(wander((0.74, 0.76), (0.3, 0.42), 20, 0.015), fill=(246, 244, 236), width=5, joint="curve")
+    route = wander((0.7, 0.74), (0.1, 0.16), 26, 0.022)
+    for a, b in zip(route[::2], route[1::2]):
+        draw.line((a, b), fill=(204, 48, 40), width=4)
+    for (x, y), name, side in ((route[0], "陣馬高原下", -1), (route[13], "和田峠", 1), (route[-1], "陣馬山", 1)):
+        draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=(250, 248, 240), outline=(204, 48, 40), width=2)
+        write(draw, font, name, (x + 9 * side, y - 10), h * 0.036, INK, "maru_b", "lm" if side > 0 else "rm")
+    x, y = route[0]
+    draw.polygon(((x, y + 8), (x + 10, y + 26), (x - 10, y + 26)), fill=(204, 48, 40))
+    write(draw, font, "現在地", (x, y + 36), h * 0.034, (204, 48, 40), "maru_b")
+    draw.rectangle((left, top, right, bottom), outline=(70, 86, 60), width=2)
+    draw.rectangle((0, 0, w, h * 0.15), fill=(58, 96, 62))
+    write(draw, font, "関東ふれあいの道", (w * 0.3, h * 0.075), h * 0.085, (240, 238, 226), "heavy")
+    write(draw, font, "コース案内図", (w * 0.74, h * 0.08), h * 0.055, (240, 238, 226), "maru_b")
+    y = h * 0.21
+    for head, count in (("このコースについて", 6), ("みどころ", 5), ("歩くときの注意", 5)):
+        write(draw, font, head, (w * 0.03, y), h * 0.038, (58, 96, 62), "maru_b", "lm")
+        y += h * 0.034
+        for k in range(count):
+            end = w * (0.27 if k < count - 1 else 0.03 + 0.24 * rng.uniform(0.3, 0.8))
+            x = w * 0.03
+            while x < end - 4:
+                run = rng.uniform(4, 13)
+                draw.line((x, y, min(x + run, end), y), fill=(92, 90, 86), width=2)
+                x += run + rng.uniform(2, 4)
+            y += h * 0.024
+        y += h * 0.03
+    draw.rectangle((right - w * 0.15, bottom - h * 0.2, right - 6, bottom - 6), fill=(238, 236, 226), outline=(70, 86, 60))
+    for k, ink in enumerate(((204, 48, 40), (96, 150, 196), (246, 244, 236))):
+        yy = bottom - h * 0.17 + k * h * 0.05
+        draw.line((right - w * 0.14, yy, right - w * 0.1, yy), fill=ink, width=3)
+        write(draw, font, ("コース", "川", "車道")[k], (right - w * 0.09, yy), h * 0.03, INK, "maru_b", "lm")
+    draw.polygon(((right - 22, top + 10), (right - 14, top + 34), (right - 30, top + 34)), fill=INK)
+    write(draw, font, "北", (right - 22, top + 44), h * 0.032, INK, "maru_b")
+    return weathered(image, 864, rust=0, edge=0.12, specks=0.02)
 
 
 def machines(font):

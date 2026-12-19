@@ -1,8 +1,9 @@
 import numpy as np
+from scipy.spatial import cKDTree
 from test_road import synthetic
 
 from wadatouge import sideroad
-from wadatouge.mesh import inside_road
+from wadatouge.mesh import dense_edge, inside_road
 from wadatouge.road import extract_road
 
 
@@ -50,3 +51,19 @@ def test_the_side_road_table_loads_widths_and_known_styles():
     rows = sideroad.load("data/sideroads.csv")
     assert all(row["style"] in sideroad.LOOKS for row in rows)
     assert any("widths" in row and len(row["widths"]) == len(row["points"]) for row in rows)
+
+
+def test_a_side_road_meets_the_edge_of_the_course_at_its_height():
+    dem, line, *_ = synthetic(5.0, 0.0)
+    road = extract_road(dem, line)
+    i = len(road.s) // 2
+    way = (road.left[i] - road.right[i]) / road.width[i]
+    row = {"name": "x", "width": 4.0, "points": np.array([road.centre[i] + way * r for r in (1.0, 6.0, 12.0)])}
+    p, _, _, t = sideroad.ribbon(road, dem, row, (0.0, 0.0))
+    edge = dense_edge(np.c_[road.left, road.heights[:, -1]], 0.01)
+    gap, k = cKDTree(edge[:, :2]).query(np.c_[p[:, 0], -p[:, 2]])
+    lip = gap < sideroad.PROUD + 0.005
+    assert lip.sum() >= 5 and np.allclose(p[lip, 1], edge[k[lip], 2], atol=0.002)
+    assert not inside_road(road, np.c_[p[lip, 0], -p[lip, 2]]).any()
+    reached = np.unique(t[np.isin(t, np.flatnonzero(lip)).any(1)])
+    assert (p[reached, 1] > p[lip, 1].min() - 0.2).any()

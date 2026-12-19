@@ -15,6 +15,8 @@ from .summit import cover
 GAP = 0.3
 BATTER = 0.28
 CAP = 0.5
+TERRACE = 3.5
+BANK = 0.8
 TILE = 3.0
 POLE_HIGH = 8.0
 WIRE_HEIGHTS = (7.7, 7.7, 6.6)
@@ -126,11 +128,17 @@ def revetment(road, side, start, end, height, gap=GAP, origin=ORIGIN, taper=(Tru
 
 def touching(rows, row, at):
     for other in rows:
-        if other is row or other["kind"] != "wall" or not other.get("size") or other["side"] != row["side"]:
+        if other is row or other["side"] != row["side"]:
+            continue
+        if not (other["kind"] == "wall" and other.get("size")) and other["kind"] != "stairs":
             continue
         if other["start"] - 0.6 <= at <= other["end"] + 0.6:
             return True
     return False
+
+
+def landing(rows, row):
+    return any(other["kind"] == "stairs" and other["side"] == row["side"] and min(abs(other["start"] - row["end"]), abs(other["start"] - row["start"])) < 1.0 for other in rows)
 
 
 def carve(road, rows, points):
@@ -148,9 +156,13 @@ def carve(road, rows, points):
         gap = given[1] if len(given) > 2 else GAP
         near = (d < 15) & (road.s[i] >= row["start"]) & (road.s[i] <= row["end"]) & ((shift > 0) == (row["side"] == "left"))
         band = gap + BATTER * height + CAP
-        under, behind = near & (beyond > 0.1) & (beyond < band), near & (beyond >= band) & (beyond < band + 1.5)
+        flat = TERRACE if landing(rows, row) else 1.5
+        under, behind = near & (beyond > 0.1) & (beyond < band), near & (beyond >= band) & (beyond < band + flat)
         out[under, 2] = np.minimum(out[under, 2], level[under] - 0.03 - 0.27 * (beyond[under] > gap))
         out[behind, 2] = np.minimum(out[behind, 2], (level + height)[behind] - 0.05)
+        if flat > 1.5:
+            bank = near & (beyond >= band + flat)
+            out[bank, 2] = np.minimum(out[bank, 2], (level + height + (beyond - band - flat) * BANK)[bank] - 0.05)
     for row in rows:
         if row["kind"] == "stairs":
             near, top = stair_cut(road, row, road.s[i], beyond, shift > 0)
@@ -169,7 +181,8 @@ def flight(road, row):
 def stair_cut(road, row, s, beyond, left):
     wide, gap, low, top = flight(road, row)
     near = (s >= row["start"] - 0.3) & (s <= row["end"] + 1.0) & (left == (row["side"] == "left")) & (beyond > 0.1) & (beyond < gap + wide + 0.35)
-    return near, low + (top - low) * np.clip((row["end"] - s) / (row["end"] - row["start"]), 0, 1) - 0.3
+    rise = low + (top - low) * np.clip((row["end"] - s) / (row["end"] - row["start"]), 0, 1) - 0.3
+    return near, np.where(beyond < gap + wide - 0.3, np.minimum(np.interp(s, road.s, road.heights.mean(1)) - 0.03, rise), rise)
 
 
 def stairs(road, side, start, end, wide=1.2, gap=1.3, high=2.0, style="concrete", back="blocks", origin=ORIGIN):

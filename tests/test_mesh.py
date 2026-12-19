@@ -5,7 +5,9 @@ from wadatouge.mesh import (
     FALL,
     SAG,
     SHOULDER,
+    mended,
     pinned,
+    pocketed,
     road_meshes,
     settle,
     split_by_chunk,
@@ -158,3 +160,19 @@ def test_a_bank_starts_behind_a_level_verge_and_the_road_edge_is_put_back():
     fixed = pinned(road, sunk)
     assert np.abs(fixed[edge, 2] - 10.0).max() < 1e-9
     assert (fixed[~edge] == sunk[~edge]).all()
+
+
+def test_ground_inside_a_fold_of_the_road_edge_is_kept_and_ground_under_the_road_is_dropped():
+    dem, line, *_ = synthetic(4.0, 0.0)
+    road = extract_road(dem, line)
+    i = len(road.s) // 2
+    out = (road.left[i] - road.right[i]) / road.width[i]
+    points = np.c_[np.vstack([road.left[i : i + 3], road.right[i : i + 3], road.left[i] + out * 2.0, road.left[i + 2] + out * 2.0]), np.zeros(8)]
+    a, b = road.left[i + 1] - road.left[i], road.left[i + 2] - road.left[i]
+    bend = a[0] * b[1] - a[1] * b[0]
+    assert pocketed(road, points, np.array([[0, 1, 2]])).tolist() == [bend > 0]
+    assert pocketed(road, points, np.array([[3, 4, 5]])).tolist() == [bend < 0]
+    assert pocketed(road, points, np.array([[0, 1, 4]])).tolist() == [False]
+    tris = np.array([[0, 1, 4], [0, 4, 3], [0, 6, 7], [0, 7, 2]])
+    kept = mended(road, points, tris, np.ones(4, bool))
+    assert kept.tolist() == tris[2:].tolist()

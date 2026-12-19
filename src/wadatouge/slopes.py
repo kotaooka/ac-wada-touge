@@ -34,6 +34,8 @@ RAIL_ROOM = 0.9
 COPING = (0.4, 0.1, 0.13)
 LEAN = (0.18, 0.5)
 STUB = 0.3
+TOE_BACK = 0.12
+END = 0.1
 SKINS = {
     "net": {"foot": 0.7, "rough": 0.13, "look": "rockface"},
     "frame": {"foot": 0.7, "rough": 0.11, "look": "rockface", "beams": True},
@@ -88,13 +90,13 @@ def profile(rise, first, last, straight, foot, top=None, lean=None):
     return t, h
 
 
-def layout(road, dem, row, rows=()):
+def cover(road, dem, row, rows=()):
     kind = SKINS[plain(row["style"])]
     before = [o["end"] for o in skinned(rows) if o is not row and o["side"] == row["side"] and abs(o["end"] - row["start"]) < 1.5]
     start = min(row["start"], float(road.s[max(np.searchsorted(road.s, max(before), "right") - 1, 0)])) if before else row["start"]
     edge, away, level, rise, room = sections(road, dem, row["side"], start, row["end"])
     if len(edge) < 4:
-        return []
+        return None
     first, last, there = spread(rise, row["style"])
     last = np.minimum(last, room - CLEAR)
     there = there * (last > first + 2)
@@ -110,11 +112,30 @@ def layout(road, dem, row, rows=()):
     lean = gaussian_filter1d(np.clip((REACH[0] + STEP * last - toe(first)) / (np.maximum(top, 0.3) + 0.3), *LEAN), 3 * EVEN, mode="nearest") if straight else np.zeros(len(last))
     count = np.arange(len(there))
     on = there > 0.5 * np.clip(np.minimum(count, count[::-1]) / 3.0 + 0.2, 0, 1)
-    out = []
-    for a, b in np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0])).reshape(-1, 2):
-        if b - a < min(SHORTEST, len(on)):
+    runs = [(a, b) for a, b in np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0])).reshape(-1, 2) if b - a >= min(SHORTEST, len(on))]
+    return {"edge": edge, "away": away, "level": level, "rise": rise, "first": first, "last": last, "top": top, "lean": lean, "runs": runs, "count": len(on)}
+
+
+def meets(road, dem, row, rows, near, far):
+    for other in skinned(rows):
+        if other is row or other["side"] != row["side"] or abs(other[far] - row[near]) >= 1.5:
             continue
-        joined = tuple(at and any(o is not row and o["side"] == row["side"] and abs(o[far] - row[near]) < 1.5 for o in skinned(rows)) for at, near, far in ((a == 0, "start", "end"), (b == len(on), "end", "start")))
+        found = cover(road, dem, other, rows)
+        if found and any((a == 0) if far == "start" else (b == found["count"]) for a, b in found["runs"]):
+            return True
+    return False
+
+
+def layout(road, dem, row, rows=()):
+    kind = SKINS[plain(row["style"])]
+    found = cover(road, dem, row, rows)
+    if not found:
+        return []
+    edge, away, level, rise, first, last, top, lean = (found[n] for n in ("edge", "away", "level", "rise", "first", "last", "top", "lean"))
+    straight = bool(kind.get("straight"))
+    out = []
+    for a, b in found["runs"]:
+        joined = tuple(bool(at) and meets(road, dem, row, rows, near, far) for at, near, far in ((a == 0, "start", "end"), (b == found["count"], "end", "start")))
         lines = [profile(rise[i], first[i], last[i], straight, kind["foot"], max(top[i], 0.3), lean[i] if straight else None) for i in range(a, b)]
         t, h = np.array([x[0] for x in lines]), np.array([x[1] for x in lines])
         front = np.maximum(REACH[0] + STEP * first[a:b] - 0.24, SHELF - 0.04) if kind["foot"] else t[:, 0]
@@ -208,7 +229,7 @@ def lower(points, part, free=None):
     d, j = cKDTree(spots).query(points[near, :2], distance_upper_bound=0.9)
     near, j = near[np.isfinite(d)], j[np.isfinite(d)] // len(reach)
     best = np.full(len(near), np.inf)
-    first, last = (-0.75 if part["joined"][0] else -0.02), (0.75 if part["joined"][1] else 0.02)
+    first, last = (-0.75 if part["joined"][0] else END), (0.75 if part["joined"][1] else -END)
     for step in (-1, 0, 1):
         c = np.clip(j + step, 0, count - 1)
         off = points[near, :2] - edge[c]
@@ -296,7 +317,8 @@ def ribbon(path, normal, wide, proud, sink=0.1, closed=False):
         for i, j in ((0, 1), (-1, -2)):
             way = path[i] - path[j]
             ring = np.array([lines[k][i] for k in (0, 1, 3, 2)])
-            out.append(grid_mesh(ring.reshape(2, 2, 3), np.zeros((2, 2, 2)), (way / max(np.linalg.norm(way), 1e-9))[None, None]))
+            marks = np.array([[[u[i], v[0]], [u[i], v[1]]], [[u[i] + (wide + 0.14) / TILE, v[0]], [u[i] + wide / TILE, v[1]]]])
+            out.append(grid_mesh(ring.reshape(2, 2, 3), marks, (way / max(np.linalg.norm(way), 1e-9))[None, None]))
     return join(out)
 
 
@@ -314,7 +336,7 @@ def surface(part, origin, rows):
     return points, length
 
 
-def tucked(points, uv, inward, joined=(False, False), shut=False):
+def tucked(points, uv, inward, joined=(False, False), shut=False, drop=0.6):
     ends, marks = [], []
     for i, j, met, sign in ((0, 1, joined[0], -1.0), (-1, -2, joined[1], 1.0)):
         beyond = (points[i] - points[j]).mean(0) * [1, 0, 1]
@@ -323,8 +345,9 @@ def tucked(points, uv, inward, joined=(False, False), shut=False):
             ends.append(points[i] + inward[i] * 0.05 - UP * 0.02)
             marks.append(uv[i] + [sign * 0.05 / TILE, 0])
         else:
-            ends.append(points[i] + beyond * (0.0 if met else BEYOND) + inward[i] * 0.8 - UP * 0.6)
-            marks.append(uv[i] + [sign * BEYOND / TILE, 0])
+            deep = 0.6 if met else drop
+            ends.append(points[i] + beyond * (0.0 if met else BEYOND) + inward[i] * 0.8 - UP * deep)
+            marks.append(uv[i] + [sign * (BEYOND if met else float(np.sqrt(BEYOND**2 + 0.64 + deep**2))) / TILE, 0])
     return np.concatenate([ends[0][None], points, ends[1][None]]), np.concatenate([marks[0][None], uv, marks[1][None]])
 
 
@@ -346,13 +369,14 @@ def cheeks(grid, inward, floor, joined):
     return out
 
 
-def shell(skin, uv, inward, skirt, joined):
+def shell(skin, uv, inward, skirt, joined, shut=True, behind=0.0, drop=0.6):
     top = skin[:, -1] + inward * 0.45 - UP * 0.35
     rows, marks = [skin, top[:, None]], [uv, uv[:, -1:] - [0, 0.5 / TILE]]
     if skirt:
-        rows.insert(0, (skin[:, 0] - UP * 0.6)[:, None])
-        marks.insert(0, uv[:, :1] + [0, 0.6 / TILE])
-    return tucked(np.concatenate(rows, 1), np.concatenate(marks, 1), inward, joined, True)
+        drop = 0.25 if behind else 0.6
+        rows.insert(0, (skin[:, 0] + inward * behind - UP * drop)[:, None])
+        marks.insert(0, uv[:, :1] + [0, drop / TILE])
+    return tucked(np.concatenate(rows, 1), np.concatenate(marks, 1), inward, joined, shut, drop)
 
 
 def wall(road, dem, row, origin=ORIGIN, seed=0, tuck=True, rows=()):
@@ -383,21 +407,23 @@ def piece(part, row, origin, seed, tuck=True):
     hold = np.clip(np.minimum(np.arange(rows), np.arange(rows)[::-1]) / 2.0, 0, 1)[None]
     skin = base + normal * (kind["rough"] * bumps * hold)[..., None]
     uv = np.stack(np.broadcast_arrays(along[:, None] / TILE, -arc / TILE), -1)
-    floor = level - 0.5
-    cover, marks = shell(skin, uv, out3, True, part["joined"])
-    made = {kind["look"]: [grid_mesh(cover, marks, -np.r_[out3[:1], out3, out3[-1:]][:, None]), *cheeks(cover[1:-1], out3, floor, part["joined"])] if tuck else [grid_mesh(skin, uv, -out3[:, None])]}
+    floor = level - 1.0
+    square = bool(kind.get("straight"))
+    cover, marks = shell(skin, uv, out3, True, part["joined"], square, TOE_BACK if kind["foot"] else 0.0, 0.9 + kind["foot"])
+    ends = cheeks(cover[1:-1] if square else cover, out3, floor, part["joined"])
+    made = {kind["look"]: [grid_mesh(cover, marks, -np.r_[out3[:1], out3, out3[-1:]][:, None]), *ends] if tuck else [grid_mesh(skin, uv, -out3[:, None])]}
     if kind["foot"]:
         made["footwall"] = [foot(edge, away, level, part["first"], there, kind["foot"], along, origin, part["joined"], floor)]
     if kind.get("beams"):
-        made["beam"] = beams(base, normal, length, along, *kind.get("grid", ()))
+        made["beam"] = beams(skin, normal, length, along, *kind.get("grid", ()))
     if kind.get("cap"):
         made["beam"] = [ribbon(base[:, -1] + out3 * COPING[2], UP * np.ones((len(base), 3)), COPING[0], COPING[1], 0.16, closed=True)]
     if netted(row["style"]):
-        made.update(netting(skin, normal, along, arc, there, out3, part["joined"]))
+        made.update(netting(skin, normal, along, arc, there, out3, part["joined"], shut=square, drop=0.9 + kind["foot"]))
     return {k: join(v) for k, v in made.items()}
 
 
-def netting(skin, normal, along, arc, there, inward, joined=(False, False), proud=0.07, every=3.0):
+def netting(skin, normal, along, arc, there, inward, joined=(False, False), proud=0.07, every=3.0, shut=True, drop=0.6):
     veil = skin + normal * proud
     uv = np.stack(np.broadcast_arrays(along[:, None], -arc), -1)
     ropes = []
@@ -410,7 +436,7 @@ def netting(skin, normal, along, arc, there, inward, joined=(False, False), prou
     keep = there > 0.5
     if keep.sum() > 1:
         ropes.append(pipe(veil[keep, low] + normal[keep, low] * 0.02, 0.009, 5))
-    made = {"chain": [grid_mesh(*tucked(veil, uv, inward, joined, True), np.r_[normal[:1], normal, normal[-1:]])]}
+    made = {"chain": [grid_mesh(*tucked(veil, uv, inward, joined, shut, drop), np.r_[normal[:1], normal, normal[-1:]])]}
     if ropes:
         made["wire"] = ropes
     return made

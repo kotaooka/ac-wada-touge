@@ -173,11 +173,35 @@ def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads
     dist, _ = tree.query(cen)
     cells = np.array([c for _, c in rings])
     allowed = cells[np.minimum(np.searchsorted([r for r, _ in rings], dist), len(rings) - 1)]
-    tri = tri[~on_road & (size < np.maximum(allowed * 4, 3.0))]
+    tri = mended(road, pts, tri, ~on_road & (size < np.maximum(allowed * 4, 3.0)))
     a, b, c = (xy[tri[:, i]] for i in range(3))
     ccw = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
     tri[ccw < 0] = tri[ccw < 0][:, ::-1]
     return pts, tri
+
+
+def mended(road, points, tris, keep, reach=14.0, near=64):
+    middle = points[:, :2][tris].mean(1)
+    gap, _ = cKDTree(road.centre).query(middle)
+    under = np.flatnonzero(gap < reach)
+    under = under[inside_road(road, middle[under], near=near)]
+    keep = np.array(keep, bool)
+    keep[under] = pocketed(road, points, tris[under])
+    return tris[keep]
+
+
+def pocketed(road, points, tris, reach=0.004):
+    out = np.zeros(len(tris), bool)
+    spots = points[tris, :2]
+    for edge, turn in ((road.left, 1.0), (road.right, -1.0)):
+        line = dense_edge(np.c_[edge, np.zeros(len(edge))], 0.01)
+        gap, k = cKDTree(line[:, :2]).query(spots.reshape(-1, 2), distance_upper_bound=reach)
+        on = np.isfinite(gap).reshape(-1, 3).all(1)
+        order = np.argsort(k.reshape(-1, 3)[on], axis=1)
+        a, b, c = (np.take_along_axis(spots[on], order[:, i, None, None], 1)[:, 0] for i in range(3))
+        cross = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+        out[on] |= cross * turn > 0
+    return out
 
 
 def settle(tris, label, least=12):
