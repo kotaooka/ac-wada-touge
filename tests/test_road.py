@@ -1,0 +1,73 @@
+import numpy as np
+import pytest
+
+from wadatouge.grid import Raster
+from wadatouge.road import extract_road
+
+CELL = 0.25
+
+
+def synthetic(width, offset, crossfall=0.03, grade=0.10, noise=0.015):
+    rng = np.random.default_rng(1)
+    east = np.arange(0, 320, CELL) + CELL / 2
+    north = np.arange(120, 0, -CELL) - CELL / 2
+    e, n = np.meshgrid(east, north)
+    centre = 60 + 12 * np.sin(e / 30)
+    slope = 12 / 30 * np.cos(e / 30)
+    t = (n - centre) / np.sqrt(1 + slope**2)
+    half = width / 2
+    along = grade * e
+    z = along + crossfall * t
+    z = np.where(t > half, along + crossfall * half + (t - half) * 1.2, z)
+    z = np.where(t < -half, along - crossfall * half + (t + half) * 0.9, z)
+    z = z + rng.normal(0, noise, z.shape)
+    x = np.arange(20, 300, 10.0)
+    line = np.c_[x, 60 + 12 * np.sin(x / 30) + offset]
+    return Raster(z.astype(np.float32), 0.0, 120.0, CELL), line, crossfall, grade
+
+
+@pytest.mark.parametrize("width", [3.0, 4.5, 6.0])
+def test_width_is_recovered_within_a_quarter_metre(width):
+    dem, line, *_ = synthetic(width, offset=1.5)
+    road = extract_road(dem, line)
+    inner = slice(40, -40)
+    assert abs(np.median(road.width[inner]) - width) < 0.25
+    assert np.percentile(np.abs(road.width[inner] - width), 90) < 0.5
+
+
+def test_centre_moves_from_a_wrong_start_line_onto_the_road():
+    dem, line, *_ = synthetic(4.0, offset=2.5)
+    road = extract_road(dem, line)
+    mid = road.centre[40:-40]
+    assert np.percentile(np.abs(mid[:, 1] - (60 + 12 * np.sin(mid[:, 0] / 30))), 95) < 0.4
+
+
+def test_surface_height_matches_the_true_plane():
+    dem, line, crossfall, grade = synthetic(4.0, offset=1.0)
+    road = extract_road(dem, line)
+    z = road.surface(np.array([0.5]))[40:-40, 0]
+    true = grade * road.centre[40:-40, 0]
+    assert np.percentile(np.abs(z - true), 95) < 0.05
+
+
+def test_left_and_right_follow_the_direction_of_travel():
+    dem, line, *_ = synthetic(4.0, offset=0.0)
+    road = extract_road(dem, line)
+    assert (road.left[40:-40, 1] > road.right[40:-40, 1]).all()
+
+
+def test_gap_in_the_elevation_data_is_bridged_and_listed():
+    dem, line, *_ = synthetic(4.0, offset=0.0)
+    dem.array[:, 600:632] = np.nan
+    road = extract_road(dem, line)
+    assert np.isfinite(road.surface(np.linspace(0, 1, 5))).all()
+    assert road.filled.any() and not road.filled.all()
+
+
+def test_start_line_nine_metres_off_is_still_recovered():
+    dem, line, *_ = synthetic(4.0, offset=0.0)
+    far = line.copy()
+    far[12:16, 1] += 8.5
+    road = extract_road(dem, far)
+    mid = road.centre[40:-40]
+    assert np.abs(mid[:, 1] - (60 + 12 * np.sin(mid[:, 0] / 30))).max() < 0.6

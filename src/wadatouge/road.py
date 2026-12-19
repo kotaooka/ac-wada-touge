@@ -1,0 +1,165 @@
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.ndimage import gaussian_filter1d, median_filter
+
+STEP = 0.5
+REACH = 9.0
+FINE = 0.1
+EDGE_SLOPE = 0.28
+
+
+def resample(line, step):
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+    n = max(int(round(s[-1] / step)), 2)
+    t = np.linspace(0, s[-1], n + 1)
+    return np.c_[np.interp(t, s, line[:, 0]), np.interp(t, s, line[:, 1])]
+
+
+def smooth_line(line, sigma):
+    pad = int(4 * sigma) + 1
+    head = 2 * line[0] - line[pad:0:-1]
+    tail = 2 * line[-1] - line[-2 : -pad - 2 : -1]
+    full = np.concatenate([head, line, tail])
+    return gaussian_filter1d(full, sigma, axis=0)[pad:-pad]
+
+
+def left_normal(line):
+    t = np.gradient(line, axis=0)
+    t /= np.hypot(*t.T)[:, None]
+    return np.c_[-t[:, 1], t[:, 0]]
+
+
+def sections(dem, line, offsets):
+    n = left_normal(line)
+    e = line[:, :1] + n[:, :1] * offsets
+    m = line[:, 1:] + n[:, 1:] * offsets
+    return dem.sample(e, m)
+
+
+def lateral_slope(z):
+    zs = gaussian_filter1d(np.where(np.isfinite(z), z, np.nan), 2.0, axis=1)
+    return np.gradient(zs, FINE, axis=1)
+
+
+def track_centre(flat, offsets, jump=2):
+    score = flat.astype(float)
+    k = int(1.6 / FINE)
+    pad = np.pad(score, ((0, 0), (k, k)))
+    c = np.cumsum(np.pad(pad, ((0, 0), (1, 0))), axis=1)
+    band = (c[:, 2 * k + 1 :] - c[:, : -2 * k - 1]) / (2 * k + 1)
+    gain = band - 0.004 * np.abs(offsets)
+    total = gain[0].copy()
+    back = np.zeros(flat.shape, np.int32)
+    idx = np.arange(flat.shape[1])
+    for i in range(1, len(flat)):
+        best, arg = total.copy(), idx.copy()
+        for d in range(-jump, jump + 1):
+            if d == 0:
+                continue
+            cand = np.full(len(idx), -np.inf)
+            src = idx + d
+            ok = (src >= 0) & (src < len(idx))
+            cand[ok] = total[src[ok]] - 0.02 * abs(d)
+            better = cand > best
+            best[better], arg[better] = cand[better], src[better]
+        back[i] = arg
+        total = best + gain[i]
+    path = np.empty(len(flat), np.int32)
+    path[-1] = int(np.argmax(total))
+    for i in range(len(flat) - 1, 0, -1):
+        path[i - 1] = back[i, path[i]]
+    return offsets[path]
+
+
+def find_edges(slope, offsets):
+    mid = len(offsets) // 2
+    centre = np.abs(offsets) < 0.8
+    with np.errstate(all="ignore"):
+        base = np.nanmedian(np.where(centre, slope, np.nan), axis=1)
+    base = np.where(np.isfinite(base), base, 0)
+    steep = ~(np.abs(slope - base[:, None]) < EDGE_SLOPE)
+    run = 3
+    left = np.full(len(slope), np.nan)
+    right = np.full(len(slope), np.nan)
+    for i, row in enumerate(steep):
+        hits = np.convolve(row, np.ones(run), "valid") == run
+        a = np.nonzero(hits[mid:])[0]
+        b = np.nonzero(hits[: mid - run + 1])[0]
+        if len(a):
+            left[i] = offsets[mid + a[0]]
+        if len(b):
+            right[i] = offsets[b[-1] + run - 1]
+    return left, right
+
+
+def fill(values, good):
+    x = np.arange(len(values))
+    if not good.any():
+        raise ValueError("no usable elevation data along the road")
+    return np.interp(x, x[good], values[good])
+
+
+@dataclass
+class Road:
+    centre: np.ndarray
+    left: np.ndarray
+    right: np.ndarray
+    heights: np.ndarray
+    filled: np.ndarray
+
+    @property
+    def width(self):
+        return np.hypot(*(self.left - self.right).T)
+
+    @property
+    def s(self):
+        return np.r_[0, np.cumsum(np.hypot(*np.diff(self.centre, axis=0).T))]
+
+    def surface(self, fractions):
+        t = np.linspace(0, 1, self.heights.shape[1])
+        f = np.clip(np.asarray(fractions, float), 0, 1) * (len(t) - 1)
+        i = np.minimum(f.astype(int), len(t) - 2)
+        w = f - i
+        return self.heights[:, i] * (1 - w) + self.heights[:, i + 1] * w
+
+    def position(self, fractions):
+        f = np.asarray(fractions, float)[None, :, None]
+        return self.right[:, None] * (1 - f) + self.left[:, None] * f
+
+
+def extract_road(dem, line, rounds=6, across=17):
+    line = smooth_line(resample(np.asarray(line, float), STEP), 4)
+    offsets = np.arange(-REACH, REACH + FINE / 2, FINE)
+    for r in range(rounds):
+        slope = lateral_slope(sections(dem, line, offsets))
+        if r < 3:
+            move = track_centre(np.abs(slope) < EDGE_SLOPE, offsets)
+        else:
+            a, b = find_edges(slope, offsets)
+            good = np.isfinite(a) & np.isfinite(b) & (a - b > 1.8) & (a - b < 12)
+            move = fill((a + b) / 2, good)
+            move = median_filter(move, 9, mode="nearest")
+        move = gaussian_filter1d(move, 4, mode="nearest")
+        line = line + left_normal(line) * move[:, None]
+        line = smooth_line(resample(line, STEP), 3)
+    slope = lateral_slope(sections(dem, line, offsets))
+    a, b = find_edges(slope, offsets)
+    good = np.isfinite(a) & np.isfinite(b) & (a - b > 1.8) & (a - b < 14)
+    a = gaussian_filter1d(median_filter(fill(a, good), 7, mode="nearest"), 1.5, mode="nearest")
+    b = gaussian_filter1d(median_filter(fill(b, good), 7, mode="nearest"), 1.5, mode="nearest")
+    n = left_normal(line)
+    left, right = line + n * a[:, None], line + n * b[:, None]
+    f = np.linspace(0, 1, across)
+    inset = 0.15 / np.maximum(a - b, 1)
+    g = inset[:, None] + (1 - 2 * inset[:, None]) * f
+    e = right[:, :1] * (1 - g) + left[:, :1] * g
+    m = right[:, 1:] * (1 - g) + left[:, 1:] * g
+    z = dem.sample(e, m)
+    missing = ~np.isfinite(z)
+    for j in range(across):
+        ok = ~missing[:, j]
+        z[:, j] = fill(z[:, j], ok)
+    z = gaussian_filter1d(z, 1.0, axis=1, mode="nearest")
+    z = gaussian_filter1d(z, 1.2, axis=0, mode="nearest")
+    return Road(line, left, right, z, missing.any(1) | ~good)
