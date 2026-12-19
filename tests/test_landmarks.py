@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from test_road import synthetic
 
-from wadatouge.landmarks import KINDS, grate, load, mirror, wall_style
+from wadatouge.landmarks import KINDS, clear_walls, grate, load, mirror, wall_style
 from wadatouge.road import extract_road
 
 
@@ -45,3 +45,14 @@ def test_grate_covers_the_road_without_a_bump(road):
     above = p[:, 1] - np.c_[p[:, 0], -p[:, 2], np.ones(len(p))] @ plane
     assert np.abs(above).max() < 0.02
     assert np.ptp(np.hypot(p[:, 0] - p[0, 0], p[:, 2] - p[0, 2])) > 0.9 * road.width[i]
+
+
+def test_trees_are_moved_out_of_built_walls(road):
+    rows = [{"kind": "wall", "start": 50, "end": 150, "side": "left", "style": "masonry"}]
+    i = np.argmin(abs(road.s - 100))
+    out = (road.left[i] - road.right[i]) / np.linalg.norm(road.left[i] - road.right[i])
+    spots = np.stack([road.left[i] + out * 1.5, road.right[i] - out * 1.5])
+    moved = clear_walls(road, rows, spots, reach=5.0)
+    gap = np.hypot(*(moved[0] - road.centre).T).min() - road.width[i] / 2
+    assert gap > 4.5
+    assert np.allclose(moved[1], spots[1])

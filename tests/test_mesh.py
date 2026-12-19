@@ -1,7 +1,7 @@
 import numpy as np
 from test_road import synthetic
 
-from wadatouge.mesh import road_meshes, split_by_chunk, terrain
+from wadatouge.mesh import road_meshes, settle, split_by_chunk, terrain
 from wadatouge.road import extract_road
 
 
@@ -88,3 +88,16 @@ def test_terrain_leaves_no_gap_beside_a_layby():
             y = heights_below(xyz, tris, np.c_[q[:, 0], -q[:, 1]])
             miss += np.isnan(y).sum()
     assert miss == 0
+
+
+def test_lone_faces_take_the_label_around_them():
+    n = 12
+    i = np.arange(n * n).reshape(n, n)
+    a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    tris = np.concatenate([np.c_[a, b, c], np.c_[a, c, d]])
+    label = np.full(len(tris), "cliff", dtype="<U12")
+    column = np.r_[np.arange(len(a)), np.arange(len(a))] % (n - 1)
+    label[column >= 6] = "ground"
+    clean = label.copy()
+    label[[25, 25 + len(a)]] = "ground"
+    assert (settle(tris, label) == clean).all()

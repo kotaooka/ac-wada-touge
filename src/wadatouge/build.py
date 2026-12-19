@@ -15,7 +15,7 @@ from . import landmarks, roadside, scenery, walls
 from . import paint as painting
 from .grid import ORIGIN
 from .kn5 import Material, Mesh
-from .mesh import road_meshes, split_by_chunk, to_track
+from .mesh import road_meshes, settle, split_by_chunk, to_track
 from .paint import Field, paint, tile_keys, tile_uv
 from .texture import dds
 
@@ -170,13 +170,19 @@ def ground(road, dem, points, tris, cache, rows=()):
     rise = points[:, 2][tris].mean(1) - road.heights[i].mean(1)
     built = near & (style != "cliff") & (face[:, 1] < 0.8) & (beyond < 9) & (rise > -0.1) & (rise < 7)
     style[~built] = "cliff"
-    cliff = built | (near & (face[:, 1] < 0.56) & (beyond < 14))
+    steep = near & (face[:, 1] < 0.56) & (beyond < 14)
+    style[near & ~built & ~steep] = "ground"
+    style[near] = settle(tris[near], style[near])
+    cliff = near & (style != "ground")
     for kind in np.unique(style[cliff]):
         chosen = cliff & (style == kind)
         for chunk, used, local in split_by_chunk(points, tris[chosen], (road.s[i[chosen]] // 100).astype(int)):
             _, j = cKDTree(road.centre).query(points[used][:, :2])
             along = road.s[j] + ((points[used][:, :2] - road.centre[j]) * field_tangent(road)[j]).sum(1)
-            uv = np.c_[along / walls.METRES, -points[used][:, 2] / walls.METRES]
+            span = np.hypot(*(points[used][:, :2] - road.centre[j]).T) - road.width[j] / 2
+            climb = points[used][:, 2] - road.heights[j].mean(1)
+            slope = np.sign(climb) * np.hypot(climb, np.maximum(span, 0))
+            uv = np.c_[along / walls.METRES, -slope / walls.METRES]
             meshes.append(Mesh(f"1GROUND_{kind.upper()}_{chunk:02d}_{len(meshes):03d}", track[used], uv, local, str(kind), normal=whole[used]))
     near &= ~cliff
     far = ~near & ~cliff
@@ -207,12 +213,13 @@ def ground(road, dem, points, tris, cache, rows=()):
     return materials, meshes, textures
 
 
-def trees(road, dem, table, seed=3):
+def trees(road, dem, table, seed=3, rows=()):
     rng = np.random.default_rng(seed)
     d, i = cKDTree(road.centre).query(table[:, :2])
     close = d < road.width[i] / 2 + 1.5
     spots = np.concatenate([table[~close], np.c_[scenery.keep_off_road(road, table[close, :2], 1.0), table[close, 2]]]) if close.any() else table
     spots = spots[np.isfinite(spots[:, 0])]
+    spots = np.c_[landmarks.clear_walls(road, rows, spots[:, :2]), spots[:, 2]]
     d, i = cKDTree(road.centre).query(spots[:, :2])
     s = road.s[i]
     z = dem.sample(spots[:, 0], spots[:, 1])

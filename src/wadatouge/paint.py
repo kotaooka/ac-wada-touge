@@ -109,7 +109,7 @@ def paint(field, key, pixels=2048, coarse=256):
     tone = tone * (1 - 0.45 * cracks)
     stain = smooth(noise(east, north, 1.5, 14) + 0.6 * small, 1.2, 2.2)
     tone = tone * (1 - 0.18 * stain)
-    road = np.stack([tone * 0.97, tone * 0.995, tone * 1.04], -1)
+    road = np.stack([tone * 1.01, tone * 1.0, tone * 0.98], -1)
     dirt = np.clip(litter * 0.75 + middle * 0.12, 0, 1)[..., None]
     road = road * (1 - dirt) + np.array([0.36, 0.31, 0.24]) * (0.85 + 0.12 * mid[..., None]) * dirt
     road = road * (1 - 0.6 * moss[..., None]) + np.array([0.27, 0.33, 0.16]) * 0.6 * moss[..., None]

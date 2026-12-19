@@ -1,6 +1,7 @@
 import csv
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from .grid import ORIGIN
 from .mesh import to_track
@@ -24,6 +25,19 @@ def wall_style(rows, s, left):
         if row["kind"] == "wall":
             side = left if row["side"] == "left" else ~left
             out[(s >= row["start"]) & (s <= row["end"]) & side] = row["style"]
+    return out
+
+
+def clear_walls(road, rows, spots, reach=5.0):
+    out = np.array(spots, float)
+    d, i = cKDTree(road.centre).query(out)
+    side = road.left[i] - road.right[i]
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    left = ((out - road.centre[i]) * side).sum(1) > 0
+    beyond = d - road.width[i] / 2
+    move = (wall_style(rows, road.s[i], left) != "cliff") & (beyond < reach)
+    away = np.where(left[:, None], side, -side)
+    out[move] += away[move] * (reach - beyond[move])[:, None]
     return out
 
 

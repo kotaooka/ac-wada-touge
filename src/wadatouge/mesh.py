@@ -1,4 +1,6 @@
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import Delaunay, cKDTree
 
 from .kn5 import LIMIT, Mesh
@@ -109,6 +111,27 @@ def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0))):
     ccw = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
     tri[ccw < 0] = tri[ccw < 0][:, ::-1]
     return pts, tri
+
+
+def settle(tris, label, least=12):
+    edges = np.sort(tris[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    owner = np.repeat(np.arange(len(tris)), 3)
+    order = np.lexsort(edges.T)
+    same = (edges[order][1:] == edges[order][:-1]).all(1)
+    a, b = owner[order][:-1][same], owner[order][1:][same]
+    kinds, code = np.unique(label, return_inverse=True)
+    inside = code[a] == code[b]
+    graph = coo_matrix((np.ones(inside.sum()), (a[inside], b[inside])), shape=(len(tris),) * 2)
+    _, patch = connected_components(graph, directed=False)
+    small = np.bincount(patch)[patch] < least
+    votes = np.zeros((patch.max() + 1, len(kinds)))
+    for x, y in ((a, b), (b, a)):
+        use = small[x] & ~small[y]
+        np.add.at(votes, (patch[x[use]], code[y[use]]), 1)
+    change = small & (votes[patch].sum(1) > 0)
+    out = code.copy()
+    out[change] = votes[patch[change]].argmax(1)
+    return kinds[out]
 
 
 def split_by_chunk(points, tris, chunk):
