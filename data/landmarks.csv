@@ -27,12 +27,57 @@ wall,1640,1710,left,net,,目視,動画 272-280 秒を目で見た
 sign,1700,1700,right,trail,,推定位置,BE-PAL 同「距離標示」に和田峠まで 1.7 km とある
 wall,1845,1930,left,masonry,,推定位置,動画 240-252 秒を目で見た。位置は前後 50 m ほどずれうる
 mirror,1871,1871,right,orange,,推定位置,動画 248 秒を目で見た
-wall,2100,2262,left,net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 2251 m 付近。高いネット張りの壁。上端側は動画からの推定
-norail,2226,2245,right,,,確認,東京都の標高データ。林道の入口
-mirror,2240,2240,right,orange,,推定位置,動画 192 秒を目で見た
-board,2251,2251,right,notice,1.2;0.9;0.9;0.8,確認,同上。林道の分岐に白い掲示板
-wall,2350,2430,left,net,,推定位置,動画 164-180 秒を目で見た。位置は前後 50 m ほどずれうる
-mirror,2425,2425,right,orange,,推定位置,動画 164 秒を目で見た
+wall,1956,2067,left,concrete,1.7,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31。高さと範囲は東京都の標高データの段差
+edge,1964,1976,right,,,確認,写真 Mapillary (CC BY-SA) tmogi21a 2019-11-16 ほかの舗装幅に合わせる。広がりは土と落ち葉の路肩で舗装ではない
+norail,1967,1993,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。位置は東京都の標高データの形に合わせた
+edge,1970,1980,right,straight,,確認,写真 Mapillary (CC BY-SA) tmogi21a 2019-11-16 ほかの舗装幅に合わせる。広がりは土と落ち葉の路肩で舗装ではない
+edge,1978,2036,right,,,確認,写真 Mapillary (CC BY-SA) tmogi21a 2019-11-16 ほかの舗装幅に合わせる。広がりは土と落ち葉の路肩で舗装ではない
+rail,1994,2036,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
+mirror,2034,2034,right,orange,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。位置は東京都の標高データの形に合わせた
+norail,2037,2056,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。位置は東京都の標高データの形に合わせた
+rail,2057,2171,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
+wall,2067,2120,left,concrete,1.4,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31。高さと範囲は東京都の標高データの段差
+fence,2068,2119,left,wires,2.4;1.3;0.9,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31
+edge,2112,2144,right,,,確認,写真 Mapillary (CC BY-SA) tmogi21a 2019-11-16 ほかの舗装幅に合わせる。広がりは土と落ち葉の路肩で舗装ではない
+edge,2118,2158,left,,,確認,写真 Mapillary (CC BY-SA) tmogi21a 2019-11-16 ほかの舗装幅に合わせる。広がりは土と落ち葉の路肩で舗装ではない
+board,2118,2118,right,faded_yellow/up,0.3;0.6;1.2;1.2,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
+wall,2142,2162,left,net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。位置は東京都の標高データの形に合わせた。高さと範囲は東京都の標高データの段差
+kerb,2144,2150,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31。位置は東京都の標高データの形に合わせた
+trailside,2152,2152,right,lid,2.0;1.2;0.25,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31。位置は東京都の標高データの形に合わせた
+grate,2152,2152,both,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31。位置は東京都の標高データの形に合わせた
+kerb,2154,2171,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31。位置は東京都の標高データの形に合わせた
+wall,2164,2187,left,blocks,2.4,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。高さと範囲は東京都の標高データの段差
+edge,2168,2188,right,straight,,確認,写真 Mapillary (CC BY-SA) tmogi21a 2019-11-16 ほかの舗装幅に合わせる。広がりは土と落ち葉の路肩で舗装ではない
+norail,2172,2204,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。位置は東京都の標高データの形に合わせた
+wall,2188,2204,left,net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。高さと範囲は東京都の標高データの段差
+trailside,2196,2196,right,waymark,0.9,確認,Mapillary (CC BY-SA) mura 2019-03-17
+trailside,2202,2202,right,trailmap,1.4,確認,Mapillary (CC BY-SA) mura 2019-03-17
+wall,2204,2260,left,mortar,,確認,Mapillary (CC BY-SA) mura 2019-03-17。高さと範囲は東京都の標高データの段差
+rail,2205,2225,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+kerb,2205,2225,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+board,2217,2217,right,faded_blue/up,0.9;0.6;1.4;1.0,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+norail,2226,2236,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+rail,2237,2298,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+kerb,2237,2275,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+board,2238,2238,right,notice/down,1.2;0.9;0.9;8.0,推定位置,Mapillary (CC BY-SA) mura 2019-03-17
+mirror,2240,2240,right,orange,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と mura 2019-03-17
+manhole,2243,2243,both,,0,確認,Mapillary (CC BY-SA) mura 2019-03-17
+trailside,2247,2247,right,warned/right/down,0.9,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と mura 2019-03-17
+wall,2260,2294,left,frame,,確認,Mapillary (CC BY-SA) mura 2019-03-17。高さと範囲は東京都の標高データの段差
+wall,2294,2322,left,masonry,,確認,Mapillary (CC BY-SA) mura 2019-03-17。高さと範囲は東京都の標高データの段差
+norail,2299,2399,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+edge,2300,2316,right,straight,,確認,写真 Mapillary (CC BY-SA) tmogi21a 2019-11-16 ほかの舗装幅に合わせる。広がりは土と落ち葉の路肩で舗装ではない
+wall,2324,2370,left,masonry,1.5,確認,Mapillary (CC BY-SA) mura 2019-03-17。高さと範囲は東京都の標高データの段差
+fence,2324,2370,left,rockfall,3.0;1.5;0.95,確認,Mapillary (CC BY-SA) mura 2019-03-17
+edge,2342,2372,right,,,確認,写真 Mapillary (CC BY-SA) tmogi21a 2019-11-16 ほかの舗装幅に合わせる。広がりは土と落ち葉の路肩で舗装ではない
+edge,2354,2404,right,,,確認,写真 Mapillary (CC BY-SA) tmogi21a 2019-11-16 ほかの舗装幅に合わせる。広がりは土と落ち葉の路肩で舗装ではない
+wall,2372,2420,left,net,,確認,Mapillary (CC BY-SA) mura 2019-03-17。高さと範囲は東京都の標高データの段差
+rail,2400,2424,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+norail,2425,2439,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+mirror,2427,2427,right,orange,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+trailside,2435,2435,right,plank,1.2;1.2,確認,Mapillary (CC BY-SA) mura 2019-03-17
+wall,2440,2490,left,concrete,,確認,Mapillary (CC BY-SA) mura 2019-03-17。高さと範囲は東京都の標高データの段差
+rail,2440,2460,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
 rail,2460,2652,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 norail,2460,2554,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 wall,2490,2520,left,net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16

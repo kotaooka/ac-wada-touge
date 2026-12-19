@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
 
-from . import landmarks, roadside, scenery, sideroad, street, summit, walls
+from . import landmarks, roadside, scenery, sideroad, street, summit, trailside, walls
 from . import paint as painting
 from .grid import ORIGIN
 from .kn5 import Material, Mesh
@@ -90,7 +90,7 @@ def asset_textures(assets, branches):
     for i, n in enumerate(("leaf_a", "leaf_b", "leaf_c")):
         leaf.paste(Image.open(b / f"{n}.png"), (1024 * (i % 2), 1024 * (i // 2)))
     font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "meiryob.ttc"
-    for name, picture in {**walls.pictures(ph), **walls.signs(font), **walls.road_signs(font), **walls.summit_pictures(font)}.items():
+    for name, picture in {**walls.pictures(ph), **walls.signs(font), **walls.road_signs(font), **walls.summit_pictures(font), **trailside.pictures(font)}.items():
         out[f"{name}.dds"] = dds(picture)
     worn = detail(ph / "worn_asphalt" / "Diffuse.jpg", keep=0.5, level=0.5)
     out["gravel.dds"] = dds(detail(ph / "forest_ground_04" / "Diffuse.jpg", keep=0.3, level=0.42))
@@ -397,6 +397,8 @@ def objects(road, rows):
             made = summit.PARTS[row["style"]](road)
         elif row["kind"] == "kerb":
             made = {"concrete": roadside.kerb(road, row["side"], row["start"], row["end"])}
+        elif row["kind"] == "trailside":
+            made = trailside.parts(road, row)
         elif row["kind"] in street.PARTS:
             made = street.PARTS[row["kind"]](road, row)
         else:
@@ -405,12 +407,12 @@ def objects(road, rows):
             groups.setdefault(material, []).append(part)
     for material, part in street.wires(road, rows).items():
         groups.setdefault(material, []).append(part)
-    names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT"}
+    names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT", "rail": "1WALL_SHORT"}
     meshes = [m for k, parts in groups.items() for m in scenery.merge(names.get(k, f"OBJ_{k}"), k, parts)]
     paint = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0.2, "ksSpecularEXP": 30}
     materials = []
     for k in groups:
-        if k in ("concrete", "masonry", "mortar", "cedar_bark"):
+        if k in ("concrete", "masonry", "mortar", "cedar_bark", "rail"):
             continue
         if k == "chain":
             materials.append(Material(k, "ksPerPixelAT", paint, {"txDiffuse": "chain.dds"}, alpha_test=True))
