@@ -97,7 +97,7 @@ def asset_textures(assets, branches):
     out["lane.dds"] = dds(Image.fromarray((np.asarray(worn.convert("L"))[..., None] * [0.62, 0.62, 0.61]).astype(np.uint8)))
     out["lot.dds"] = dds(Image.fromarray((np.asarray(worn.convert("RGB")) * [0.70, 0.71, 0.71]).astype(np.uint8)))
     out["grate.dds"] = dds(walls.steel_grate())
-    for name, colour in (("orange", (205, 84, 22)), ("steel", (128, 126, 120)), ("mirror", (150, 168, 180)), ("wire", (22, 22, 24)), ("paint_blue", (140, 170, 188)), ("paint_white", (206, 208, 204)), ("paint_green", (44, 112, 70)), ("paint_yellow", (214, 170, 24))):
+    for name, colour in (("orange", (205, 84, 22)), ("steel", (128, 126, 120)), ("mirror", (150, 168, 180)), ("wire", (22, 22, 24)), ("paint_blue", (160, 178, 186)), ("paint_white", (206, 208, 204)), ("paint_green", (44, 112, 70)), ("paint_yellow", (214, 170, 24))):
         out[f"{name}.dds"] = dds(Image.new("RGB", (16, 16), colour))
     out["chain.dds"] = dds(walls.chain(), cutout=0.35)
     out["rail.dds"] = dds(walls.weathered_rail())
@@ -239,7 +239,7 @@ def trees(road, dem, table, seed=3, rows=(), pads=(), sides=()):
     z = dem.sample(spots[:, 0], spots[:, 1])
     ok = np.isfinite(z)
     position = to_track(np.c_[spots[:, :2], np.nan_to_num(z)], ORIGIN)
-    leafy = (spots[:, 2] < 12) | (rng.random(len(spots)) < 0.06)
+    leafy = (spots[:, 2] < 12) | (rng.random(len(spots)) < np.where(s > 3390, 0.75, 0.06))
     groups = {}
     for k in np.nonzero(ok)[0]:
         height = float(np.clip(spots[k, 2], 5, 38))

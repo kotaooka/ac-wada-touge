@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from test_road import synthetic
@@ -26,6 +28,17 @@ def test_the_road_goes_on_past_the_pass_without_moving_the_course(roads):
     assert np.hypot(*(tail - short.centre).T).max() < 1.6
     assert np.abs(np.diff(long.heights, axis=0)).max() < 0.12
     assert np.hypot(*np.diff(long.centre, axis=0).T).max() < 0.7
+
+
+def test_going_past_the_pass_keeps_both_edges_where_they_were_measured(roads):
+    short = roads[0]
+    lop = replace(short, left=short.left + (short.left - short.right) * 0.2)
+    long = summit.extend(lop)
+    n, far = len(short.centre), short.s > summit.EASE
+    middle = (lop.left + lop.right) / 2
+    fixed = summit.extend(replace(lop, centre=middle))
+    assert np.allclose(fixed.left[-n:][far], lop.left[far]) and np.allclose(fixed.right[-n:][far], lop.right[far])
+    assert np.allclose(long.s[-n:][far], short.s[far])
 
 
 def test_buildings_and_stones_leave_the_road_free(roads):

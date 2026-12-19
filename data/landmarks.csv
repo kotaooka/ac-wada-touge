@@ -127,19 +127,19 @@ house,3396,3396,left,greywall/bluewall,4;7;5;4.4,確認,東京都のオルソ画
 pole,3401,3401,left,concrete,0.5,確認,Mapillary (CC BY-SA) mura 2019-03-17
 wall,3403,3446,left,blocks,3.6,確認,Mapillary (CC BY-SA) mura 2019-03-17。高さと範囲は東京都の標高データの段差
 fence,3405,3445,left,chain,1.2;3.5;1.5,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
-rail,3405,3446,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+rail,3405,3447,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
 manhole,3431,3431,both,,0.1,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 edge,3443,3461,left,straight,,確認,オルソ画像。橋の所は真っすぐ
 edge,3443,3461,right,straight,,確認,オルソ画像。橋の所は真っすぐ
-norail,3446,3578,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+norail,3447,3578,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
 railing,3447,3456,left,blue,1.0,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 kerb,3447,3456,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 railing,3447,3456,right,blue,1.0,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 kerb,3447,3456,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 pole,3448,3448,left,concrete lamp,0.5,確認,Mapillary (CC BY-SA) mura 2019-03-17
 clearing,3456,3578,right,,45,確認,東京都のオルソ画像。集落で杉が無い
-rail,3457,3478,left,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
-wall,3458,3508,right,masonry,1.3,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。高さと範囲は東京都の標高データの段差
+rail,3456,3478,left,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+wall,3457,3508,right,masonry,1.3;0.05,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。高さと範囲は東京都の標高データの段差
 house,3461,3461,right,woodwall/roofing,1.0;8;7;4.0,確認,東京都のオルソ画像と標高データ。形は簡略
 house,3472,3472,right,whitewall/greywall,6;15;16;6,確認,東京都のオルソ画像と標高データ。形は簡略
 house,3475,3475,right,woodwall/roofing,1.0;17;2.2;3.3,確認,東京都のオルソ画像と標高データ。形は簡略
@@ -155,5 +155,6 @@ house,3506,3506,left,woodhouse/redroof,3.5;10;6;4.6,確認,東京都のオルソ
 edge,3507,3518,left,,,確認,同じ（オルソ画像）
 mirror,3512,3512,right,orange,,確認,Mapillary (CC BY-SA) mura 2019-03-17
 pole,3524,3524,left,concrete,0.5,確認,Mapillary (CC BY-SA) mura 2019-03-17
-house,3540,3540,left,woodhouse/roofing,3;12;6;6.2,確認,東京都のオルソ画像と標高データ。形は簡略
+house,3540,3540,left,woodhouse/roofing,3.6;12;6;6.2,確認,東京都のオルソ画像と標高データ。形は簡略
 barrier,3572,3572,both,concrete,,実物なし,ふもと側の道の終わりの車止め
+shoulder,3456,3479,left,,0.7,確認,ユーザーが示した写真。ガードレールの足元がコンクリートの帯

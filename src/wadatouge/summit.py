@@ -60,7 +60,7 @@ def settle_on_paving(road):
     side *= np.where(side @ top[2] < 0, -1, 1)[:, None]
     centre = road.centre + side * LINE[0][1] * k
     half = (road.left - road.right) / road.width[:, None] * (road.width[:, None] * (1 - k) + PAVED * k) / 2
-    return Road(centre, centre + half, centre - half, road.heights, road.filled, road.start, top)
+    return Road(centre, centre + half, centre - half, road.heights, road.filled, road.start, top, road.along)
 
 
 def extend(road, step=0.5, settle=8.0, fall=0.03):
@@ -83,14 +83,16 @@ def extend(road, step=0.5, settle=8.0, fall=0.03):
     level = road.heights[0].mean() - fall * np.maximum(t - 40, 0)
     heights = (road.heights[0] - road.heights[0].mean()) * (1 - k) + level[:, None]
     long = np.vstack([centre[::-1], road.centre])
+    before = np.r_[0, np.cumsum(np.hypot(*np.diff(long[: len(t) + 1], axis=0).T))]
     return Road(
         long,
         np.vstack([(centre + side)[::-1], road.left]),
         np.vstack([(centre - side)[::-1], road.right]),
         np.vstack([heights[::-1], road.heights]),
         np.r_[np.ones(len(t), bool), road.filled],
-        -float(np.hypot(*np.diff(long[: len(t) + 1], axis=0).T).sum()),
+        -float(before[-1]),
         road.top,
+        np.r_[before[:-1], before[-1] + road.s],
     )
 
 

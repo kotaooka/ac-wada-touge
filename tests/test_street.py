@@ -18,8 +18,9 @@ def road():
 
 def everything(road):
     return {
-        "wall": {"blocks": street.revetment(road, "left", 40, 80, 3.0, ZERO)},
+        "wall": {"blocks": street.revetment(road, "left", 40, 80, 3.0, origin=ZERO)},
         "fence": street.fence(road, "right", 40, 80, origin=ZERO),
+        "shoulder": street.shoulder(road, "left", 40, 80, origin=ZERO),
         "rockfall": street.rockfall(road, "left", 85, 110, 4.0, 1.0, origin=ZERO),
         "railing": street.bridge_rail(road, "right", 90, 100, "blue", origin=ZERO),
         "pole": street.pole(road, 60, "left", "wood lamp", origin=ZERO),
@@ -51,7 +52,7 @@ def test_faces_point_the_way_their_normals_say(road):
 
 
 def test_a_wall_is_as_high_as_written_and_the_ground_stays_behind_it(road):
-    p = street.revetment(road, "left", 40, 80, 3.0, ZERO)[0]
+    p = street.revetment(road, "left", 40, 80, 3.0, origin=ZERO)[0]
     i = np.argmin(abs(road.s - 60))
     along = road.centre[i + 1] - road.centre[i]
     near = abs((np.c_[p[:, 0], -p[:, 2]] - road.centre[i]) @ along / np.hypot(*along)) < 0.6

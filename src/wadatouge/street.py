@@ -78,11 +78,11 @@ def towards(part, way):
     return part
 
 
-def revetment(road, side, start, end, height, origin=ORIGIN):
-    path, facing, s = line(road, side, start, end, GAP, origin)
+def revetment(road, side, start, end, height, gap=GAP, origin=ORIGIN):
+    path, facing, s = line(road, side, start, end, gap, origin)
     h = height * np.clip(np.minimum(s - start, end - s) / 0.8 + 0.25, 0, 1)[:, None]
     up = np.array([0.0, 1.0, 0.0])
-    foot, top = -up * 0.5 + facing * 0.5 * BATTER, up * h - facing * BATTER * h
+    foot, top = -up * 0.5 + facing * min(0.5 * BATTER, gap - 0.03), up * h - facing * BATTER * h
     back = top - facing * CAP
     each = np.repeat(facing, 2, axis=0)
     return join([
@@ -264,8 +264,19 @@ def rockfall(road, side, start, end, high=4.0, base=0.0, gap=GAP, net=True, orig
     return {**made, "steel": join(steel)}
 
 
+def shoulder(road, side, start, end, wide=0.7, origin=ORIGIN):
+    path, facing, _ = line(road, side, start, end, 0.0, origin)
+    up = np.array([0.0, 1.0, 0.0])
+    near, far = -facing * 0.02 + up * 0.015, up * 0.03 - facing * wide
+    return {"concrete": join([
+        towards(strip(path, near, far), up),
+        towards(strip(path, near - up * 0.3, near), np.repeat(facing, 2, axis=0)),
+        towards(strip(path, far, far - up * 0.8), -np.repeat(facing, 2, axis=0)),
+    ])}
+
+
 def wall_parts(road, row):
-    return {row["style"]: revetment(road, row["side"], row["start"], row["end"], numbers(row)[0])} if row.get("size") else {}
+    return {row["style"]: revetment(road, row["side"], row["start"], row["end"], *numbers(row, 2.0, GAP))} if row.get("size") else {}
 
 
 def fence_parts(road, row):
@@ -287,6 +298,7 @@ def house_parts(road, row):
 PARTS = {
     "wall": wall_parts,
     "fence": fence_parts,
+    "shoulder": lambda road, r: shoulder(road, r["side"], r["start"], r["end"], *numbers(r, 0.7)),
     "railing": lambda road, r: bridge_rail(road, r["side"], r["start"], r["end"], r["style"], *numbers(r, 1.0)),
     "pole": lambda road, r: pole(road, r["start"], r["side"], r["style"], *numbers(r, 0.6)),
     "manhole": lambda road, r: manhole(road, r["start"], *numbers(r, 0.0)),

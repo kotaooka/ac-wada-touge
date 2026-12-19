@@ -109,6 +109,7 @@ class Road:
     filled: np.ndarray
     start: float = 0.0
     top: tuple | None = None
+    along: np.ndarray | None = None
 
     @property
     def width(self):
@@ -116,6 +117,8 @@ class Road:
 
     @property
     def s(self):
+        if self.along is not None:
+            return self.start + self.along
         return self.start + np.r_[0, np.cumsum(np.hypot(*np.diff(self.centre, axis=0).T))]
 
     def surface(self, fractions):
@@ -194,17 +197,17 @@ def extract_road(dem, line, rounds=6, across=17, fixes=()):
     slope = lateral_slope(sections(dem, line, offsets))
     a, b = find_edges(slope, offsets)
     good = np.isfinite(a) & np.isfinite(b) & (a - b > 1.8) & (a - b < 14)
-    a = gaussian_filter1d(median_filter(fill(a, good), 7, mode="nearest"), 1.5, mode="nearest")
-    b = gaussian_filter1d(median_filter(fill(b, good), 7, mode="nearest"), 1.5, mode="nearest")
+    a = gaussian_filter1d(median_filter(fill(a, good), 9, mode="nearest"), 3, mode="nearest")
+    b = gaussian_filter1d(median_filter(fill(b, good), 9, mode="nearest"), 3, mode="nearest")
     n = left_normal(line)
     left, right = line + n * a[:, None], line + n * b[:, None]
-    before = left + right
     for side, start, end, straight in fixes:
         if side == "left":
             left = bridge_edge(line, left, start, end, straight)
         else:
             right = bridge_edge(line, right, start, end, straight)
-    line = line + (left + right - before) / 2
+    along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+    line = (left + right) / 2
     f = np.linspace(0, 1, across)
     inset = 0.15 / np.maximum(np.hypot(*(left - right).T), 1)
     g = inset[:, None] + (1 - 2 * inset[:, None]) * f
@@ -216,4 +219,4 @@ def extract_road(dem, line, rounds=6, across=17, fixes=()):
         ok = ~missing[:, j]
         z[:, j] = fill(z[:, j], ok)
     z = ease_jolts(calm_surface(gaussian_filter1d(z, 1.0, axis=1, mode="nearest"), STEP), STEP)
-    return Road(line, left, right, z, missing.any(1) | ~good)
+    return Road(line, left, right, z, missing.any(1) | ~good, along=along)

@@ -70,7 +70,7 @@ def pictures(folder):
     inner = net(litter * 0.5 + rock * 0.45) * (1 - 0.5 * gaussian_filter(shade, 6, mode="wrap")[..., None])
     made = {
         "blocks": mossed(grimed(blocks(), 63, 0.5, 0.75), 61, -0.1, where=joints()),
-        "masonry": mossed(grimed(greyed(stone, 66, 0.4), 23, 0.35, 0.5), 21, 0.1),
+        "masonry": mossed(grimed(greyed(stone, 88, 0.35), 23, 0.35, 0.5), 21, 0.1),
         "concrete": mossed(grey, 31, -0.05),
         "mortar": mortar,
         "net": net(mossed(rock * 0.55 + grey * 0.5, 41, 0.1)),
