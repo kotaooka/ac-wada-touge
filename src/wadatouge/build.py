@@ -26,6 +26,7 @@ from . import (
     signs,
     street,
     summit,
+    towndetail,
     trailside,
     village,
     walls,
@@ -128,7 +129,7 @@ def asset_textures(assets, branches):
             out[f"{name}.dds"] = dds(Image.open(source).convert("RGBA").resize((512, 1024), Image.LANCZOS), cutout=0.4)
     out["cedar_leaf.dds"] = dds(cedar, cutout=0.45)
     out["leaf.dds"] = dds(leaf, cutout=0.45)
-    for made in (walls.pictures(ph), walls.signs(font), walls.road_signs(font), walls.summit_pictures(font), facades.pictures(font), trailside.pictures(font), signs.pictures(font), pass_signs.pictures(font), roadworks.pictures(font), passart.pictures(font)):
+    for made in (walls.pictures(ph), walls.signs(font), walls.road_signs(font), walls.summit_pictures(font), facades.pictures(font), trailside.pictures(font), signs.pictures(font), pass_signs.pictures(font), roadworks.pictures(font), passart.pictures(font), towndetail.pictures(font)):
         for name, picture in made.items():
             if f"{name}.dds" in out:
                 raise ValueError(f"two pictures are called {name}")
@@ -380,10 +381,11 @@ def plant_shapes(folder, most=1300):
     return shapes
 
 
-def undergrowth(road, dem, assets, seed=21, per_metre=0.33, pads=()):
+def undergrowth(road, dem, assets, seed=21, per_metre=1.1, pads=(), rows=()):
     rng = np.random.default_rng(seed)
     kinds = {"fern": ("fern_02", 1.5)}
     shapes = {k: plant_shapes(Path(assets) / folder, 900) for k, (folder, _) in kinds.items()}
+    shapes["leaf"] = [scenery.bush(rng) for _ in range(12)]
     groups = {}
     for side in ("left", "right"):
         edge, out, _ = roadside.outward(road, side)
@@ -393,12 +395,12 @@ def undergrowth(road, dem, assets, seed=21, per_metre=0.33, pads=()):
         spot = edge[i] + out[i] * away[:, None]
         z = dem.sample(*spot.T)
         clear = cKDTree(road.centre).query(spot)
-        good = np.isfinite(z) & (clear[0] > road.width[clear[1]] / 2 + 0.3) & ~summit.covered(spot, pads, 0.4)
+        good = np.isfinite(z) & (clear[0] > road.width[clear[1]] / 2 + 0.3) & ~summit.covered(spot, pads, 0.4) & ~signs.hidden(road, rows, spot, 4.0, 0.9)
         where = to_track(np.c_[spot, np.nan_to_num(z) - 0.04], ORIGIN)
         for k in np.flatnonzero(good):
-            kind = rng.choice(list(kinds), p=(1.0,))
+            kind = "fern" if rng.random() < 0.3 else "leaf"
             p, uv, n, t = shapes[kind][rng.integers(len(shapes[kind]))]
-            size = kinds[kind][1] * rng.uniform(0.7, 1.5)
+            size = kinds["fern"][1] * rng.uniform(0.7, 1.5) if kind == "fern" else np.clip((clear[0][k] - road.width[clear[1][k]] / 2 - 0.1) / 0.75, 0.4, rng.uniform(0.7, 1.7))
             part = scenery.put((p * size, uv, n, t), where[k], rng.uniform(0, 2 * np.pi))
             groups.setdefault((kind, int(road.s[i[k]] // 60)), []).append(part)
     meshes = [m for (kind, c), parts in groups.items() for m in scenery.merge(f"PLANT_{kind}_{c}", kind, parts, lod_out=70.0)]
@@ -408,7 +410,7 @@ def undergrowth(road, dem, assets, seed=21, per_metre=0.33, pads=()):
 
 def objects(road, rows, dem=None):
     groups = {} if dem is None else village.gather(road, dem)
-    for made in () if dem is None else (corner.gather(road, dem, ORIGIN), roadworks.gather(road, dem, ORIGIN)):
+    for made in () if dem is None else (corner.gather(road, dem, ORIGIN), roadworks.gather(road, dem, ORIGIN), towndetail.gather(road, dem, ORIGIN)):
         for material, parts in made.items():
             groups.setdefault(material, []).extend(parts)
     for row in rows:

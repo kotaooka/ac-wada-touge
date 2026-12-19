@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from wadatouge import corner, facades, village
+from wadatouge import corner, facades, towndetail, village
 from wadatouge.mesh import inside_polygon
 from wadatouge.road import between, redraw_end
 
@@ -73,16 +73,18 @@ def test_joining_the_drawn_end_leaves_no_kink():
 
 @pytest.mark.skipif(not Path(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "meiryob.ttc").exists(), reason="needs the Windows font")
 def test_every_surface_in_the_village_has_a_picture():
-    made = facades.pictures(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "meiryob.ttc")
+    font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "meiryob.ttc"
+    made = facades.pictures(font) | towndetail.pictures(font)
     used = {h[k] for h in village.HOUSES.values() for k in ("walls", "roof") if h[k]} | {o[5] for h in village.HOUSES.values() for o in h.get("holes", ())}
     used |= {look for look, _ in village.YARDS} | {n for n, *_ in village.STONES}
     assert not {n for n in used if n.startswith("v_")} - set(made)
     assert all(n & (n - 1) == 0 for image in made.values() for n in image.size)
 
 
-def test_the_village_furniture_is_sound(monkeypatch):
+@pytest.mark.parametrize("module", [corner, towndetail])
+def test_the_village_furniture_is_sound(monkeypatch, module):
     monkeypatch.setattr(corner, "Ground", lambda *_: Level())
-    for material, parts in corner.gather(None, None, (0.0, 0.0)).items():
+    for material, parts in module.gather(None, None, (0.0, 0.0)).items():
         for p, uv, n, t in parts:
             assert len(p) == len(uv) == len(n) and t.max() < len(p), material
             assert np.isfinite(p).all() and np.allclose(np.linalg.norm(n, axis=1), 1, atol=0.05), material

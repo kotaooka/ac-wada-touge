@@ -124,6 +124,15 @@ def broadleaf(height, rng, count=44):
     return {"oak_bark": join(trunk), "leaf": leaf}
 
 
+def bush(rng, count=11):
+    heading = np.arange(count) * 2.39996 + rng.normal(0, 0.4, count)
+    out = np.c_[np.cos(heading), np.zeros(count), np.sin(heading)]
+    base = out * rng.uniform(0.02, 0.16, count)[:, None] + np.c_[np.zeros(count), rng.uniform(-0.08, 0.22, count), np.zeros(count)]
+    size = rng.uniform(0.42, 0.62, count)
+    centre = np.tile([0.0, -0.1, 0.0], (count, 1))
+    return cards(base, heading, rng.uniform(0.45, 1.35, count), np.full(count, 0.7), size, size, LEAF_CELLS[rng.integers(0, 3, count)], centre, rng.uniform(-0.9, 0.9, count))
+
+
 def put(part, position, turn):
     p, uv, n, t = part
     c, s = np.cos(turn), np.sin(turn)

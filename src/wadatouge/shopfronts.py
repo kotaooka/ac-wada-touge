@@ -283,7 +283,7 @@ def boards(font):
     made["v_yield"] = weathered(image, 831, rust=0.04, edge=0.1, specks=0.02)
 
     image, draw = blank((256, 448), (66, 40, 32))
-    for y, texts in ((0, ("明王峠・底沢峠", "3.6km")), (112, ("陣馬高原・和田峠", "2.4km"))):
+    for y, texts in ((0, ("明王峠・底沢峠", "3.0km　2.5km")), (112, ("和田峠・陣場山", "3.7km　4.4km"))):
         write(draw, font, texts[0], (128, y + 40), 30, (206, 196, 182), "road", "mm", 232)
         write(draw, font, texts[1], (128, y + 80), 26, (206, 196, 182), "road")
     column(draw, font, "陣馬高原下", 128, 232, 440, 34, (206, 196, 182), "road")
