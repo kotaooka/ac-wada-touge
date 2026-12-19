@@ -127,7 +127,7 @@ def sink(road, dem, rows, points, depth=0.7):
         if len(k) < 4:
             continue
         _, _, _, rise = sections(road, dem, row["side"], row["start"], row["end"])
-        first, last, there = spread(rise, plain(row["style"]))
+        first, last, there = spread(rise, row["style"])
         far, near = np.zeros(len(road.s)), np.zeros(len(road.s))
         far[k] = (REACH[0] + STEP * last) * (there > 0.5)
         near[k] = np.maximum(REACH[0] + STEP * first - 0.24, SHELF + 0.16)
@@ -203,7 +203,7 @@ def wall(road, dem, row, origin=ORIGIN, seed=0):
     edge, away, level, rise = sections(road, dem, row["side"], row["start"], row["end"])
     if len(edge) < 4:
         return {}
-    first, last, there = spread(rise, plain(row["style"]))
+    first, last, there = spread(rise, row["style"])
     if not there.any():
         return {}
     out3 = np.c_[away[:, 0], np.zeros(len(away)), -away[:, 1]]
@@ -314,6 +314,27 @@ def gravel(folder):
     return Image.fromarray(np.clip(base * (1 - leaves) + litter * 0.75 * leaves, 0, 255).astype(np.uint8))
 
 
+def cobbles(count=9, seed=40):
+    rng = np.random.default_rng(seed)
+    cells = (np.stack(np.meshgrid(np.arange(count), np.arange(count), indexing="ij"), -1).reshape(-1, 2) + 0.5 + rng.uniform(-0.32, 0.32, (count * count, 2))) / count
+    tone, warm = rng.uniform(0.7, 1.15, len(cells)), rng.uniform(-1, 1, len(cells))
+    around = np.concatenate([cells + (i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)])
+    v, u = np.mgrid[:SIZE, :SIZE] / SIZE
+    wobble = 0.006 * np.stack([blotch(seed + 1, 30), blotch(seed + 2, 30)], -1)
+    d, i = cKDTree(around).query(np.stack([u, v], -1) + wobble, k=2)
+    edge = (d[..., 1] - d[..., 0]) * count
+    which = i[..., 0] % len(cells)
+    dome = np.clip(edge / 0.5, 0, 1) ** 0.45
+    joint = np.clip(edge / 0.09, 0, 1)
+    grain = 1 + 0.06 * blotch(seed + 3, 1.2) + 0.05 * blotch(seed + 4, 4)
+    stone = np.array([92, 92, 88]) + warm[which][..., None] * np.array([9, 5, -1])
+    face = stone * (tone[which] * grain * (0.55 + 0.45 * dome))[..., None] * (0.3 + 0.7 * joint)[..., None]
+    moss = 0.9 * ramp(blotch(seed + 5, (16, 30)) * 0.6 + blotch(seed + 6, 3) * 0.5 + 1.3 * (1 - joint) + 1.2 * (0.9 - tone[which]) + 0.4 * np.cos(v * 2 * np.pi), 0.6, 1.7)
+    face = face * (1 - moss) + np.array([50, 72, 32]) * (0.75 + 0.25 * blotch(seed + 7, 1.5))[..., None] * moss
+    relief = np.clip(255 * (0.15 + 0.75 * dome * joint + 0.08 * moss[..., 0]), 0, 255)[..., None] * np.ones(3)
+    return relief, Image.fromarray(np.clip(face, 0, 255).astype(np.uint8))
+
+
 def kenchi(stone, count=7, seed=60):
     v, u = np.mgrid[:SIZE, :SIZE] / SIZE
     a, b = (u + v) * count, (u - v) * count
@@ -340,14 +361,14 @@ def pictures(folder, made):
     rock = load(folder / "lichen_rock" / "Diffuse.jpg")
     concrete = load(folder / "concrete_wall_006" / "Diffuse.jpg")
     litter = load(folder / "forest_leaves_04" / "Diffuse.jpg")
-    dark = mossed(greyed(rock, 74, 0.5) * 0.92 + litter * 0.1, 91, 0.0)
+    dark = mossed(greyed(rock, 54, 0.4) * np.array([0.94, 1.0, 0.88]) + litter * 0.08, 91, 0.35)
     face = net(dark, SIZE // 48)
     down = np.linspace(0, 1, SIZE)[:, None]
-    wall = greyed(concrete, 104) * (1 + 0.07 * blotch(93, (8, 40)) + 0.05 * blotch(92, 3))[..., None]
+    wall = greyed(concrete, 78) * (1 + 0.07 * blotch(93, (8, 40)) + 0.05 * blotch(92, 3))[..., None]
     soot = 0.45 * ramp(blotch(89, (30, 60)) + 0.4 * blotch(90, 4), 0.2, 1.8)
     wall = wall * (1 - soot) + np.array([52, 54, 48]) * soot
     pale = (0.55 * ramp(blotch(94, (40, 25)) + 0.5 * blotch(95, 3) - 1.5 * np.abs(down - 0.55), 0.9, 1.6))
-    wall = wall * (1 - pale) + np.array([170, 172, 164]) * pale
+    wall = wall * (1 - pale) + np.array([128, 130, 122]) * pale
     green = (0.85 * ramp(blotch(96, (12, 50)) * 0.6 + blotch(88, 3) * 0.3 + 5.0 * np.abs(down - 0.45) ** 1.5, 1.0, 1.9))
     wall = wall * (1 - green) + np.array([58, 70, 40]) * (0.8 + 0.2 * blotch(87, 2))[..., None] * green
     spray = greyed(concrete, 78) * (1 + 0.06 * blotch(98, 6) + 0.05 * blotch(99, 1.5))[..., None] * np.array([1.08, 0.96, 0.86])
@@ -361,18 +382,15 @@ def pictures(folder, made):
     out["rockface_nm"] = Image.open(folder / "lichen_rock" / "nor_dx.jpg").convert("RGB").resize((SIZE, SIZE), Image.LANCZOS)
     out["footwall_nm"] = bump(out["footwall"], 0.4, 1.5)
     out["shotcrete_nm"] = bump(lumps, 0.35, 3.0)
-    bar = greyed(concrete, 84) * (1 + 0.08 * blotch(81, 5) + 0.05 * blotch(80, 1.5))[..., None]
+    bar = greyed(concrete, 62) * (1 + 0.08 * blotch(81, 5) + 0.05 * blotch(80, 1.5))[..., None]
     lichen = 0.55 * ramp(blotch(82, 7) + 0.4 * blotch(83, 2), 0.4, 1.7)
     out["beam"] = Image.fromarray(np.clip(bar * (1 - lichen) + np.array([58, 68, 42]) * lichen, 0, 255).astype(np.uint8))
     soil = greyed(litter, 78, 0.6) * (1 + 0.08 * blotch(79, 9))[..., None] * np.array([1.05, 0.98, 0.86])
     out["trailsoil"] = Image.fromarray(np.clip(soil, 0, 255).astype(np.uint8))
-    relief, out["blocks"] = kenchi(greyed(rock, 70, 0.3))
+    relief, out["blocks"] = kenchi(greyed(rock, 60, 0.3))
     out["blocks_nm"] = bump(relief, 1.6, 0.9)
-    stones = np.asarray(made["masonry"].convert("RGB"), float)
-    damp = 0.6 * ramp(blotch(73, 14) + 0.5 * blotch(72, 3) + 0.25 * (118 - stones.mean(axis=2)) / 20, 0.4, 1.8)
-    stones = stones * 0.62 * (1 - damp) + np.array([52, 64, 36]) * (0.8 + 0.2 * blotch(71, 2))[..., None] * damp
-    out["masonry"] = Image.fromarray(np.clip(stones, 0, 255).astype(np.uint8))
-    out["masonry_nm"] = bump(made["masonry"], 1.0)
+    relief, out["masonry"] = cobbles()
+    out["masonry_nm"] = bump(relief, 1.6, 0.9)
     return out
 
 
