@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from wadatouge.grid import Raster
-from wadatouge.road import extract_road
+from wadatouge.road import calm_surface, extract_road
 
 CELL = 0.25
 
@@ -71,3 +71,26 @@ def test_start_line_nine_metres_off_is_still_recovered():
     road = extract_road(dem, far)
     mid = road.centre[40:-40]
     assert np.abs(mid[:, 1] - (60 + 12 * np.sin(mid[:, 0] / 30))).max() < 0.6
+
+
+def shake(heights, step, speed=50 / 3.6):
+    bend = np.gradient(np.gradient(heights, step, axis=0), step, axis=0)[20:-20]
+    return np.std(bend * speed**2 / 9.81, axis=0).max()
+
+
+def test_short_bumps_are_calmed_but_hills_and_crossfall_stay():
+    rng = np.random.default_rng(5)
+    s = np.arange(0, 400, 0.5)
+    f = np.linspace(0, 1, 17)
+    true = 3 * np.sin(s / 30)[:, None] + 0.25 * np.sin(s / 25)[:, None] * (f - 0.5)
+    rough = true + rng.normal(0, 0.012, true.shape)
+    calm = calm_surface(rough, 0.5)
+    assert shake(rough - true, 0.5) > 0.5
+    assert shake(calm - true, 0.5) < 0.06
+    assert np.abs(calm - true)[20:-20].max() < 0.03
+
+
+def test_bank_caught_at_the_edge_does_not_lift_the_road():
+    z = np.zeros((300, 17))
+    z[140:150, 14:] = 1.4
+    assert np.abs(calm_surface(z, 0.5)).max() < 0.13

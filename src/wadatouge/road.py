@@ -128,6 +128,16 @@ class Road:
         return self.right[:, None] * (1 - f) + self.left[:, None] * f
 
 
+def calm_surface(z, step, length=2.0, most=0.12):
+    x = np.linspace(-0.5, 0.5, z.shape[1])
+    middle = np.abs(x) < 0.26
+    level = np.median(z[:, middle], axis=1)
+    tilt = ((z - level[:, None])[:, middle] * x[middle]).sum(1) / (x[middle] ** 2).sum()
+    base = gaussian_filter1d(level, length / step, mode="nearest")[:, None]
+    base = base + gaussian_filter1d(tilt, 1.5 * length / step, mode="nearest")[:, None] * x
+    return gaussian_filter1d(base + np.clip(z - base, -most, most), length / step, axis=0, mode="nearest")
+
+
 def extract_road(dem, line, rounds=6, across=17):
     line = smooth_line(resample(np.asarray(line, float), STEP), 4)
     offsets = np.arange(-REACH, REACH + FINE / 2, FINE)
@@ -160,6 +170,5 @@ def extract_road(dem, line, rounds=6, across=17):
     for j in range(across):
         ok = ~missing[:, j]
         z[:, j] = fill(z[:, j], ok)
-    z = gaussian_filter1d(z, 1.0, axis=1, mode="nearest")
-    z = gaussian_filter1d(z, 1.2, axis=0, mode="nearest")
+    z = calm_surface(gaussian_filter1d(z, 1.0, axis=1, mode="nearest"), STEP)
     return Road(line, left, right, z, missing.any(1) | ~good)
