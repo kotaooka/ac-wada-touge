@@ -66,9 +66,31 @@ def levelled(dem, flat, reach=0.6):
     return np.mean([dem.sample(flat[..., 0] + x, flat[..., 1] + y) for x in steps for y in steps], axis=0)
 
 
-def carve(rows, points):
+def across(road, spots):
+    i = cKDTree(road.centre).query(np.asarray(spots)[:, :2])[1]
+    shift = ((np.asarray(spots)[:, :2] - road.centre[i]) * (road.left[i] - road.right[i]) / road.width[i][:, None]).sum(1)
+    return shift, (i > 0) & (i < len(road.centre) - 1), road.width[i] / 2
+
+
+def opposite(road, row, spots):
+    shift, beside, half = across(road, middle(row))
+    clear = beside & (abs(shift) > half)
+    if not clear.any():
+        return np.zeros(len(spots), bool)
+    side = np.sign(np.median(shift[clear]))
+    shift, beside, _ = across(road, spots)
+    return beside & (shift * side < 0)
+
+
+def carve(rows, points, road=None):
     out = np.array(points, float)
-    out[covered(rows, out, 0.2), 2] -= HIDE
+    low = np.zeros(len(out), bool)
+    for row in rows:
+        under = covered([row], out, 0.2)
+        if road is not None and under.any():
+            under[under] = ~opposite(road, row, out[under])
+        low |= under
+    out[low, 2] -= HIDE
     return out
 
 
@@ -83,8 +105,10 @@ def rim(road):
     return np.concatenate([dense_edge(line, 0.02) for line in lines])
 
 
-def mouth(road, flat, z):
-    hidden = inside_road(road, flat.reshape(-1, 2)).reshape(z.shape)
+def mouth(road, row, flat, z):
+    spots = flat.reshape(-1, 2)
+    shift, beside, half = across(road, spots)
+    hidden = (inside_road(road, spots) | (beside & (abs(shift) < half - 0.05)) | opposite(road, row, spots)).reshape(z.shape)
     lip = hidden & binary_dilation(~hidden, np.ones((3, 3), bool))
     if not lip.any():
         return flat, z, hidden
@@ -108,7 +132,7 @@ def ribbon(road, dem, row, origin=ORIGIN):
     smooth = levelled(dem, flat) if "widths" in row else gaussian_filter1d(gaussian_filter1d(z, 3, axis=0, mode="nearest"), 0.7, axis=1, mode="nearest")
     z = smooth + LIFT + LOOKS[style][2]
     z[:, [0, -1]] -= 0.5
-    flat, z, hidden = mouth(road, flat, z)
+    flat, z, hidden = mouth(road, row, flat, z)
     q = flat.reshape(-1, 2)
     z = np.where(hidden, ground - HIDE, z)
     p = to_track(np.c_[q, z.ravel()], origin)

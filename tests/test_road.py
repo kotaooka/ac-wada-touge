@@ -2,7 +2,15 @@ import numpy as np
 import pytest
 
 from wadatouge.grid import Raster
-from wadatouge.road import bridge_edge, calm_surface, ease_jolts, extract_road
+from wadatouge.road import (
+    Road,
+    bridge_edge,
+    calm_surface,
+    ease_jolts,
+    extract_road,
+    flipped,
+    unfolded,
+)
 
 CELL = 0.25
 
@@ -120,3 +128,22 @@ def test_a_yard_beside_the_road_is_cut_off_where_told():
     assert np.hypot(*(swollen - plain.left).T).max() > 2.5
     flat = bridge_edge(plain.centre, swollen, plain.s[i], plain.s[j], straight=True)[i : j + 1]
     assert np.allclose(np.diff(flat, n=2, axis=0), 0, atol=1e-9)
+
+
+def test_a_folded_edge_is_straightened_and_the_rest_of_the_road_is_untouched():
+    dem, line, *_ = synthetic(5.0, 0.0)
+    road = extract_road(dem, line)
+    assert not flipped(road)["any"].any()
+    i = len(road.s) // 2
+    bent = road.right.copy()
+    bent[i : i + 6] = bent[i : i + 6][::-1]
+    folded = Road((road.left + bent) / 2, road.left, bent, road.heights, road.filled, road.start, road.top, road.along)
+    assert flipped(folded)["right"].any()
+    made = unfolded(folded)
+    assert not flipped(made)["any"].any()
+    changed = np.flatnonzero((made.right != folded.right).any(1))
+    assert i - 12 < changed.min() and changed.max() < i + 18
+    assert np.array_equal(made.left, folded.left) and np.array_equal(made.heights, folded.heights) and np.array_equal(made.s, folded.s)
+    assert np.array_equal(made.centre, (made.left + made.right) / 2)
+    same = unfolded(road)
+    assert np.array_equal(same.right, road.right) and np.array_equal(same.left, road.left)

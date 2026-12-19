@@ -258,6 +258,9 @@ def ground(road, dem, points, tris, cache, rows=(), pads=()):
     return materials, meshes, textures
 
 
+TRUNK_REACH = 8.0
+
+
 def trees(road, dem, table, seed=3, rows=(), pads=(), sides=()):
     table = table[~village.occupied(table, 0.8)]
     table = table[~sideroad.covered(sides, table, 1.0)]
@@ -279,7 +282,7 @@ def trees(road, dem, table, seed=3, rows=(), pads=(), sides=()):
     ok = np.isfinite(z)
     position = to_track(np.c_[spots[:, :2], np.nan_to_num(z)], ORIGIN)
     leafy = (spots[:, 2] < 12) | (rng.random(len(spots)) < np.where(s > 3390, np.where(s > 3484, 0.95, 0.75), 0.06))
-    groups = {}
+    groups, trunks = {}, []
     for k in np.nonzero(ok)[0]:
         height = float(np.clip(spots[k, 2], 5, 38))
         if leafy[k]:
@@ -289,7 +292,10 @@ def trees(road, dem, table, seed=3, rows=(), pads=(), sides=()):
         turn = rng.uniform(0, 2 * np.pi)
         for material, part in made.items():
             groups.setdefault((material, int(s[k] // 100)), []).append(scenery.put(part, position[k], turn))
-    meshes = []
+        if d[k] < road.width[i[k]] / 2 + TRUNK_REACH:
+            thick = float(np.clip(0.011 * height, 0.12, 0.4))
+            trunks.append(scenery.put(scenery.tube([[0, -0.5, 0], [0, 3.0, 0]], [thick, thick], 6), position[k], 0.0))
+    meshes = scenery.merge("1WALL_TRUNK", "cedar_bark", trunks, renderable=False, shadows=False)
     for (material, chunk), parts in groups.items():
         meshes += scenery.merge(f"TREE_{material}_{chunk}", material, parts)
     bark = {**PLAIN, "ksAmbient": 0.25, "ksDiffuse": 0.25}

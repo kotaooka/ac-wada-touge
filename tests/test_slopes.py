@@ -77,3 +77,22 @@ def test_a_skin_gets_breaklines_in_front_behind_and_at_the_top():
     far = max(line[:, 1].max() for line in lines)
     assert 4.0 < far < 8.0
     assert all(np.isfinite(line).all() for line in lines)
+
+
+def test_a_slope_with_a_foot_wall_does_not_start_over_a_hollow():
+    first = np.full(30, 2.0)
+    rise = np.tile(np.linspace(0.0, 3.0, len(slopes.REACH)), (30, 1))
+    rise[:3] -= 0.9
+    rise[-2:] -= 0.6
+    assert slopes.grounded(rise, first, 0, 30) == (3, 28)
+    assert slopes.grounded(rise, first, 0, 8) == (0, 8)
+    low = slopes.bed({"rise": rise, "first": first})
+    assert np.allclose(low[5:20], -0.3) and (low[:3] < -1.0).all()
+
+
+def test_a_sheet_with_a_sharp_shelf_is_turned_one_way_throughout():
+    profile = np.array([[0.0, 0.0], [0.05, 0.8], [0.3, 0.8], [0.35, 1.6], [0.6, 2.4]])
+    points = np.array([[[x, out, up] for out, up in profile] for x in np.arange(6.0)])[..., [0, 2, 1]]
+    p, _, _, t = slopes.grid_mesh(points, np.zeros((6, 5, 2)), np.array([0.0, 0.3, -1.0]))
+    face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    assert (face @ np.array([0.0, 0.3, -1.0]) > 0).all()

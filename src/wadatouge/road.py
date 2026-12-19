@@ -317,3 +317,37 @@ def calm(road, keep=(), length=7.0, tight=20.0, least=2.2):
         z[high] = road.heights[i, -1] + (new[i, high] - old[i, -1]) * (road.heights[i, -1] - road.heights[i, -2]) / (old[i, -1] - old[i, -2])
         heights[i] = z
     return Road((left + right) / 2, left, right, heights, road.filled, road.start, road.top, None if road.along is None else road.along)
+
+
+def flipped(road):
+    flat = road.position(np.linspace(0, 1, road.heights.shape[1]))
+    a, b, c, d = flat[:-1, :-1], flat[1:, :-1], flat[1:, 1:], flat[:-1, 1:]
+    out = np.zeros(a.shape[:2], bool)
+    for x, y, z in ((a, b, c), (a, c, d)):
+        out |= (y[..., 0] - x[..., 0]) * (z[..., 1] - x[..., 1]) - (y[..., 1] - x[..., 1]) * (z[..., 0] - x[..., 0]) <= 0
+    return {"right": out[:, 0], "left": out[:, -1], "any": out.any(1)}
+
+
+def unfolded(road, most=60):
+    edges = {"left": road.left.copy(), "right": road.right.copy()}
+
+    def made(**changed):
+        left, right = ({**edges, **changed}[name] for name in ("left", "right"))
+        return Road((left + right) / 2, left, right, road.heights, road.filled, road.start, road.top, road.s - road.start)
+
+    for side in ("left", "right"):
+        while True:
+            bad = np.flatnonzero(flipped(made())[side])
+            if not len(bad):
+                break
+            first, last = bad[0], bad[bad < bad[0] + most][-1] + 1
+            for grow in range(most):
+                a, b = max(first - grow, 0), min(last + grow, len(road.s) - 1)
+                trial = edges[side].copy()
+                trial[a + 1 : b] = np.linspace(trial[a], trial[b], b - a + 1)[1:-1]
+                if not flipped(made(**{side: trial}))["any"][max(a - 1, 0) : b + 1].any():
+                    break
+            else:
+                raise ValueError(f"the {side} edge stays folded near {road.s[first]:.0f} m")
+            edges[side] = trial
+    return made()

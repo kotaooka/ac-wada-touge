@@ -34,6 +34,7 @@ RAIL_ROOM = 0.9
 COPING = (0.4, 0.1, 0.13)
 LEAN = (0.18, 0.5)
 STUB = 0.3
+HOLLOW = 0.35
 TOE_BACK = 0.12
 END = 0.1
 SKINS = {
@@ -126,6 +127,21 @@ def meets(road, dem, row, rows, near, far):
     return False
 
 
+def footing(rise, first):
+    front = np.maximum(REACH[0] + STEP * first - 0.24, SHELF - 0.04)
+    at = np.round((front - REACH[0]) / STEP).astype(int)
+    span = np.clip(at[:, None] + np.arange(-1, 4)[None], 0, rise.shape[1] - 1)
+    return np.nan_to_num(np.take_along_axis(rise, span, 1)).min(1)
+
+
+def grounded(rise, first, a, b):
+    ground = footing(rise[a:b], first[a:b])
+    solid = np.flatnonzero(ground > -HOLLOW)
+    if len(solid) and solid[-1] - solid[0] >= SHORTEST:
+        return a + int(solid[0]), a + int(solid[-1]) + 1
+    return a, b
+
+
 def layout(road, dem, row, rows=()):
     kind = SKINS[plain(row["style"])]
     found = cover(road, dem, row, rows)
@@ -135,7 +151,11 @@ def layout(road, dem, row, rows=()):
     straight = bool(kind.get("straight"))
     out = []
     for a, b in found["runs"]:
-        joined = tuple(bool(at) and meets(road, dem, row, rows, near, far) for at, near, far in ((a == 0, "start", "end"), (b == found["count"], "end", "start")))
+        whole = (a == 0, b == found["count"])
+        if kind["foot"]:
+            a, b = grounded(rise, first, a, b)
+            whole = (whole[0] and a == 0, whole[1] and b == found["count"])
+        joined = tuple(bool(at) and meets(road, dem, row, rows, near, far) for at, near, far in ((whole[0], "start", "end"), (whole[1], "end", "start")))
         lines = [profile(rise[i], first[i], last[i], straight, kind["foot"], max(top[i], 0.3), lean[i] if straight else None) for i in range(a, b)]
         t, h = np.array([x[0] for x in lines]), np.array([x[1] for x in lines])
         front = np.maximum(REACH[0] + STEP * first[a:b] - 0.24, SHELF - 0.04) if kind["foot"] else t[:, 0]
@@ -285,8 +305,8 @@ def grid_mesh(points, uv, facing):
     t = np.concatenate([np.c_[a, b, c], np.c_[a, c, d]])
     p, n = points.reshape(-1, 3), normal.reshape(-1, 3)
     face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
-    turn = (face * n[t[:, 0]]).sum(1) < 0
-    t[turn] = t[turn][:, ::-1]
+    if (face * n[t].mean(1)).sum() < 0:
+        t = t[:, ::-1]
     return p, uv.reshape(-1, 2), n, t
 
 
@@ -336,7 +356,7 @@ def surface(part, origin, rows):
     return points, length
 
 
-def tucked(points, uv, inward, joined=(False, False), shut=False, drop=0.6):
+def tucked(points, uv, inward, joined=(False, False), shut=False, drop=0.6, reach=BEYOND):
     ends, marks = [], []
     for i, j, met, sign in ((0, 1, joined[0], -1.0), (-1, -2, joined[1], 1.0)):
         beyond = (points[i] - points[j]).mean(0) * [1, 0, 1]
@@ -346,8 +366,8 @@ def tucked(points, uv, inward, joined=(False, False), shut=False, drop=0.6):
             marks.append(uv[i] + [sign * 0.05 / TILE, 0])
         else:
             deep = 0.6 if met else drop
-            ends.append(points[i] + beyond * (0.0 if met else BEYOND) + inward[i] * 0.8 - UP * deep)
-            marks.append(uv[i] + [sign * (BEYOND if met else float(np.sqrt(BEYOND**2 + 0.64 + deep**2))) / TILE, 0])
+            ends.append(points[i] + beyond * (0.0 if met else reach) + inward[i] * 0.8 - UP * deep)
+            marks.append(uv[i] + [sign * (BEYOND if met else float(np.sqrt(reach**2 + 0.64 + deep**2))) / TILE, 0])
     return np.concatenate([ends[0][None], points, ends[1][None]]), np.concatenate([marks[0][None], uv, marks[1][None]])
 
 
@@ -369,14 +389,14 @@ def cheeks(grid, inward, floor, joined):
     return out
 
 
-def shell(skin, uv, inward, skirt, joined, shut=True, behind=0.0, drop=0.6):
+def shell(skin, uv, inward, skirt, joined, shut=True, behind=0.0, drop=0.6, reach=BEYOND):
     top = skin[:, -1] + inward * 0.45 - UP * 0.35
     rows, marks = [skin, top[:, None]], [uv, uv[:, -1:] - [0, 0.5 / TILE]]
     if skirt:
         drop = 0.25 if behind else 0.6
         rows.insert(0, (skin[:, 0] + inward * behind - UP * drop)[:, None])
         marks.insert(0, uv[:, :1] + [0, drop / TILE])
-    return tucked(np.concatenate(rows, 1), np.concatenate(marks, 1), inward, joined, shut, drop)
+    return tucked(np.concatenate(rows, 1), np.concatenate(marks, 1), inward, joined, shut, drop, reach)
 
 
 def wall(road, dem, row, origin=ORIGIN, seed=0, tuck=True, rows=()):
@@ -385,6 +405,10 @@ def wall(road, dem, row, origin=ORIGIN, seed=0, tuck=True, rows=()):
         for name, mesh in piece(part, row, origin, seed + 37 * number, tuck).items():
             made.setdefault(name, []).append(mesh)
     return {k: join(v) for k, v in made.items()}
+
+
+def bed(part, base=-0.3):
+    return np.minimum(base, footing(part["rise"], part["first"]) - 0.3)
 
 
 def piece(part, row, origin, seed, tuck=True):
@@ -407,23 +431,25 @@ def piece(part, row, origin, seed, tuck=True):
     hold = np.clip(np.minimum(np.arange(rows), np.arange(rows)[::-1]) / 2.0, 0, 1)[None]
     skin = base + normal * (kind["rough"] * bumps * hold)[..., None]
     uv = np.stack(np.broadcast_arrays(along[:, None] / TILE, -arc / TILE), -1)
-    floor = level - 1.0
+    low = bed(part) if kind["foot"] else np.full(len(level), -0.3)
+    floor = level + np.minimum(-1.0, low - 0.5)
     square = bool(kind.get("straight"))
-    cover, marks = shell(skin, uv, out3, True, part["joined"], square, TOE_BACK if kind["foot"] else 0.0, 0.9 + kind["foot"])
+    reach = 0.0 if kind["foot"] else BEYOND
+    cover, marks = shell(skin, uv, out3, True, part["joined"], square, TOE_BACK if kind["foot"] else 0.0, 0.9 + kind["foot"], reach)
     ends = cheeks(cover[1:-1] if square else cover, out3, floor, part["joined"])
     made = {kind["look"]: [grid_mesh(cover, marks, -np.r_[out3[:1], out3, out3[-1:]][:, None]), *ends] if tuck else [grid_mesh(skin, uv, -out3[:, None])]}
     if kind["foot"]:
-        made["footwall"] = [foot(edge, away, level, part["first"], there, kind["foot"], along, origin, part["joined"], floor)]
+        made["footwall"] = [foot(edge, away, level, part["first"], there, kind["foot"], along, origin, part["joined"], floor, low)]
     if kind.get("beams"):
         made["beam"] = beams(skin, normal, length, along, *kind.get("grid", ()))
     if kind.get("cap"):
         made["beam"] = [ribbon(base[:, -1] + out3 * COPING[2], UP * np.ones((len(base), 3)), COPING[0], COPING[1], 0.16, closed=True)]
     if netted(row["style"]):
-        made.update(netting(skin, normal, along, arc, there, out3, part["joined"], shut=square, drop=0.9 + kind["foot"]))
+        made.update(netting(skin, normal, along, arc, there, out3, part["joined"], shut=square, drop=0.9 + kind["foot"], reach=reach))
     return {k: join(v) for k, v in made.items()}
 
 
-def netting(skin, normal, along, arc, there, inward, joined=(False, False), proud=0.07, every=3.0, shut=True, drop=0.6):
+def netting(skin, normal, along, arc, there, inward, joined=(False, False), proud=0.07, every=3.0, shut=True, drop=0.6, reach=BEYOND):
     veil = skin + normal * proud
     uv = np.stack(np.broadcast_arrays(along[:, None], -arc), -1)
     ropes = []
@@ -436,17 +462,17 @@ def netting(skin, normal, along, arc, there, inward, joined=(False, False), prou
     keep = there > 0.5
     if keep.sum() > 1:
         ropes.append(pipe(veil[keep, low] + normal[keep, low] * 0.02, 0.009, 5))
-    made = {"chain": [grid_mesh(*tucked(veil, uv, inward, joined, shut, drop), np.r_[normal[:1], normal, normal[-1:]])]}
+    made = {"chain": [grid_mesh(*tucked(veil, uv, inward, joined, shut, drop, reach), np.r_[normal[:1], normal, normal[-1:]])]}
     if ropes:
         made["wire"] = ropes
     return made
 
 
-def foot(edge, away, level, first, there, high, along, origin, joined=(False, False), floor=None):
+def foot(edge, away, level, first, there, high, along, origin, joined=(False, False), floor=None, low=-0.3):
     back = REACH[0] + STEP * first
     front = np.maximum(back - 0.24, SHELF - 0.04)
     tall = high * np.clip(there * 3, 0, 1)
-    shape = ((front, -0.3 + 0 * tall), (front + 0.02, tall - 0.03), (front + 0.05, tall), (np.maximum(back + 0.16, front + 0.12), tall + 0.05))
+    shape = ((front, low + 0 * tall), (front + 0.02, tall - 0.03), (front + 0.05, tall), (np.maximum(back + 0.16, front + 0.12), tall + 0.05))
     lines = [to_track(np.c_[edge + away * t[:, None], level + h], origin) for t, h in shape]
     out3 = np.c_[away[:, 0], np.zeros(len(away)), -away[:, 1]]
     v = np.array([-0.95, -0.2, -0.16, 0.0]) + 1.0

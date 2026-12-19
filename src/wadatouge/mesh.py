@@ -9,6 +9,7 @@ SHOULDER = 0.55
 SAG = 0.02
 FALL = 1.4
 RISE = 2.2
+RINGS = ((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0))
 
 
 def to_track(points, origin):
@@ -108,7 +109,7 @@ def pinned(road, points, free=None, reach=0.004):
     return out
 
 
-def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads=(), shelves=()):
+def terrain(dem, road, rings=RINGS, pads=(), shelves=()):
     lo, hi = road.centre.min(0) - rings[-1][0], road.centre.max(0) + rings[-1][0]
     tree = cKDTree(road.centre)
     clouds = []
@@ -166,18 +167,23 @@ def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads
     g, z = g[keep], z[keep]
     xy = np.concatenate([edges, g])
     pts = np.c_[xy, np.r_[edges3[:, 2], z]]
+    return pts, knitted(road, pts, rings)
+
+
+def knitted(road, points, rings=RINGS):
+    xy = points[:, :2]
     tri = Delaunay(xy - xy.mean(0)).simplices
     cen = xy[tri].mean(1)
     on_road = inside_road(road, cen)
     size = np.max([np.hypot(*(xy[tri[:, i]] - xy[tri[:, i - 1]]).T) for i in range(3)], axis=0)
-    dist, _ = tree.query(cen)
+    dist, _ = cKDTree(road.centre).query(cen)
     cells = np.array([c for _, c in rings])
     allowed = cells[np.minimum(np.searchsorted([r for r, _ in rings], dist), len(rings) - 1)]
-    tri = mended(road, pts, tri, ~on_road & (size < np.maximum(allowed * 4, 3.0)))
+    tri = mended(road, points, tri, ~on_road & (size < np.maximum(allowed * 4, 3.0)))
     a, b, c = (xy[tri[:, i]] for i in range(3))
     ccw = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
     tri[ccw < 0] = tri[ccw < 0][:, ::-1]
-    return pts, tri
+    return tri
 
 
 def mended(road, points, tris, keep, reach=14.0, near=64):

@@ -67,3 +67,22 @@ def test_a_side_road_meets_the_edge_of_the_course_at_its_height():
     assert not inside_road(road, np.c_[p[lip, 0], -p[lip, 2]]).any()
     reached = np.unique(t[np.isin(t, np.flatnonzero(lip)).any(1)])
     assert (p[reached, 1] > p[lip, 1].min() - 0.2).any()
+
+
+def test_a_wide_mouth_leaves_the_far_side_of_the_course_alone():
+    dem, line, *_ = synthetic(5.0, 0.0)
+    road = extract_road(dem, line)
+    i = len(road.s) // 2
+    way = (road.left[i] - road.right[i]) / road.width[i]
+    knots = np.array([road.centre[i] + way * r for r in (0.0, 6.0, 12.0)])
+    row = {"name": "x", "width": 3.0, "points": knots, "widths": np.array([14.0, 3.0, 3.0])}
+    side = np.array([-way[1], way[0]])
+    near, far = road.left[i] + way * 0.4 + side * 1.0, road.right[i] - way * 0.4 + side * 1.0
+    spots = np.array([[*near, 5.0], [*far, 5.0]])
+    assert sideroad.covered([row], spots, 0.2).tolist() == [True, True]
+    assert sideroad.carve([row], spots, road)[:, 2].tolist() == [5.0 - sideroad.HIDE, 5.0]
+    assert sideroad.carve([row], spots)[:, 2].tolist() == [5.0 - sideroad.HIDE, 5.0 - sideroad.HIDE]
+    p, _, _, _ = sideroad.ribbon(road, dem, row, (0.0, 0.0))
+    flat = np.c_[p[:, 0], -p[:, 2]]
+    beyond = sideroad.opposite(road, row, flat)
+    assert beyond.any() and (p[beyond, 1] < dem.sample(*flat[beyond].T) - 0.1).all()

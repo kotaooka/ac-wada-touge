@@ -531,7 +531,7 @@ def gather(road, dem, origin):
     made = [seat.settled(part, dem, origin=origin) for part in made]
     made += [tower(g), *({k: join(v) for k, v in building(g, h).items()} for h in houses(road).values())]
     made += [*barrier_corner(road, origin, g), *ditch_cones(road, origin, g), steps(road, origin), balcony(g), garage_front(road, g)]
-    made += [seat.settled(camera_post(road, origin), dem, origin=origin), low_fence(road, "left", 3391.0, 3400.4, 0.25, 0.62, "v_tin_sky", origin), pocket(road, g, origin)]
+    made += [seat.settled(camera_post(road, origin), dem, origin=origin), low_fence(road, "left", 3391.0, 3398.3, 0.25, 0.62, "v_tin_sky", origin), pocket(road, g, origin)]
     foot, *_ = at_road(road, 3273.0, "right", 0.3, origin)
     made.append(cone(Fixed(foot, g), 0, 0))
     parts = {}
