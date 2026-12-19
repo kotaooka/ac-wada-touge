@@ -13,6 +13,14 @@ norail,15,221,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
 mirror,27,27,right,orange,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
 wall,28,84,left,blocks,3.3,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31。高さと範囲は東京都の標高データの段差
 rail,40,198,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
+board,22,22,right,v_warning/down,0.5;1.6;0.5;1.0,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-11-16。下りの記録の 9 m を同じずれで直した。文はふもとの同じ看板（ユーザーが示した写真）に合わせた
+board,30,30,right,slow/down,1.0;1.0;0.9;1.0,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-11-16。下りの記録の 13 m をミラーの位置のずれで直した。小さい字は読めないので線だけ
+board,33,33,right,round_nopark/down,0.6;0.6;1.8;0.8,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-11-16。下りの記録の 16 m を同じずれで直した
+board,35,35,right,rockfall/down,0.45;1.5;0.5;1.0,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-11-16。下りの記録の 18 m を同じずれで直した
+board,24,24,left,round_nopark/down,0.6;0.6;1.8;0.4,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-11-16。下りの記録の 12 m を同じずれで直した
+board,24,24,left,diamond_plain/down,0.6;0.6;1.0;0.4,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-11-16。すべりやすい標識。絵は簡略
+board,122,122,right,diamond_left/down,0.6;0.6;1.6;0.9,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-11-16。150〜175 m の左の曲がりの手前に合わせた
+board,304,304,left,diamond_plain/down,0.6;0.6;1.6;0.9,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-11-16。ガードレールの継ぎ目のそば
 fence,44,84,left,rockfall,1.5;3.1;1.45,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
 edge,74,104,right,,,確認,写真 Mapillary (CC BY-SA) tmogi21a 2019-11-16 ほかの舗装幅に合わせる。広がりは土と落ち葉の路肩で舗装ではない
 wall,86,165,left,net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31。高さと範囲は東京都の標高データの段差
@@ -24,7 +32,7 @@ wall,165,211,left,masonry,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31。高
 norail,199,239,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
 board,201,201,left,faded_white/road,0.3;1.2;0.1;0.35,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
 board,202,202,left,faded_blue/road,0.3;1.2;0.1;0.35,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
-mirror,206,206,left,orange,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
+mirror,206,206,left,orange,0.15,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
 board,210,210,left,wood/road,0.7;0.3;0.9;0.8,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
 board,211,211,left,faded_black/road,0.7;0.6;0.1;0.7,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
 board,212,212,left,faded_black/road,0.7;0.6;0.1;0.7,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
@@ -68,7 +76,7 @@ kerb,790,924,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 wall,800,840,left,net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14。高さと範囲は東京都の標高データの段差
 board,812,812,right,diamond_plain/up,0.6;0.6;1.6;0.9,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14
 wall,840,900,left,mortar,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。高さと範囲は東京都の標高データの段差
-mirror,891,891,left,orange,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+mirror,891,891,left,orange,0.15,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 kerb,893,901,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
 trailside,894,899,left,shortrail,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
 wall,900,926,left,masonry,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。高さと範囲は東京都の標高データの段差

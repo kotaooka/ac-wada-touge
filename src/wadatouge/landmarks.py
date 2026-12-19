@@ -42,6 +42,8 @@ def clear_walls(road, rows, spots, reach=5.0):
     move = (wall_style(rows, road.s[i], left) != "cliff") & (beyond < reach)
     away = np.where(left[:, None], side, -side)
     out[move] += away[move] * (reach - beyond[move])[:, None]
+    d, i = cKDTree(road.centre).query(out)
+    out[move & (d - road.width[i] / 2 < 0.8)] = np.nan
     return out
 
 
@@ -75,8 +77,8 @@ def disc(centre, facing, radius, count=28, bulge=0.0):
     return p, uv, n, t
 
 
-def mirror(road, s, side, origin=ORIGIN):
-    foot, facing, _ = stand(road, s, side, 0.75, origin)
+def mirror(road, s, side, origin=ORIGIN, gap=0.75):
+    foot, facing, _ = stand(road, s, side, gap, origin)
     top = foot + [0, 2.95, 0]
     head = foot + [0, 2.35, 0] + facing * 0.12
     tilt = facing - [0, 0.14, 0]

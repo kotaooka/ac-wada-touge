@@ -248,6 +248,7 @@ def trees(road, dem, table, seed=3, rows=(), pads=(), sides=()):
     spots = np.concatenate([table[~close], np.c_[scenery.keep_off_road(road, table[close, :2], 1.0), table[close, 2]]]) if close.any() else table
     spots = spots[np.isfinite(spots[:, 0])]
     spots = np.c_[landmarks.clear_walls(road, rows, spots[:, :2]), spots[:, 2]]
+    spots = spots[np.isfinite(spots[:, 0])]
     d, i = cKDTree(road.centre).query(spots[:, :2])
     s = road.s[i]
     z = dem.sample(spots[:, 0], spots[:, 1])
@@ -394,7 +395,7 @@ def objects(road, rows, dem=None):
     groups = {} if dem is None else village.gather(road, dem)
     for row in rows:
         if row["kind"] == "mirror":
-            made = landmarks.mirror(road, row["start"], row["side"])
+            made = landmarks.mirror(road, row["start"], row["side"], gap=float(row.get("size") or 0.75))
         elif row["kind"] == "gate":
             made = landmarks.gate(road, row["start"])
         elif row["kind"] == "sign":

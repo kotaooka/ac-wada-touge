@@ -175,7 +175,14 @@ def pictures(font):
     for y, colour in ((128, ink), (384, white)):
         draw.text((96, y), "47", font=ImageFont.truetype(font, 120), fill=colour, anchor="mm")
     draw.line((0, 256, 192, 256), fill=(90, 90, 86), width=8)
+    ring = Image.new("RGB", (256, 256), red)
+    draw = ImageDraw.Draw(ring)
+    draw.ellipse((30, 30, 226, 226), fill=(34, 70, 150))
+    draw.line((58, 58, 198, 198), fill=red, width=24)
     return {
+        "round_nopark": ring,
+        "slow": words((512, 512), white, [("徐行", 130, 150, red)] + [("――――――――", y, 34, (96, 96, 92)) for y in (250, 300, 350, 400, 450)], ink),
+        "rockfall": words((256, 1024), yellow, [(t, 140 + 248 * i, 190, red) for i, t in enumerate("落石注意")], ink).resize((256, 512)),
         "trailmap": chart.resize((512, 512)),
         "plate47": plate.resize((256, 256)),
         "dumping": words((320, 576), yellow, [("不法投棄", 190, 90, red), ("禁止", 370, 130, red)], ink).resize((256, 512)),

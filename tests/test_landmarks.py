@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 from test_road import synthetic
@@ -65,6 +67,18 @@ def test_trees_are_moved_out_of_built_walls(road):
     gap = np.hypot(*(moved[0] - road.centre).T).min() - road.width[i] / 2
     assert gap > 4.5
     assert np.allclose(moved[1], spots[1])
+
+
+def test_a_tree_pushed_onto_the_other_leg_of_a_hairpin_is_dropped():
+    turn = np.linspace(-np.pi / 2, np.pi / 2, 20)
+    way = np.vstack([np.c_[np.linspace(-40, 0, 80), np.full(80, -4.0)], np.c_[4 * np.cos(turn), 4 * np.sin(turn)], np.c_[np.linspace(0, -40, 80), np.full(80, 4.0)]])
+    step = np.gradient(way, axis=0)
+    across = np.c_[-step[:, 1], step[:, 0]] / np.hypot(*step.T)[:, None] * 2
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(way, axis=0).T))]
+    bend = SimpleNamespace(centre=way, left=way + across, right=way - across, width=np.full(len(way), 4.0), s=s)
+    rows = [{"kind": "wall", "start": 0, "end": 40, "side": "left", "style": "masonry"}]
+    moved = clear_walls(bend, rows, np.array([[-20.0, -1.0], [-20.0, -8.0]]))
+    assert np.isnan(moved[0]).all() and np.allclose(moved[1], [-20.0, -8.0])
 
 
 
