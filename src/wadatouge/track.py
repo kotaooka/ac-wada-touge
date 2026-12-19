@@ -1,5 +1,7 @@
 import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -164,7 +166,16 @@ def write_track(folder, road, materials, meshes, textures, layouts=LAYOUTS, orig
     return out
 
 
+def game_running():
+    if sys.platform != "win32":
+        return False
+    listing = subprocess.run(["tasklist", "/FI", "IMAGENAME eq acs.exe"], capture_output=True, text=True, check=True)
+    return "acs.exe" in listing.stdout
+
+
 def install(source, game, replace=False):
+    if game_running():
+        raise RuntimeError("Assetto Corsa is running. Close it first. Nothing was changed")
     target = Path(game) / "content" / "tracks" / TRACK_ID
     if not (Path(game) / "content" / "tracks").is_dir():
         raise FileNotFoundError(f"{game} does not look like an Assetto Corsa folder")

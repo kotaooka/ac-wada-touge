@@ -1,11 +1,12 @@
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import time
 from pathlib import Path
 
-GAME = Path("G:/SteamLibrary/steamapps/common/assettocorsa")
+GAME = Path(os.environ.get("AC_GAME", "C:/Program Files (x86)/Steam/steamapps/common/assettocorsa"))
 HERE = Path(__file__).parent
 
 

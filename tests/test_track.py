@@ -47,7 +47,20 @@ def test_output_lists_credits_and_every_model_exists(road, tmp_path):
         assert (out / name / "map.png").exists()
 
 
-def test_install_refuses_to_overwrite_unless_asked(tmp_path):
+def test_install_changes_nothing_while_the_game_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr("wadatouge.track.game_running", lambda: True)
+    src = tmp_path / "build" / TRACK_ID
+    src.mkdir(parents=True)
+    old = tmp_path / "game" / "content" / "tracks" / TRACK_ID
+    old.mkdir(parents=True)
+    (old / "old.txt").write_text("old")
+    with pytest.raises(RuntimeError, match="running"):
+        install(src, tmp_path / "game", replace=True)
+    assert (old / "old.txt").read_text() == "old"
+
+
+def test_install_refuses_to_overwrite_unless_asked(tmp_path, monkeypatch):
+    monkeypatch.setattr("wadatouge.track.game_running", lambda: False)
     src = tmp_path / "build" / TRACK_ID
     src.mkdir(parents=True)
     (src / "new.txt").write_text("new")

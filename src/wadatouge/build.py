@@ -96,7 +96,7 @@ def asset_textures(assets, branches):
     metal, rust = metal / metal.std(), np.clip(rust / rust.std() - 1.2, 0, 1)
     drip = np.linspace(0.92, 1.06, 256)[:, None]
     steel = (np.array([176, 168, 140]) * (drip + 0.05 * metal)[..., None]) * (1 - 0.6 * rust[..., None]) + np.array([92, 66, 44]) * 0.6 * rust[..., None]
-    for name, picture in {**walls.pictures(ph), **walls.signs("C:/Windows/Fonts/meiryob.ttc")}.items():
+    for name, picture in {**walls.pictures(ph), **walls.signs(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "meiryob.ttc")}.items():
         out[f"{name}.dds"] = dds(picture)
     out["grate.dds"] = dds(walls.steel_grate())
     for name, colour in (("orange", (205, 84, 22)), ("steel", (128, 126, 120)), ("wood", (112, 70, 44)), ("mirror", (150, 168, 180))):
