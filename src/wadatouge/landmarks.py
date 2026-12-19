@@ -7,7 +7,7 @@ from .mesh import to_track
 from .roadside import outward
 from .scenery import join, tube
 
-KINDS = ("wall", "mirror", "gate", "grate", "sign")
+KINDS = ("wall", "mirror", "gate", "grate", "sign", "kerb", "board")
 
 
 def load(path):

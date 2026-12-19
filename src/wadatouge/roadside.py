@@ -88,3 +88,14 @@ def guardrail(road, dem, side, start, end, origin=ORIGIN, spacing=4.0):
         normal = [facing[end_index] * np.cos(a) + direction * np.sin(a) for a in np.linspace(0, np.pi, 7)]
         posts.append(sweep(np.array(turn), np.array(normal), WAVE * [0.6, 1], 4.0))
     return {"rail": beam, "rail_post": join(posts)}
+
+
+KERB = np.array([[0.0, -0.4], [0.0, 0.16], [-0.02, 0.18], [-0.28, 0.18], [-0.30, 0.16], [-0.30, -0.6]])
+
+
+def kerb(road, side, start, end, origin=ORIGIN):
+    edge, n, z = outward(road, side)
+    k = (road.s >= start) & (road.s <= end)
+    path = to_track(np.c_[edge[k] + n[k] * 0.08, z[k]], origin)
+    facing = np.c_[-n[k][:, 0], np.zeros(k.sum()), n[k][:, 1]]
+    return sweep(path, facing, KERB, 3.0)

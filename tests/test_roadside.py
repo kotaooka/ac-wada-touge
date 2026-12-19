@@ -3,7 +3,7 @@ import pytest
 from test_road import synthetic
 
 from wadatouge.road import extract_road
-from wadatouge.roadside import RAIL_TOP, guardrail, spans, valley_side
+from wadatouge.roadside import RAIL_TOP, guardrail, kerb, spans, valley_side
 
 
 @pytest.fixture(scope="module")
@@ -39,3 +39,12 @@ def test_guardrail_stays_beside_the_road_at_the_right_height(flat_road):
     assert height.max() == pytest.approx(RAIL_TOP, abs=0.12)
     away = np.hypot(road.centre[i, 0] - beam[:, 0], road.centre[i, 1] + beam[:, 2]) - road.width[i] / 2
     assert away.min() > 0.05 and away.max() < 1.0
+
+
+def test_kerb_is_low_and_stays_off_the_road(flat_road):
+    road, _ = flat_road
+    p = kerb(road, "right", 60, 100, origin=(0.0, 0.0))[0]
+    gap = np.hypot(road.centre[:, None, 0] - p[:, 0], road.centre[:, None, 1] + p[:, 2])
+    i = gap.argmin(0)
+    assert (gap.min(0) > road.width[i] / 2 - 0.02).all()
+    assert 0.1 < (p[:, 1] - road.heights[i, 0]).max() < 0.3

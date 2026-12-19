@@ -363,15 +363,19 @@ def objects(road, rows):
             made = landmarks.trail_sign(road, row["start"], row["side"])
         elif row["kind"] == "grate":
             made = {"grate": landmarks.grate(road, row["start"])}
+        elif row["kind"] == "kerb":
+            made = {"concrete": roadside.kerb(road, row["side"], row["start"], row["end"])}
         else:
             continue
         for material, part in made.items():
             groups.setdefault(material, []).append(part)
-    names = {"grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE"}
+    names = {"grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB"}
     meshes = [m for k, parts in groups.items() for m in scenery.merge(names.get(k, f"OBJ_{k}"), k, parts)]
     paint = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0.2, "ksSpecularEXP": 30}
     materials = []
     for k in groups:
+        if k == "concrete":
+            continue
         if k == "mirror":
             values = {**paint, "ksSpecular": 0.6, "ksSpecularEXP": 200, "fresnelC": 0.75, "fresnelEXP": 1, "fresnelMaxLevel": 0.9, "isAdditive": 0}
             materials.append(Material(k, "ksPerPixelReflection", values, {"txDiffuse": "mirror.dds"}))
