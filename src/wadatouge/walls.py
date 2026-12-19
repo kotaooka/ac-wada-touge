@@ -2,6 +2,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter
 
+from .lettering import fitted
+from .lettering import weathered as dirty
+
 SIZE = 1024
 METRES = 3.0
 
@@ -67,7 +70,7 @@ def pictures(folder):
     beam[:wide] = beam[:, :wide] = beam[SIZE // 2 : SIZE // 2 + wide] = beam[:, SIZE // 2 : SIZE // 2 + wide] = True
     soft = gaussian_filter(beam.astype(np.float32), 1.2, mode="wrap")[..., None]
     shade = np.clip(np.roll(beam, (26, 14), (0, 1)).astype(np.float32) - beam, 0, 1)
-    inner = net(litter * 0.5 + rock * 0.45) * (1 - 0.5 * gaussian_filter(shade, 6, mode="wrap")[..., None])
+    inner = net(mossed(greyed(rock, 62, 0.55) * 0.8 + litter * 0.12, 57, 0.15)) * (1 - 0.5 * gaussian_filter(shade, 6, mode="wrap")[..., None])
     made = {
         "blocks": mossed(grimed(blocks(), 63, 0.5, 0.75), 61, -0.1, where=joints()),
         "masonry": mossed(grimed(greyed(stone, 88, 0.35), 23, 0.35, 0.5), 21, 0.1),
@@ -192,14 +195,10 @@ def road_signs(font):
 
 def signs(font):
 
-    banner = Image.new("RGB", (1024, 128), (232, 234, 238))
-    draw = ImageDraw.Draw(banner)
-    big = ImageFont.truetype(font, 74)
-    parts = (("豪雨・豪雪・地震時は", (36, 60, 140)), ("通行止", (196, 32, 36)))
-    x = (1024 - sum(draw.textlength(t, font=big) for t, _ in parts)) / 2
-    for text, colour in parts:
-        draw.text((x, 18), text, font=big, fill=colour)
-        x += draw.textlength(text, font=big)
+    banner = Image.new("RGB", (1024, 128), (216, 214, 208))
+    fitted(banner, font, "豪雨・豪雪・地震時は", (34, 26, 686, 102), (40, 78, 168))
+    fitted(banner, font, "通行止", (706, 22, 992, 106), (200, 46, 44))
+    banner = dirty(banner, 611, rust=0.03, edge=0.45, specks=0.06, stain=0.12)
     trail = Image.new("RGB", (512, 128), (66, 42, 30))
     draw = ImageDraw.Draw(trail)
     draw.text((34, 12), "和田峠・陣馬山", font=ImageFont.truetype(font, 56), fill=(238, 232, 220))
@@ -240,39 +239,6 @@ def summit_pictures(font):
     planks[1::64] *= 0.6
     roof = grain(53, (512, 512), (84, 72, 64), (30, 8), 0.1)
     roof *= (0.86 + 0.2 * np.sin(np.arange(512) / 512 * 2 * np.pi * 16))[None, :, None]
-    granite = grain(55, (512, 512), (66, 65, 59), (9, 9), 0.12)
-    ink, white = (40, 34, 28), (226, 222, 208)
-    blue = grain(57, (256, 256), (34, 66, 98), (30, 2), 0.06)
-    blue[:, ::32] *= 0.6
-    red = grain(58, (256, 256), (112, 44, 42), (20, 4), 0.1)
-    red *= (0.8 + 0.25 * np.sin(np.arange(256) / 256 * 2 * np.pi * 8))[None, :, None]
-    window = picture(np.full((256, 256, 3), (44, 50, 52), float))
-    draw = ImageDraw.Draw(window)
-    draw.rectangle((20, 150, 236, 236), fill=(120, 112, 98))
-    for k in range(6):
-        draw.rectangle((30 + 34 * k, 160 - 9 * (k % 3), 52 + 34 * k, 236), fill=((170, 150, 110), (150, 60, 48), (196, 192, 180))[k % 3])
-    for x in (0, 120, 240):
-        draw.rectangle((x, 0, x + 16, 255), fill=(36, 70, 104))
-    draw.rectangle((0, 0, 255, 14), fill=(36, 70, 104))
-    draw.rectangle((0, 240, 255, 255), fill=(36, 70, 104))
-    tea = picture(grain(60, (128, 1024), (112, 78, 46), (3, 60), 0.14))
-    draw = ImageDraw.Draw(tea)
-    x = 24
-    for text, colour in (("陣馬山和田峠", white), ("「峠の茶屋」", ink)):
-        draw.text((x, 22), text, font=size(80), fill=colour)
-        x += 490
-    flag = Image.new("RGB", (128, 512), (196, 26, 30))
-    draw = ImageDraw.Draw(flag)
-    for k, letter in enumerate("おでん"):
-        centred(draw, (0, 16 + 78 * k, 128, 94 + 78 * k), letter, size(74), (240, 238, 232))
-    for k, letter in enumerate("コーヒー"):
-        centred(draw, (0, 268 + 58 * k, 128, 326 + 58 * k), "｜" if letter == "ー" else letter, size(54), (240, 238, 232))
-    stele = picture(grain(59, (1024, 512), (92, 96, 98), (8, 8), 0.05))
-    draw = ImageDraw.Draw(stele)
-    for k, letter in enumerate("和田林道完成記念碑"):
-        centred(draw, (216, 160 + 74 * k, 296, 234 + 74 * k), letter, size(68), (34, 35, 35))
-    for k, letter in enumerate("神奈川県知事津田文吾書"):
-        centred(draw, (74, 540 + 33 * k, 110, 573 + 33 * k), letter, size(24), (46, 47, 47))
     stump = grain(62, (512, 512), (104, 74, 58), (60, 3), 0.2)
     door = picture(np.full((512, 256, 3), (128, 112, 86), float))
     draw = ImageDraw.Draw(door)
@@ -318,6 +284,5 @@ def summit_pictures(font):
         draw.line((40, 110 + 33 * k, 470 - (k * 53) % 130, 110 + 33 * k), fill=(112, 92, 80), width=7)
     draw.line((120, 54, 392, 54), fill=(150, 52, 40), width=22)
     info, notice = info.resize((512, 512)), notice.resize((512, 512))
-    return {"wood": picture(planks), "roofing": picture(roof), "granite": picture(granite), "bluewall": picture(blue), "redroof": picture(red), "teawindow": window,
-            "teasign": tea, "nobori": flag, "stele": stele, "stump": picture(stump), "toiletdoor": door, "manhole": lid, "whiteboard": plain, "woodwall": picture(boards), "greywall": picture(tin), "whitewall": picture(plaster),
+    return {"wood": picture(planks), "roofing": picture(roof), "stump": picture(stump), "toiletdoor": door, "manhole": lid, "whiteboard": plain, "woodwall": picture(boards), "greywall": picture(tin), "whitewall": picture(plaster),
             **homes, "passboard": board, "roadinfo": info, "notice": notice}

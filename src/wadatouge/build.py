@@ -11,11 +11,19 @@ from PIL import Image
 from scipy.spatial import cKDTree
 
 from . import (
+    corner,
     facades,
+    junction,
     landmarks,
+    pass_signs,
+    passart,
+    passhouse,
     roadside,
+    roadworks,
     scenery,
+    shopfronts,
     sideroad,
+    signs,
     street,
     summit,
     trailside,
@@ -30,6 +38,7 @@ from .paint import EXTENT, STRIDE, Field, paint, tile_keys, tile_uv
 from .texture import dds
 
 NEAR = 45.0
+SHINY = ("steel", "paint_blue", "paint_white", "paint_green", "paint_yellow", "orange", "cone_red", "v_red", "v_machine_red", "v_machine_white", "tea_bay_a", "tea_bay_b", "tea_bay_c", "tea_bay_d")
 PLAIN = {"ksAmbient": 0.3, "ksDiffuse": 0.3, "ksSpecular": 0.02, "ksSpecularEXP": 8, "ksEmissive": 0, "ksAlphaRef": 0}
 
 
@@ -101,15 +110,14 @@ def asset_textures(assets, branches):
     for i, n in enumerate(("leaf_a", "leaf_b", "leaf_c")):
         leaf.paste(Image.open(b / f"{n}.png"), (1024 * (i % 2), 1024 * (i // 2)))
     font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "meiryob.ttc"
-    for name, picture in {**facades.pictures(font), **walls.pictures(ph), **walls.signs(font), **walls.road_signs(font), **walls.summit_pictures(font), **trailside.pictures(font)}.items():
-        out[f"{name}.dds"] = dds(picture)
     worn = detail(ph / "worn_asphalt" / "Diffuse.jpg", keep=0.5, level=0.5)
     out["gravel.dds"] = dds(detail(ph / "forest_ground_04" / "Diffuse.jpg", keep=0.3, level=0.42))
     out["lane.dds"] = dds(Image.fromarray((np.asarray(worn.convert("L"))[..., None] * [0.62, 0.62, 0.61]).astype(np.uint8)))
     out["lot.dds"] = dds(Image.fromarray((np.asarray(worn.convert("RGB")) * [0.70, 0.71, 0.71]).astype(np.uint8)))
     out["grate.dds"] = dds(walls.steel_grate())
-    for name, colour in (("orange", (205, 84, 22)), ("steel", (128, 126, 120)), ("mirror", (150, 168, 180)), ("wire", (22, 22, 24)), ("paint_blue", (160, 178, 186)), ("paint_white", (206, 208, 204)), ("paint_green", (44, 112, 70)), ("paint_yellow", (214, 170, 24))):
+    for name, colour in (("orange", (205, 84, 22)), ("steel", (136, 134, 122)), ("mirror", (150, 168, 180)), ("wire", (22, 22, 24)), ("paint_blue", (160, 178, 186)), ("paint_white", (206, 208, 204)), ("paint_green", (44, 112, 70)), ("paint_yellow", (214, 170, 24))):
         out[f"{name}.dds"] = dds(Image.new("RGB", (16, 16), colour))
+    out["v_tomare.dds"] = dds(shopfronts.painted(font), cutout=0.35)
     out["chain.dds"] = dds(walls.chain(), cutout=0.35)
     out["rail.dds"] = dds(walls.weathered_rail())
     for name, cells in (("fern", "fern_02"),):
@@ -120,6 +128,11 @@ def asset_textures(assets, branches):
             out[f"{name}.dds"] = dds(Image.open(source).convert("RGBA").resize((512, 1024), Image.LANCZOS), cutout=0.4)
     out["cedar_leaf.dds"] = dds(cedar, cutout=0.45)
     out["leaf.dds"] = dds(leaf, cutout=0.45)
+    for made in (walls.pictures(ph), walls.signs(font), walls.road_signs(font), walls.summit_pictures(font), facades.pictures(font), trailside.pictures(font), signs.pictures(font), pass_signs.pictures(font), roadworks.pictures(font), passart.pictures(font)):
+        for name, picture in made.items():
+            if f"{name}.dds" in out:
+                raise ValueError(f"two pictures are called {name}")
+            out[f"{name}.dds"] = dds(picture)
     return out
 
 
@@ -242,13 +255,15 @@ def trees(road, dem, table, seed=3, rows=(), pads=(), sides=()):
     table = table[~sideroad.covered(sides, table, 1.0)]
     rng = np.random.default_rng(seed)
     table = table[~street.in_house(road, rows, table[:, :2])]
-    table = np.vstack([table[~summit.covered(table[:, :2], pads, 1.6)], *([summit.cherry(road)] if pads else [])])
+    clearing = [{"polygon": passhouse.stairs_clear(road)}, *pads, *roadworks.open_ground(road)] if pads else pads
+    table = np.vstack([table[~summit.covered(table[:, :2], clearing, 1.6)], *([summit.cherry(road)] if pads else [])])
     d, i = cKDTree(road.centre).query(table[:, :2])
     close = d < road.width[i] / 2 + 1.5
     spots = np.concatenate([table[~close], np.c_[scenery.keep_off_road(road, table[close, :2], 1.0), table[close, 2]]]) if close.any() else table
     spots = spots[np.isfinite(spots[:, 0])]
     spots = np.c_[landmarks.clear_walls(road, rows, spots[:, :2]), spots[:, 2]]
     spots = spots[np.isfinite(spots[:, 0])]
+    spots = spots[~signs.hidden(road, rows, spots[:, :2])]
     d, i = cKDTree(road.centre).query(spots[:, :2])
     s = road.s[i]
     z = dem.sample(spots[:, 0], spots[:, 1])
@@ -285,7 +300,7 @@ def rails(road, dem, rows=()):
     parts = {"rail": [], "rail_post": []}
     used = []
     for side, flag in drop.items():
-        for start, end in roadside.spans(road.s, flag):
+        for start, end in roadside.spans(road.s, flag, open_at=roadside.left_open(road.s, side, rows)):
             used.append((side, start, end))
             for a in np.arange(start, end, 100.0):
                 stop = min(a + 100.5, end)
@@ -393,9 +408,12 @@ def undergrowth(road, dem, assets, seed=21, per_metre=0.33, pads=()):
 
 def objects(road, rows, dem=None):
     groups = {} if dem is None else village.gather(road, dem)
+    for made in () if dem is None else (corner.gather(road, dem, ORIGIN), roadworks.gather(road, dem, ORIGIN)):
+        for material, parts in made.items():
+            groups.setdefault(material, []).extend(parts)
     for row in rows:
         if row["kind"] == "mirror":
-            made = landmarks.mirror(road, row["start"], row["side"], gap=float(row.get("size") or 0.75))
+            made = landmarks.mirror(road, row["start"], row["side"], gap=float(row.get("size") or 0.75), plate=row["style"].partition("/")[2])
         elif row["kind"] == "gate":
             made = landmarks.gate(road, row["start"])
         elif row["kind"] == "sign":
@@ -409,9 +427,11 @@ def objects(road, rows, dem=None):
         elif row["kind"] == "barrier":
             made = landmarks.barrier(road, row["start"], 0.0)
         elif row["kind"] == "summit":
-            made = summit.PARTS[row["style"]](road)
+            made = {**summit.PARTS, **pass_signs.PARTS, **passhouse.PARTS}[row["style"]](road)
         elif row["kind"] == "kerb":
             made = {"concrete": roadside.kerb(road, row["side"], row["start"], row["end"])}
+        elif row["kind"] == "junction":
+            made = {} if dem is None else junction.nango(road, dem)
         elif row["kind"] == "trailside":
             made = trailside.parts(road, row)
         elif row["kind"] in street.PARTS:
@@ -422,21 +442,22 @@ def objects(road, rows, dem=None):
             groups.setdefault(material, []).append(part)
     for material, part in street.wires(road, rows).items():
         groups.setdefault(material, []).append(part)
-    names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT", "rail": "1WALL_SHORT"}
+    names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT", "rail": "1WALL_SHORT", "tagwall": "1WALL_TAG", "bluewall": "1WALL_TEA", "bark": "1WALL_TOILET", "tea_iron": "1WALL_TEAPOST", "tea_log": "1WALL_TEALOG", "cobble": "1WALL_COBBLE", "plinth": "1WALL_PLINTH", "sutra": "1WALL_SUTRA"}
     meshes = [m for k, parts in groups.items() for m in scenery.merge(names.get(k, f"1WALL_{k}" if k.startswith("v_") and k not in village.SOFT else f"OBJ_{k}"), k, parts)]
     paint = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0.2, "ksSpecularEXP": 30}
+    dull = {**paint, "ksSpecular": 0.02, "ksSpecularEXP": 8}
     materials = []
     for k in groups:
         if k in ("concrete", "masonry", "mortar", "cedar_bark", "oak_bark", "leaf", "rail"):
             continue
-        if k == "chain":
-            materials.append(Material(k, "ksPerPixelAT", paint, {"txDiffuse": "chain.dds"}, alpha_test=True))
+        if k in ("chain", "v_tomare"):
+            materials.append(Material(k, "ksPerPixelAT", paint, {"txDiffuse": f"{k}.dds"}, alpha_test=True))
             continue
         if k == "mirror":
             values = {**paint, "ksSpecular": 0.6, "ksSpecularEXP": 200, "fresnelC": 0.75, "fresnelEXP": 1, "fresnelMaxLevel": 0.9, "isAdditive": 0}
             materials.append(Material(k, "ksPerPixelReflection", values, {"txDiffuse": "mirror.dds"}))
         else:
-            materials.append(Material(k, "ksPerPixel", paint, {"txDiffuse": f"{k}.dds"}))
+            materials.append(Material(k, "ksPerPixel", paint if k in SHINY or "glass" in k else dull, {"txDiffuse": f"{k}.dds"}))
     return materials, meshes
 
 

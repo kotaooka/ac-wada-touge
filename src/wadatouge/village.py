@@ -10,7 +10,7 @@ from .landmarks import box, quad
 from .mesh import dense_edge, inside_polygon, inside_road, to_track
 from .road import resample, smooth_line
 from .scenery import join, tube
-from .street import pipe
+from .street import lamp, pipe
 
 CORNER = np.array([-58400.0, -37200.0])
 UP = np.array([0.0, 1.0, 0.0])
@@ -40,6 +40,7 @@ YARDS = (
     ("v_asphalt", ((70.4, 51.2), (68.9, 45.8), (66.0, 41.2), (64.2, 37.8), (66.6, 36.4), (72.2, 41.0), (78.5, 45.3), (81.0, 47.6))),
     ("v_slab", ((69.6, 55.0), (71.4, 56.8), (73.9, 55.0), (78.4, 53.2), (87.6, 57.8), (90.2, 58.6), (94.8, 60.6), (96.4, 58.3), (90.5, 54.6), (79.0, 50.0), (73.0, 52.0))),
     ("v_slab", ((98.8, 54.4), (102.4, 55.6), (107.0, 58.3), (111.6, 61.6), (116.1, 64.3), (119.0, 65.8), (118.8, 69.2), (110.0, 63.1), (101.5, 57.6))),
+    ("v_slab", ((102.0, 56.6), (106.2, 59.2), (108.5, 55.3), (104.3, 52.6))),
     ("v_slab", ((33.0, 63.0), (33.4, 64.2), (36.8, 66.2), (38.4, 63.4), (43.8, 65.0), (45.0, 62.3), (40.0, 62.9))),
 )
 HOUSES = {
@@ -59,9 +60,9 @@ HOUSES = {
     "red pent": {"a": (50.4, 62.6), "b": (61.7, 64.3), "deep": 1.5, "high": (2.45, 2.95), "ridge": 1.0, "walls": None, "roof": "v_tin_red"},
     "red wing": {"a": (61.5, 66.3), "b": (65.1, 66.8), "deep": 3.6, "high": (3.4, 4.1), "ridge": 1.0, "walls": "v_oldwood_up", "roof": "v_tin_grey"},
     "tin shed": {"a": (38.4, 63.1), "b": (43.4, 64.7), "deep": 3.4, "high": (3.3, 2.8), "ridge": 1.0, "out": 0.12, "walls": "v_shed", "roof": "v_tin_grey", "trim": "v_red",
-                 "holes": (("end_a", 0.8, 0.35, 1.0, 1.2, "v_glass_alu"),)},
+                 "holes": (("end_a", 0.15, 2.85, -0.1, 2.45, "v_shutter_black"),)},
     "corner": {"a": (68.4, 45.6), "b": (71.2, 48.8), "deep": 4.0, "high": (3.7, 4.65), "out": 0.35, "walls": "v_oldwood", "roof": "v_kawara_brown",
-               "holes": (("end_b", 0.1, 3.0, 2.0, 1.25, "v_sheet"), ("end_b", 0.9, 1.0, 3.2, 0.6, "v_whitewall"), ("end_b", 0.6, 0.75, 0.9, 1.0, "v_paper"))},
+               "holes": (("end_b", 0.1, 3.0, 2.0, 1.25, "v_sheet"), ("end_b", 0.9, 1.0, 3.2, 0.6, "v_whitewall"), ("end_b", 0.15, 0.72, 1.05, 0.95, "v_poster"), ("end_b", 1.75, 0.8, 0.95, 1.05, "v_stamp"), ("back", 0.55, 2.9, 0.75, 1.5, "v_harika"))},
     "store": {"a": (63.2, 38.5), "b": (67.6, 43.6), "deep": 5.0, "high": (4.05, 5.05), "walls": "v_oldwood_up", "roof": "v_kawara_grey",
               "holes": (("front", 0.6, 2.2, 0.0, 2.2, "v_hole"), ("front", 3.4, 1.6, 0.1, 2.1, "v_darkwood"))},
     "store awning": {"a": (64.4, 37.7), "b": (68.9, 42.9), "deep": 1.7, "high": (2.35, 2.75), "ridge": 1.0, "walls": None, "roof": "v_tin_red"},
@@ -91,22 +92,23 @@ HOUSES = {
     "blue": {"a": (87.6, 43.2), "b": (78.3, 36.9), "deep": 10.0, "high": (5.5, 8.3), "walls": "v_whitewall", "roof": "v_tin_blue",
              "holes": (("front", 1.0, 3.0, 3.4, 1.4, "v_glass_alu"), ("front", 6.0, 3.0, 3.4, 1.4, "v_glass_alu"), ("front", 1.5, 3.4, 0.4, 1.9, "v_glass_alu"))},
     "blue wing": {"a": (97.8, 35.5), "b": (90.8, 44.3), "deep": 3.2, "high": (2.8, 3.6), "ridge": 1.0, "walls": "v_whitewall", "roof": "v_tin_navy"},
-    "shelter": {"a": (106.2, 59.1), "b": (101.9, 56.4), "deep": 4.9, "high": (2.55, 3.15), "ridge": 0.62, "walls": None, "roof": "v_tin_brown"},
+    "shelter": {"a": (106.2, 59.1), "b": (101.9, 56.4), "deep": 4.9, "high": (2.55, 3.15), "ridge": 0.62, "walls": None, "roof": "v_tin_peach"},
     "inn": {"a": (110.9, 62.4), "b": (106.3, 59.1), "deep": 5.2, "high": (5.15, 6.1), "out": 0.5, "walls": "v_stucco", "roof": "v_tin_white",
             "holes": (("front", 0.2, 4.3, 3.3, 1.45, "v_glass_wood"), ("end_b", 0.1, 3.8, 3.3, 1.45, "v_glass_wood"), ("front", 0.15, 4.4, 0.1, 2.0, "v_plyold"), ("end_b", 0.1, 4.0, 0.1, 2.3, "v_ply"))},
-    "inn awning": {"a": (110.8, 62.5), "b": (106.2, 59.2), "deep": 0.8, "high": (2.2, 2.4), "ridge": 1.0, "walls": None, "roof": "v_tin_sky"},
+    "inn awning": {"a": (110.8, 62.5), "b": (106.2, 59.2), "deep": 0.8, "high": (2.2, 2.4), "ridge": 1.0, "walls": None, "roof": "v_awning"},
     "inn east": {"a": (115.4, 65.3), "b": (111.1, 62.5), "deep": 5.2, "high": (4.05, 5.15), "ridge": 0.55, "out": 0.4, "walls": "v_oldwood_up", "roof": "v_tin_pink",
                  "holes": (("front", 0.1, 4.1, 2.5, 0.95, "v_glass_wood"), ("front", 0.2, 2.4, 0.35, 1.7, "v_glass_low"), ("front", 2.9, 1.2, 0.1, 2.0, "v_darkwood"))},
     "inn low": {"a": (118.2, 66.6), "b": (115.5, 65.2), "deep": 4.6, "high": (3.3, 3.7), "out": 0.2, "walls": "v_oldwood", "roof": "v_tin_pink",
-                "holes": (("end_a", 0.5, 2.2, 0.6, 1.6, "v_glass_low"), ("front", 0.4, 1.4, 0.1, 2.0, "v_darkwood"))},
+                "holes": (("end_a", 0.5, 2.2, 0.6, 1.6, "v_glass_low"), ("front", 0.42, 0.42, 1.3, 0.62, "v_child"), ("front", 1.0, 1.25, 0.35, 1.45, "v_glass_low"))},
     "inn lean-to": {"a": (120.2, 63.2), "b": (118.3, 66.7), "deep": 1.9, "high": (2.7, 3.2), "ridge": 1.0, "walls": None, "roof": "v_tin_brown"},
     "shed": {"a": (114.8, 57.4), "b": (110.6, 54.3), "deep": 4.4, "high": (3.1, 3.3), "walls": "v_oldwood_up", "roof": "v_tin_blue"},
     "pink": {"a": (128.5, 57.5), "b": (119.3, 51.3), "deep": 7.0, "high": (3.0, 4.35), "walls": "v_stucco", "roof": "v_tin_pink",
              "holes": (("front", 1.0, 3.4, 0.4, 1.9, "v_glass_alu"), ("front", 6.0, 2.8, 0.4, 1.9, "v_glass_alu"))},
     "toilet": {"a": (114.8, 81.4), "b": (112.9, 84.8), "deep": 9.0, "high": (2.45, 3.95), "out": 1.15, "over": 0.45, "walls": "v_cabin", "roof": "v_tin_dark",
                "holes": (("end_a", 0.0, 6.7, -0.5, 1.75, "v_base"), ("end_a", 0.35, 1.45, 2.3, 0.28, "v_hole"), ("end_a", 2.0, 1.6, 2.3, 0.28, "v_hole"), ("back", 0.5, 0.9, 0.0, 2.0, "v_newwood"), ("front", 0.5, 0.9, 0.0, 2.0, "v_newwood"))},
-    "ports": {"a": (126.0, 84.3), "b": (122.9, 89.0), "deep": 6.8, "high": (2.75, 3.75), "out": 0.35, "walls": "v_newwood", "roof": "v_tin_grey",
-              "holes": (("end_a", 0.15, 2.7, 0.0, 2.2, "v_shutter"), ("end_a", 3.3, 2.7, 0.0, 2.2, "v_shutter"))},
+    "ports": {"a": (126.0, 84.3), "b": (122.9, 89.0), "deep": 6.8, "high": (2.75, 3.75), "out": 0.35, "walls": "v_portwood", "roof": "v_tin_dark",
+              "holes": (("end_a", 0.15, 2.85, -0.1, 2.35, "v_shutter_cream"), ("end_a", 3.08, 2.85, -0.1, 2.35, "v_shutter_cream"), ("front", 0.35, 1.0, 1.55, 0.52, "v_paid"), ("front", 2.0, 0.85, 1.15, 0.68, "v_poster"), ("front", 4.0, 0.78, 0.0, 1.95, "v_tin_brown"),
+                        ("back", 0.1, 1.0, -0.1, 2.3, "v_shutter_cream"), ("back", 1.35, 0.5, 1.15, 0.65, "v_poster"))},
     "lane end": {"a": (133.0, 81.0), "b": (127.4, 75.8), "deep": 5.2, "high": (3.3, 3.8), "walls": "v_darkwood", "roof": "v_kawara_grey", "holes": (("front", 1.0, 3.0, 0.5, 1.6, "v_glass_wood"),)},
     "lane end tall": {"a": (139.5, 80.4), "b": (134.4, 75.6), "deep": 6.0, "high": (5.1, 6.9), "walls": "v_stucco", "roof": "v_kawara_grey", "holes": (("front", 1.0, 3.0, 3.3, 1.3, "v_glass_wood"),)},
     "sky": {"a": (74.6, 70.6), "b": (84.7, 70.6), "deep": 6.5, "high": (2.7, 3.35), "walls": "v_whitewall", "roof": "v_tin_sky", "holes": (("front", 1.0, 2.4, 0.6, 1.5, "v_glass_alu"), ("front", 5.0, 2.4, 0.6, 1.5, "v_glass_alu"))},
@@ -135,9 +137,9 @@ LAMPS = ("shed", "stone")
 STANDING = ("bridge",)
 BOARDS = (
     ("v_guide", 90.0, 55.9, -30.0, 1.25, 1.25, 2.3, 1), ("v_warning", 96.3, 60.3, -30.0, 0.5, 1.75, 0.35, 1), ("v_map_black", 95.9, 62.6, -32.0, 1.25, 1.1, 0.95, 2),
-    ("v_map_wood", 95.4, 64.6, -32.0, 1.65, 1.2, 0.95, 2), ("v_nopark", 96.4, 69.6, -42.0, 1.6, 0.95, 1.0, 2), ("v_soba_tall", 90.9, 56.8, -62.0, 0.75, 1.5, 0.35, 0),
-    ("v_flag", 71.1, 49.3, 25.0, 0.5, 1.6, 0.5, 1), ("v_street", 70.4, 50.0, 20.0, 1.1, 0.3, 2.25, 1), ("v_paper", 69.9, 46.5, -42.0, 0.95, 1.1, 0.75, 2),
-    ("v_wc", 113.3, 79.95, -60.0, 0.34, 0.22, 1.65, 0), ("diamond_right", 121.3, 70.2, 135.0, 0.55, 0.55, 2.2, 0), ("whiteboard", 74.4, 43.6, 40.0, 1.6, 0.55, 0.3, 2),
+    ("v_map_wood", 95.4, 64.6, -32.0, 1.65, 1.2, 0.95, 2), ("v_nopark", 96.4, 69.6, -42.0, 1.75, 0.95, 1.0, 2), ("v_soba_tall", 90.9, 56.8, -62.0, 0.75, 1.5, 0.35, 0),
+    ("v_busback", 102.9, 77.0, -55.0, 0.8, 1.7, 0.5, 2),
+    ("v_wc", 113.3, 79.95, -60.0, 0.34, 0.22, 1.65, 0), ("diamond_right", 121.3, 70.2, 135.0, 0.55, 0.55, 2.2, 0),
 )
 SOFT = ("v_hole", "v_line", "v_redpave", "leaf", "wire", "chain")
 
@@ -384,12 +386,17 @@ def panel(ground, name, x, y, degrees, wide, high, low, legs):
     return {k: join(v) for k, v in parts.items()}
 
 
-def bench(ground, x, y, degrees, wide, seat, back=None):
+def bench(ground, x, y, degrees, wide, seat, board=None):
     foot, face = ground.put([(x, y)])[0], look(degrees)
     right = np.cross(UP, face)
     made = {seat: [box(foot + face * k + UP * 0.42, right, (wide, 0.035, 0.09)) for k in (-0.12, 0.0, 0.12)]}
-    for h in (0.6, 0.72, 0.84):
-        collect(made, back or seat, box(foot - face * 0.22 + UP * h, right, (wide, 0.09, 0.03)))
+    if board:
+        front = quad([foot - face * 0.2 + right * x * wide / 2 + UP * y for x, y in ((-1, 0.62), (1, 0.62), (1, 0.88), (-1, 0.88))], double=False)
+        collect(made, board, front)
+        collect(made, "paint_green", box(foot - face * 0.22 + UP * 0.62, right, (wide, 0.26, 0.03)))
+    else:
+        for h in (0.6, 0.72, 0.84):
+            collect(made, seat, box(foot - face * 0.22 + UP * h, right, (wide, 0.09, 0.03)))
     for k in (-0.4, 0.4):
         collect(made, "steel", box(foot + right * wide * k, face, (0.36, 0.42, 0.04)))
         collect(made, "steel", box(foot + right * wide * k - face * 0.2, right, (0.04, 0.9, 0.04)))
@@ -405,11 +412,6 @@ def machine(ground, x, y, degrees, name):
     if front[2][0] @ face < 0:
         front = quad([b, a, a + UP * 1.83, b + UP * 1.83], double=False)
     return {name: front, "v_red" if "red" in name else "paint_white": body}
-
-
-def postbox(ground, x, y):
-    foot = ground.put([(x, y)])[0]
-    return {"v_red": tube([foot - UP * 0.2, foot + UP * 0.12, foot + UP * 0.13, foot + UP * 1.12, foot + UP * 1.13, foot + UP * 1.24, foot + UP * 1.34], [0.25, 0.25, 0.2, 0.2, 0.25, 0.25, 0.04], 20)}
 
 
 def stop_post(ground, x, y, degrees):
@@ -438,8 +440,8 @@ def poles(ground):
         if name in LAMPS:
             reach = np.cross(arm, UP)
             curve = [foot + UP * 5.2, foot + UP * 5.7 + reach * 0.4, foot + UP * 5.9 + reach * 1.2, foot + UP * 5.85 + reach * 1.9]
-            collect(made, "paint_white", pipe(curve, 0.035))
-            collect(made, "whiteboard", box(foot + UP * 5.72 + reach * 2.1, reach, (0.6, 0.12, 0.22)))
+            collect(made, "steel", pipe(curve, 0.035))
+            collect(made, "paint_white", lamp(foot + UP * 5.85 + reach * 1.8, reach))
         if name == "shed":
             collect(made, "orange", tube([foot + UP * 0.4, foot + UP * 1.7], [0.18, 0.175], 12))
     t = np.linspace(0, 1, 13)[:, None]
@@ -515,10 +517,10 @@ def gather(road, dem, origin=ORIGIN):
     made += [picket(g, row) for row in FENCES]
     made += [stripe(g, points, wide, shift) for wide, points, shift in LINES]
     made += [stripe(g, points, 0.15) for points in DASHES]
-    made += [pavement(g), poles(g), shrubs(g), duct(g), postbox(g, 70.2, 45.6), stop_post(g, 113.9, 79.6, -60.0)]
+    made += [pavement(g), poles(g), shrubs(g), duct(g), stop_post(g, 113.9, 79.6, -60.0)]
     made += [panel(g, *row) for row in BOARDS]
     made += [footbridge(g, *row) for row in BRIDGES]
-    made += [bench(g, 110.0, 77.9, -60.0, 1.7, "paint_white", "paint_green"), bench(g, 112.0, 79.1, -60.0, 1.9, "steel"), bench(g, 104.6, 55.4, 146.0, 1.5, "v_red")]
+    made += [bench(g, 110.0, 77.9, -60.0, 1.7, "paint_white", board="v_bench_teal"), bench(g, 112.0, 79.1, -60.0, 1.9, "steel")]
     made += [machine(g, 85.3, 54.3, -66.0, "v_machine_red"), machine(g, 86.3, 54.75, -66.0, "v_machine_red"), machine(g, 87.5, 55.3, -66.0, "v_machine_white")]
     made += [
         sign_on(g, "v_sign_shop", "kitchen", 0.2, 4.3, 3.35, 1.25, 0.05), sign_on(g, "v_sign_inn", "inn", 0.5, 4.0, 2.45, 0.75, -0.4),

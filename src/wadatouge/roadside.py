@@ -37,11 +37,21 @@ def seen_rails(s, guess, rows):
     return out
 
 
-def spans(s, flag, shortest=12.0, gap=8.0):
-    step = s[1] - s[0]
+def left_open(s, side, rows):
+    out = np.zeros(len(s), bool)
+    for row in rows:
+        if row["side"] == side and row["kind"] in ("rail", "norail"):
+            out[(s >= row["start"]) & (s <= row["end"])] = row["kind"] == "norail"
+    return out
+
+
+def spans(s, flag, shortest=12.0, gap=15.0, open_at=None):
+    step = float(np.median(np.diff(s)))
     k = max(round(gap / step), 1)
     padded = np.pad(flag, k)
     joined = binary_closing(padded, np.ones(k + 1))[k:-k] | flag
+    if open_at is not None:
+        joined &= ~open_at
     out = []
     edges = np.flatnonzero(np.diff(np.r_[0, joined.astype(int), 0]))
     for a, b in edges.reshape(-1, 2):

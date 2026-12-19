@@ -135,6 +135,25 @@ def bridge_rail(road, side, start, end, colour, high=1.0, origin=ORIGIN):
     return {f"paint_{colour}": join(parts)}
 
 
+def lamp(base, reach):
+    up, reach = np.array([0.0, 1.0, 0.0]), reach / np.linalg.norm(reach)
+    side, a = np.cross(up, reach), np.linspace(0, 2 * np.pi, 13)
+    rows = []
+    for t, wide, high in ((0.0, 0.035, 0.035), (0.12, 0.07, 0.06), (0.3, 0.12, 0.075), (0.52, 0.13, 0.07), (0.66, 0.08, 0.045), (0.72, 0.01, 0.01)):
+        rows.append(base + reach * t + np.cos(a)[:, None] * side * wide + np.sin(a)[:, None] * up * high)
+    p = np.array(rows)
+    n = np.cross(np.gradient(p, axis=1), np.gradient(p, axis=0))
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    if (n[2] * (p[2] - p[2].mean(0))).sum() < 0:
+        n = -n
+    i = np.arange(p.shape[0] * p.shape[1]).reshape(p.shape[:2])
+    t = np.concatenate([np.c_[i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel()], np.c_[i[:-1, :-1].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()]])
+    q, n = p.reshape(-1, 3), n.reshape(-1, 3)
+    if (np.cross(q[t[:, 1]] - q[t[:, 0]], q[t[:, 2]] - q[t[:, 0]]) * n[t[:, 0]]).sum() < 0:
+        t = t[:, ::-1]
+    return q, np.full((len(q), 2), 0.5), n, t
+
+
 def pole(road, s, side, style="concrete", gap=0.6, origin=ORIGIN):
     foot, facing, _ = stand(road, s, side, gap, origin)
     up = np.array([0.0, 1.0, 0.0])
@@ -143,8 +162,9 @@ def pole(road, s, side, style="concrete", gap=0.6, origin=ORIGIN):
     steel = [box(foot + up * 7.6, facing, (1.5, 0.08, 0.08)), box(foot + up * 6.55, facing, (0.3, 0.06, 0.06))]
     if "lamp" in style:
         arm = [foot + up * 4.6, foot + up * 5.0 + facing * 0.25, foot + up * 5.2 + facing * 0.8]
-        steel.append(pipe(arm, 0.022))
-        made["whiteboard"] = box(foot + up * 5.1 + facing * 1.05, facing, (0.6, 0.1, 0.2))
+        steel.append(pipe(arm, 0.03))
+        steel += [tube([foot + up * h, foot + up * (h + 0.05)], [0.15, 0.15], 12) for h in (4.45, 4.7)]
+        made["paint_white"] = lamp(arm[-1], facing + up * 0.12)
     return {**made, "steel": join(steel)}
 
 
@@ -201,7 +221,8 @@ def board(road, s, side, picture, wide=0.45, high=1.5, low=0.5, gap=0.6, face="u
         front, back = disc(middle, look, wide / 2), disc(middle - look * 0.02, -look, wide / 2)
     legs = [0.0] if wide < 0.7 else [-wide * 0.38, wide * 0.38]
     posts = [tube([foot + right * x - up * 0.5, foot + right * x + up * (low + high)], [0.03, 0.03], 8) for x in legs]
-    return {picture: front, "steel": join([*posts, back])}
+    braces = [box(foot + right * x - look * 0.035 + up * (low + high * y), right, (wide * (0.62 if picture.startswith(("diamond", "round")) else 0.94), 0.035, 0.03)) for x in (0.0,) for y in (0.22, 0.74)]
+    return {picture: front, "steel": join([*posts, *braces]), "signback": back}
 
 
 def house(road, s, side, gap, wide, deep, high, colour="woodwall", roof="roofing", origin=ORIGIN):

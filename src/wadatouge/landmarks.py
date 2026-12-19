@@ -8,7 +8,7 @@ from .mesh import to_track
 from .roadside import outward
 from .scenery import join, tube
 
-KINDS = ("wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "edge", "clearing", "shoulder", "trailside")
+KINDS = ("wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "edge", "clearing", "shoulder", "trailside", "junction")
 
 
 def load(path):
@@ -77,7 +77,7 @@ def disc(centre, facing, radius, count=28, bulge=0.0):
     return p, uv, n, t
 
 
-def mirror(road, s, side, origin=ORIGIN, gap=0.75):
+def mirror(road, s, side, origin=ORIGIN, gap=0.75, plate=""):
     foot, facing, _ = stand(road, s, side, gap, origin)
     top = foot + [0, 2.95, 0]
     head = foot + [0, 2.35, 0] + facing * 0.12
@@ -87,7 +87,25 @@ def mirror(road, s, side, origin=ORIGIN, gap=0.75):
     shell = disc(head - tilt * 0.015, -tilt, 0.43)
     ring = disc(head, tilt, 0.43)
     glass = disc(head + tilt * 0.012, tilt, 0.39, bulge=0.04)
-    return {"orange": join([pole, shell, ring]), "mirror": glass}
+    across = np.cross([0, 1, 0], tilt)
+    across /= np.linalg.norm(across)
+    rise = np.cross(tilt, across)
+    a = np.linspace(-0.25, np.pi + 0.25, 25)
+    out = np.cos(a)[:, None] * across + np.sin(a)[:, None] * rise
+    reach = 0.17 * np.clip(np.sin((a + 0.25) / (np.pi + 0.5) * np.pi), 0, 1)[:, None] ** 0.6 * tilt
+    rim = head + out * 0.435
+    k = np.arange(24)
+    t = np.concatenate([np.c_[k, k + 1, k + 26], np.c_[k, k + 26, k + 25]])
+    p, uv = np.concatenate([rim, rim + reach]), np.full((50, 2), 0.5)
+    n = np.tile(out, (2, 1))
+    if (np.cross(p[t[12, 1]] - p[t[12, 0]], p[t[12, 2]] - p[t[12, 0]]) @ out[12]) < 0:
+        t = t[:, ::-1]
+    made = {"orange": join([pole, shell, ring, (p, uv, n, t), (p, uv, -n, t[:, ::-1])]), "mirror": glass}
+    if plate:
+        right = np.cross([0, 1, 0], facing)
+        corner = [foot + facing * 0.05 + right * x * 0.085 + [0, y, 0] for x, y in ((-1, 1.05), (1, 1.05), (1, 1.7), (-1, 1.7))]
+        made[f"mirror_{plate}"] = quad(corner)
+    return made
 
 
 def grate(road, s, origin=ORIGIN, width=0.34):
@@ -116,21 +134,23 @@ def gate(road, s, origin=ORIGIN):
     height = max(a[1], b[1]) + 4.7
     across = (b - a) * [1, 0, 1]
     across /= np.linalg.norm(across)
-    poles = [tube([p - [0, 0.8, 0], [p[0], height + 0.3, p[2]]], [0.07, 0.06], 10) for p in (a, b)]
+    poles = [tube([p - [0, 0.8, 0], [p[0], height + 0.3, p[2]]], [0.1, 0.09], 14) for p in (a, b)]
     beam = tube([[a[0], height + 0.2, a[2]], [b[0], height + 0.2, b[2]]], [0.04, 0.04], 8)
     mid = (a + b) / 2
     half = min(np.linalg.norm((b - a) * [1, 0, 1]) / 2 - 0.15, 2.6)
     low, high = height - 0.45, height + 0.12
     left, right = mid - across * half, mid + across * half
-    off = np.cross(across, [0, 1, 0]) * 0.05
-    faces = []
-    for sign in (1, -1):
-        l, r = (left, right) if sign > 0 else (right, left)
-        corners = [[l[0], low, l[2]], [r[0], low, r[2]], [r[0], high, r[2]], [l[0], high, l[2]]]
-        q = quad(corners, double=False)
-        shift = q[2][0] * np.linalg.norm(off)
-        faces.append((q[0] + shift, *q[1:]))
-    return {"steel": join([*poles, beam]), "banner": join(faces)}
+    i = int(np.argmin(abs(road.s - s)))
+    lower = to_track(np.r_[road.centre[i + 4] - road.centre[i], 0.0][None], (0.0, 0.0))[0]
+    corners = [[p[0], z, p[2]] for p, z in ((left, low), (right, low), (right, high), (left, high))]
+    front = quad(corners, double=False)
+    if front[2][0] @ lower < 0:
+        front = quad([corners[k] for k in (1, 0, 3, 2)], double=False)
+    face = front[0] + front[2][0] * 0.05, *front[1:]
+    long = 2 * half
+    back = [box([mid[0], z, mid[2]] - front[2][0] * 0.02, across, (long, size, deep)) for z, size, deep in ((low, high - low, 0.05), (low - 0.02, 0.05, 0.08), (high - 0.03, 0.05, 0.08))]
+    arms = [tube([[p[0], z, p[2]], [q[0], z, q[2]]], [0.03, 0.03], 8) for p, q in ((a, left), (b, right)) for z in (low + 0.1, high - 0.1)]
+    return {"steel": join([*poles, beam, *arms]), "v_plyold": join(back), "banner": face}
 
 
 def trail_sign(road, s, side, origin=ORIGIN):

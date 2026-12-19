@@ -27,7 +27,7 @@ GATE_WIDE, GATE_HIGH = 6.0, 5.0
 MANHOLE = (-0.6, 1.4)
 TOILET = (18.8, -10.2)
 CHERRY = (15.0, -7.9)
-ARCHES = ((11.6, -8.6), (13.2, -10.4))
+ARCHES = ((11.3, -8.3), (13.4, -10.6))
 STAIRS = ((-1.6, 14.6, 0.4), (-1.7, 16.0, 0.75), (-1.9, 17.0, 1.35), (-2.1, 18.0, 2.1), (-2.3, 19.2, 2.7))
 EXIT = (9.0, -0.6)
 SPOTS = ((17.0, 4.2), (18.4, 7.4), (21.8, 4.0), (23.2, 7.6))
@@ -189,7 +189,7 @@ def stone(centre, size, seed, square=1.0, rough=0.1, turn=0.0, rows=9, columns=1
     return flat + centre, uv, n.reshape(-1, 3), t[solid]
 
 
-OUTLINE = np.array([(-82, 0), (-90, 60), (-115, 120), (-112, 190), (-98, 270), (-75, 325), (-30, 365), (15, 390), (45, 370), (80, 320), (107, 270), (112, 180), (115, 130), (95, 60), (87, 0)]) * 0.0048
+OUTLINE = np.array([(-87, 0), (-96, 36), (-110, 118), (-110, 190), (-92, 254), (-60, 317), (-5, 363), (43, 390), (76, 372), (103, 317), (114, 254), (108, 154), (90, 64), (67, 0)]) * 0.0048
 
 
 def slab(spot, outline, low, deep, away):
@@ -217,62 +217,6 @@ def slab(spot, outline, low, deep, away):
     return face, join([back, *sides])
 
 
-def monument(road, origin=ORIGIN):
-    along = (STELE_FACES[1], -STELE_FACES[0])
-    spot = Place(road, MONUMENT, along, origin)
-    out = to_track(np.r_[world(road, np.add(MONUMENT, STELE_FACES)), 0.0][None], origin)[0] - spot.foot
-    f = 1 if out @ spot.y > 0 else -1
-    turn = np.arctan2(-spot.x[2], spot.x[0])
-    rng = np.random.default_rng(4)
-    rocks = [stone(spot.at(0, 0, 0.2), (2.3, 0.85, 1.75), 1, 0.6, 0.03, turn)]
-    for k, a in enumerate(np.linspace(0, 2 * np.pi, 15)[:-1]):
-        size = rng.uniform(0.35, 0.65, 3) * [1.1, 0.75, 0.8]
-        rocks.append(stone(spot.at(np.cos(a) * 1.05, np.sin(a) * 0.78, rng.uniform(0.1, 0.35)), size, 10 + k, 0.8, 0.07, rng.uniform(0, 3)))
-    plinth = stone(spot.at(0, 0, 0.82), (1.7, 0.6, 0.85), 2, 0.45, 0.045, turn)
-    face, rest = slab(spot, OUTLINE, 1.06, 0.2, f)
-    return {"granite": join([*rocks, plinth, rest]), "stele": face}
-
-
-def table(part, x, y, long=1.8):
-    made = [part(x, y, 0.66, long, 0.75, 0.07)]
-    made += [part(x + e * long * 0.36, y, 0.05, 0.12, 0.6, 0.6) for e in (-1, 1)]
-    for d in (-0.72, 0.72):
-        made += [part(x, y + d, 0.38, long, 0.28, 0.07)]
-        made += [part(x + e * long * 0.36, y + d, 0.02, 0.18, 0.2, 0.36) for e in (-1, 1)]
-    return made
-
-
-def teahouse(road, origin=ORIGIN):
-    corners = np.asarray(HOUSE, float)
-    home = Place(road, corners.mean(0), corners[0] - corners[1], origin)
-    front = home.at(0, 1) - home.at(0, 0)
-    road_way = to_track(np.r_[world(road, (5.0, 0.0)), 0.0][None], origin)[0] - home.foot
-    f = 1 if front @ road_way > 0 else -1
-
-    def part(x, y, z, wide, deep, high, slope=0.0):
-        return home.box(x, -f * y, z, wide, deep, high, -f * slope)
-
-    posts = [part(x, y, 0.0, 0.14, 0.14, 2.45 + (y + 4.7) * 0.1) for x in (-4.6, -1.5, 1.6, 4.6) for y in (-4.7, -2.2)]
-    beams = [part(x, -2.4, 2.5, 0.1, 4.9, 0.12, 0.1) for x in np.arange(-4.6, 4.7, 1.15)]
-    beams += [part(0, y, 2.34 + (y + 4.7) * 0.1, 9.5, 0.12, 0.16) for y in (-4.7, -2.2)]
-    tables = [t for x in (-3.4, -1.0, 1.4, 3.6) for t in table(part, x, -2.6)]
-    tables += [t for x in (-3.1, 0.6) for t in table(part, x, -7.0, 3.2)]
-    shelf = part(0.8, -0.2, 0.95, 6.6, 0.4, 0.05)
-    plank = part(0.7, -0.75, 2.08, 4.1, 0.07, 0.56)
-    flags = [(-3.2, -5.0), (4.3, -5.0)]
-    poles = [part(x, y, 0.0, 0.04, 0.04, 2.6) for x, y in flags]
-    return {
-        "wood": join([*posts, *beams, *tables, shelf, plank, *poles]),
-        "bluewall": join([part(0.8, 2.4, 0.0, 7.0, 4.6, 3.05)]),
-        "teawindow": join([home.board(x, f * -0.08, 1.02, 1.5, 1.2, f) for x in (-1.6, 0.0, 1.6, 3.2)]),
-        "roofing": join([part(0, -2.35, 2.62, 10.0, 5.3, 0.06, 0.1), part(5.4, 3.6, 2.7, 1.6, 3.2, 0.06, 0.02)]),
-        "redroof": join([part(0.8, 1.0, 3.5, 7.8, 2.5, 0.07, 0.4), part(0.8, 3.8, 3.5, 7.8, 3.4, 0.07, -0.28)]),
-        "teasign": home.board(0.7, f * 0.8, 2.08, 4.1, 0.56, f),
-        "nobori": join([home.board(x + 0.26, -f * y + d * 0.01, 0.75, 0.45, 1.75, d) for x, y in flags for d in (1, -1)]),
-        "concrete": join([part(0, 0.2, -0.5, 9.6, 9.6, 0.54), part(-3.6, 2.5, 0.0, 1.7, 3.2, 2.5)]),
-    }
-
-
 def run(road, a, b, origin, high, deep, sink=0.5, scale=1.0, shift=0.0):
     a, b = np.asarray(a, float), np.asarray(b, float)
     long = np.hypot(*(b - a))
@@ -294,19 +238,38 @@ def kerbs(road, origin=ORIGIN):
     low, wall = beside(road, 0.0, 9.0, 0.25), beside(road, 17.5, 35.5, 0.45)
     near = [run(road, a, b, origin, 0.13, 0.18) for a, b in pairwise(low)]
     near += [run(road, a, b, origin, 0.38, 0.32) for a, b in pairwise(wall)]
-    posts = [Place(road, p, (1, 0), origin).box(0, 0, 0, 0.12, 0.12, 1.15) for p in wall[::2]]
+    posts = []
+    green = [Place(road, p, (1, 0), origin).box(0, 0, 0, 0.13, 0.13, 0.95) for p in wall[::2]]
     post = Place(road, (-1.4, 4.6), (1, 0), origin)
     posts.append(tube([post.at(0, 0, 0.2), post.at(-0.12, 0, 1.35)], [0.07, 0.07], 10))
     foot = stone(post.at(0, 0, 0.08), (0.75, 0.5, 0.65), 33, 0.7, 0.06)
     corner = np.asarray(LOT[0], float) + (0.3, 0.1)
     back = [run(road, corner, corner + (0.9, 9.2), origin, 1.5, 0.5, scale=3.0)]
     cones = [cone(Place(road, p, (1, 0), origin)) for p in ((17.2, -0.2), (12.4, 7.6))]
-    return {"concrete": join(near), "wood": join(posts), "granite": foot, "masonry": join(back), "orange": join(cones)}
+    row = [Place(road, p, (1, 0), origin) for p in ((11.4, 10.6), (11.3, 9.0), (11.2, 7.4), (11.4, 5.8), (11.6, 4.3))]
+    cones += [cone(p) for p in row]
+    bars = [tube([row[k].at(0, 0, 0.62) for k in pair], [0.015, 0.015], 8) for pair in ((1, 2), (3, 4))]
+    stand, tip = Place(road, (2.5, 4.3), (1, 0), origin), Place(road, (8.3, 3.0), (1, 0), origin)
+    pipes = [tube([stand.at(0, 0, -0.4), stand.at(0, 0, 1.75)], [0.04, 0.04], 10), tube([stand.at(-0.2, 0, 1.02), tip.at(0, 0, 1.05)], [0.03, 0.03], 10), tube([tip.at(0, 0, -0.4), tip.at(0, 0, 1.1)], [0.04, 0.04], 10)]
+    return {"steel": join(pipes), "wire": join(bars), "concrete": join(near), "paint_green": join(green), "v_tin_brown": join(posts), "cobble": foot, "masonry": join(back), "orange": join(cones)}
 
 
 def cone(spot):
     body = tube([spot.at(0, 0, 0.03), spot.at(0, 0, 0.7)], [0.15, 0.03], 10)
     return join([body, spot.box(0, 0, 0, 0.36, 0.36, 0.04)])
+
+
+def bowed(face, rise=0.16, count=12):
+    p, uv, n, _ = face
+    share = np.linspace(0, 1, count + 1)[:, None]
+    lift = rise * (1 - (2 * share - 1) ** 2) * [0.0, 1.0, 0.0]
+    points = np.concatenate([p[a] * (1 - share) + p[b] * share + lift for a, b in ((0, 1), (3, 2))])
+    spread = np.concatenate([uv[a] * (1 - share) + uv[b] * share for a, b in ((0, 1), (3, 2))])
+    k, m = np.arange(count), count + 1
+    tris = np.concatenate([np.c_[k, k + 1, k + m + 1], np.c_[k, k + m + 1, k + m]])
+    if np.cross(points[1] - points[0], points[m + 1] - points[0]) @ n[0] < 0:
+        tris = tris[:, ::-1]
+    return points, spread, np.tile(n[0], (2 * m, 1)), tris
 
 
 def pass_gate(road, origin=ORIGIN):
@@ -330,13 +293,15 @@ def pass_gate(road, origin=ORIGIN):
         steel.append(tube([spot.at(side * half, 0, 2.5), spot.at(inner, 0, 1.22)], [0.008, 0.008], 5))
     x0 = half + 2.4
     side = -1 if (spot.at(1, 0) - spot.at(0, 0)) @ (to_track(np.r_[world(road, (20.0, 5.0)), 0.0][None], origin)[0] - spot.foot) > 0 else 1
-    steel += [tube([spot.at(side * (x0 + d), 0, -0.6), spot.at(side * (x0 + d), 0, 2.3)], [0.03, 0.03], 8) for d in (-0.8, 0.8)]
+    steel += [tube([spot.at(side * (x0 + d), 0, -0.6), spot.at(side * (x0 + d), 0, 2.6)], [0.03, 0.03], 8) for d in (-0.4, 0.4)]
+    steel += [tube([spot.at(-side * (half + 1.0 + d), 0, -0.6), spot.at(-side * (half + 1.0 + d), 0, 2.2)], [0.025, 0.025], 8) for d in (-0.3, 0.3)]
     return {
         "steel": join(steel),
-        "passboard": join([spot.board(0, d * 0.05, GATE_HIGH - 0.6, 5.0, 0.55, d) for d in (1, -1)]),
-        "roadinfo": spot.board(side * 1.33, f * 0.05, 0.08, 0.82, 1.12, f),
-        "whiteboard": join([spot.board(x, f * 0.045, 0.78, 0.42, 0.3, f) for x in (-side * 0.5, side * 0.4)]),
-        "notice": join([spot.board(side * x0, d * 0.04, 0.85, 2.2, 1.9, d) for d in (1, -1)]),
+        "passboard2": join([bowed(spot.board(0, d * 0.05, GATE_HIGH - 0.6, 5.0, 0.55, d)) for d in (1, -1)]),
+        "roadinfo2": spot.board(-side * 1.5, f * 0.05, 0.08, 0.6, 1.2, f),
+        "reserve": spot.board(-side * (half + 1.0), f * 0.05, 1.45, 0.8, 0.75, f),
+        "whiteboard": join([spot.board(x, f * 0.045, 0.78, 0.42, 0.3, f) for x in (side * 0.5, side * 1.4)]),
+        "limits": join([spot.board(side * x0, d * 0.04, 0.6, 1.6, 1.9, d) for d in (1, -1)]),
     }
 
 
@@ -345,34 +310,6 @@ def facing(road, at, origin):
     i = int(np.argmin(np.hypot(*(road.centre - world(road, at)).T)))
     out = to_track(np.r_[road.centre[i], 0.0][None], origin)[0] - spot.foot
     return spot, 1 if out @ spot.y > 0 else -1
-
-
-def toilet(road, origin=ORIGIN):
-    spot, f = facing(road, TOILET, origin)
-    turn = np.arctan2(-spot.x[2], spot.x[0])
-    body = stone(spot.at(0, 0, 1.1), (2.5, 2.9, 1.9), 41, 0.3, 0.012, turn, 13, 28)
-    body[0][:, 1] = np.clip(body[0][:, 1], spot.foot[1], spot.foot[1] + 2.3)
-    return {
-        "stump": body,
-        "toiletdoor": join([spot.board(x, f * 1.0, 0.12, 0.72, 1.75, f) for x in (-0.6, 0.6)]),
-        "wood": spot.box(0, f * 1.2, 0.0, 0.36, 0.36, 0.75),
-        "concrete": spot.box(0, f * 0.35, -0.5, 2.9, 2.6, 0.6),
-    }
-
-
-def trail(road, origin=ORIGIN):
-    arches = []
-    for at in ARCHES:
-        spot = Place(road, at, (0.8, 0.6), origin)
-        a = np.linspace(0, np.pi, 9)
-        way = [spot.at(-0.35, 0, -0.3), *(spot.at(-0.35 * np.cos(t), 0, 0.5 + 0.3 * np.sin(t)) for t in a), spot.at(0.35, 0, -0.3)]
-        arches.append(tube(way, [0.055] * len(way), 10))
-    steps, way = [], np.asarray(STAIRS, float)
-    level = frame(road)[3]
-    for t in np.linspace(0, 1, 15):
-        x, y, z = (np.interp(t * (len(way) - 1), range(len(way)), way[:, k]) for k in range(3))
-        steps.append(Place(road, (x, y), (1, 0), origin, level + z).box(0, 0, -0.3, 1.5, 0.34, 0.36))
-    return {"orange": join(arches), "wood": join(steps)}
 
 
 def manhole(road, origin=ORIGIN):
@@ -406,4 +343,4 @@ def parking_spots(road, count, origin=ORIGIN, lift=0.5):
     return out
 
 
-PARTS = {"pass_gate": pass_gate, "teahouse": teahouse, "monument": monument, "kerbs": kerbs, "toilet": toilet, "trail": trail, "manhole": manhole}
+PARTS = {"pass_gate": pass_gate, "kerbs": kerbs, "manhole": manhole}

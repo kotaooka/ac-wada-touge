@@ -146,3 +146,18 @@ def keep_off_road(road, spots, gap):
     ok = d - road.width[i] / 2 > gap - 0.1
     spots[~ok] = np.nan
     return spots
+
+
+def cylinder(centre, radius, high, look=(0.0, 0.0, 1.0), around=1.0, sink=0.1, count=28):
+    up = np.array([0.0, 1.0, 0.0])
+    look = np.asarray(look, float)
+    right = np.cross([0.0, 1.0, 0.0], look)
+    a = np.linspace(-np.pi, np.pi, count + 1)
+    out = np.sin(a)[:, None] * right + np.cos(a)[:, None] * look
+    n, k = count + 1, np.arange(count)
+    u = (a + np.pi) / (2 * np.pi) * around
+    tris = np.concatenate([np.c_[k, k + 1, k + n + 1], np.c_[k, k + n + 1, k + n]])
+    wall = (np.concatenate([centre + out * radius - up * sink, centre + out * radius + up * high]), np.concatenate([np.c_[u, np.ones(n)], np.c_[u, np.zeros(n)]]), np.tile(out, (2, 1)), tris)
+    top = np.vstack([centre, centre + out * radius]) + up * (high - 0.02)
+    lid = (top, np.full((n + 1, 2), (0.05, 0.5)), np.tile(up, (n + 1, 1)), np.c_[np.zeros(count, int), k + 1, k + 2])
+    return join([wall, lid])

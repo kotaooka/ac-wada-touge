@@ -3,7 +3,7 @@ import pytest
 from scipy.spatial import cKDTree
 from test_road import synthetic
 
-from wadatouge import landmarks, street, trailside
+from wadatouge import landmarks, signs, street, trailside
 from wadatouge.mesh import inside_road
 from wadatouge.road import extract_road
 
@@ -63,7 +63,7 @@ def test_a_skewed_grate_lies_on_the_road_at_an_angle(road):
 
 
 def test_every_written_part_is_known():
-    known = {*trailside.SPANS, *trailside.SPOTS, "skewgrate", "stake", "warned"}
+    known = {*trailside.SPANS, *trailside.SPOTS, *signs.SPOTS, "tagwall", "pipefence", "skewgrate", "stake", "warned"}
     rows = [r for r in landmarks.load("data/landmarks.csv") if r["kind"] == "trailside"]
     assert rows and {r["style"].partition("/")[0] for r in rows} <= known
     assert "trailside" in landmarks.KINDS and "trailside" not in street.PARTS

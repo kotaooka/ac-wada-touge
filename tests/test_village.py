@@ -5,12 +5,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from wadatouge import facades, village
+from wadatouge import corner, facades, village
 from wadatouge.mesh import inside_polygon
 from wadatouge.road import between, redraw_end
 
 
 class Level:
+    origin = (0.0, 0.0)
+
     def put(self, points, lift=0.0):
         p = np.asarray(points, float)
         return np.stack([p[..., 0], np.full(p.shape[:-1], lift), -p[..., 1]], -1)
@@ -76,3 +78,11 @@ def test_every_surface_in_the_village_has_a_picture():
     used |= {look for look, _ in village.YARDS} | {n for n, *_ in village.STONES}
     assert not {n for n in used if n.startswith("v_")} - set(made)
     assert all(n & (n - 1) == 0 for image in made.values() for n in image.size)
+
+
+def test_the_village_furniture_is_sound(monkeypatch):
+    monkeypatch.setattr(corner, "Ground", lambda *_: Level())
+    for material, parts in corner.gather(None, None, (0.0, 0.0)).items():
+        for p, uv, n, t in parts:
+            assert len(p) == len(uv) == len(n) and t.max() < len(p), material
+            assert np.isfinite(p).all() and np.allclose(np.linalg.norm(n, axis=1), 1, atol=0.05), material

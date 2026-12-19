@@ -6,6 +6,8 @@ from .landmarks import box, quad, stand
 from .mesh import to_track
 from .roadside import guardrail
 from .scenery import join, tube
+from .signs import SPOTS as SIGNS
+from .signs import pipe_fence, tagged_wall
 from .street import TILE, board, fence, pipe, strip, towards
 
 UP = np.array([0.0, 1.0, 0.0])
@@ -131,8 +133,9 @@ def plank(road, s, side, gap=0.8, high=1.2, origin=ORIGIN):
 
 def warned(road, s, side, picture="rocks", gap=0.8, face="up", origin=ORIGIN):
     made = board(road, s, side, f"diamond_{picture}", 0.6, 0.6, 1.7, gap, face, origin)
-    below = board(road, s, side, "whiteboard", 0.45, 0.2, 1.3, gap, face, origin)
-    return {**made, "whiteboard": below["whiteboard"], "steel": join([made["steel"], below["steel"]])}
+    plate = "plate_rocks" if "rock" in picture else "whiteboard"
+    below = board(road, s, side, plate, 0.55, 0.22, 1.28, gap, face, origin)
+    return {**made, plate: below[plate], "steel": join([made["steel"], below["steel"]])}
 
 
 def faded(back, mark, seed, lines=6):
@@ -175,17 +178,9 @@ def pictures(font):
     for y, colour in ((128, ink), (384, white)):
         draw.text((96, y), "47", font=ImageFont.truetype(font, 120), fill=colour, anchor="mm")
     draw.line((0, 256, 192, 256), fill=(90, 90, 86), width=8)
-    ring = Image.new("RGB", (256, 256), red)
-    draw = ImageDraw.Draw(ring)
-    draw.ellipse((30, 30, 226, 226), fill=(34, 70, 150))
-    draw.line((58, 58, 198, 198), fill=red, width=24)
     return {
-        "round_nopark": ring,
-        "slow": words((512, 512), white, [("徐行", 130, 150, red)] + [("――――――――", y, 34, (96, 96, 92)) for y in (250, 300, 350, 400, 450)], ink),
-        "rockfall": words((256, 1024), yellow, [(t, 140 + 248 * i, 190, red) for i, t in enumerate("落石注意")], ink).resize((256, 512)),
         "trailmap": chart.resize((512, 512)),
         "plate47": plate.resize((256, 256)),
-        "dumping": words((320, 576), yellow, [("不法投棄", 190, 90, red), ("禁止", 370, 130, red)], ink).resize((256, 512)),
         **{f"faded_{name}": faded(back, mark, 20 + i) for i, (name, back, mark) in enumerate((
             ("white", white, (96, 104, 120)), ("yellow", yellow, (120, 70, 40)), ("brown", (112, 52, 38), (186, 176, 150)),
             ("blue", (38, 78, 136), (170, 184, 196)), ("black", (38, 38, 36), (150, 150, 144))))},
@@ -205,6 +200,12 @@ SPOTS = {"lid": lid, "greengate": green_gate, "gauge": gauge, "waymark": waymark
 def parts(road, row):
     style, _, choice = row["style"].partition("/")
     given = numbers(row)
+    if style == "tagwall":
+        return tagged_wall(road, row["side"], row["start"], row["end"], *given)
+    if style == "pipefence":
+        return pipe_fence(road, row["side"], row["start"], row["end"], *given)
+    if style in SIGNS:
+        return SIGNS[style](road, row["start"], row["side"], choice, *given)
     if style in SPANS:
         return SPANS[style](road, row["side"], row["start"], row["end"], *given)
     if style == "skewgrate":
