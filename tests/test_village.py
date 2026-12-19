@@ -88,3 +88,24 @@ def test_the_village_furniture_is_sound(monkeypatch, module):
         for p, uv, n, t in parts:
             assert len(p) == len(uv) == len(n) and t.max() < len(p), material
             assert np.isfinite(p).all() and np.allclose(np.linalg.norm(n, axis=1), 1, atol=0.05), material
+
+
+def test_uphill_cars_wait_apart_in_the_bus_plaza_and_face_the_road():
+    spots = village.plaza_spots(4, (0.0, 0.0))
+    yards = [village.world(p) for _, p in village.YARDS[:2]]
+    shape = road_shape()[3]
+    cars = []
+    for p, way in spots:
+        ahead = np.array([way[0], -way[2]]) / np.hypot(way[0], way[2])
+        aside = np.array([-ahead[1], ahead[0]])
+        u, v = np.meshgrid(np.linspace(-2.4, 2.4, 13), np.linspace(-1.0, 1.0, 7))
+        car = np.array([p[0], -p[2]]) + u.reshape(-1, 1) * ahead + v.reshape(-1, 1) * aside
+        assert (inside_polygon(car, yards[0]) | inside_polygon(car, yards[1])).all()
+        assert not inside_polygon(car, shape).any()
+        for name, house in village.HOUSES.items():
+            assert not inside_polygon(car, village.world(village.outline(house))).any(), name
+        assert ahead @ [-0.825, -0.566] > 0.8
+        cars.append(car)
+    for a, b in combinations(cars, 2):
+        assert np.hypot(*(a[:, None] - b[None]).transpose(2, 0, 1)).min() > 0.8
+    assert inside_polygon(village.world(np.array([village.PLAZA_EXIT])), shape).all()

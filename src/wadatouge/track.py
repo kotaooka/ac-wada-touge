@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import summit
+from . import summit, village
 from .grid import ORIGIN
 from .kn5 import Kn5, Node, write_kn5
 from .mesh import to_track
@@ -22,8 +22,8 @@ LAYOUTS = {
     },
     "uphill": {
         "title": "Wada Pass - Uphill",
-        "text": "ふもとのゲートから和田峠（標高 約 690 m）へ上る。",
-        "start": 3190.0, "finish": 34.0, "pit": 3218.0, "spacing": 7.0, "sign": -1,
+        "text": "陣馬高原下バス停の広場から出て、ふもとのゲートから和田峠（標高 約 690 m）へ上る。",
+        "start": 3190.0, "finish": 34.0, "pit": 3218.0, "spacing": 7.0, "sign": -1, "spawn": "plaza",
     },
 }
 CREDITS = (
@@ -63,6 +63,8 @@ def layout_nodes(road, layout, origin=ORIGIN):
     out = []
     if layout.get("spawn") == "lot":
         spots = summit.parking_spots(road, PITS, origin)
+    elif layout.get("spawn") == "plaza":
+        spots = village.plaza_spots(PITS, origin)
     else:
         spots = [place(road, layout["pit"] - sign * i * layout["spacing"], 0.5, origin, 0.5, sign) for i in range(PITS)]
     for i, (p, d) in enumerate(spots):

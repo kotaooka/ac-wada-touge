@@ -43,6 +43,8 @@ YARDS = (
     ("v_slab", ((102.0, 56.6), (106.2, 59.2), (108.5, 55.3), (104.3, 52.6))),
     ("v_slab", ((33.0, 63.0), (33.4, 64.2), (36.8, 66.2), (38.4, 63.4), (43.8, 65.0), (45.0, 62.3), (40.0, 62.9))),
 )
+PLAZA_SPOTS = ((105.7, 67.6, 327.36), (102.2, 70.3, 327.45), (111.4, 71.6, 327.16), (107.6, 74.2, 327.16))
+PLAZA_EXIT = (97.5, 58.0)
 HOUSES = {
     "gatehouse": {"a": (21.0, 60.0), "b": (10.8, 63.3), "deep": 5.6, "high": (3.9, 4.7), "walls": "v_black", "roof": "v_kawara_grey"},
     "long wall": {"a": (37.6, 59.5), "b": (21.8, 60.1), "deep": 3.0, "high": (3.8, 4.35), "ridge": 0.4, "out": 0.45, "walls": "v_black", "roof": "v_kawara_grey"},
@@ -154,6 +156,13 @@ def edges():
 
 def yards():
     return [{"name": f"village {i}", "polygon": world(p), "z": None, "look": look} for i, (look, p) in enumerate(YARDS)]
+
+
+def plaza_spots(count, origin=ORIGIN, lift=0.5):
+    flat_spots = np.array(PLAZA_SPOTS[:count])
+    here = to_track(np.c_[world(flat_spots[:, :2]), flat_spots[:, 2]], origin)
+    there = to_track(np.c_[np.tile(world(PLAZA_EXIT), (count, 1)), flat_spots[:, 2]], origin)
+    return [(p + [0, lift, 0], q - p) for p, q in zip(here, there, strict=True)]
 
 
 def outline(house):
