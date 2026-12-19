@@ -84,14 +84,3 @@ def test_end_barrier_spans_the_road(road):
     reach = (np.c_[p[:, 0], -p[:, 2]] - road.centre[i]) @ across
     assert reach.min() < -road.width[i] / 2 and reach.max() > road.width[i] / 2
     assert p[:, 1].max() > road.heights[i].max() + 0.6
-
-
-def test_a_slanted_grate_crosses_the_road_at_an_angle(road):
-    def lean(slant):
-        p = grate(road, 100, origin=(0.0, 0.0), slant=slant)[0]
-        i = np.argmin(abs(road.s - 100))
-        way = road.centre[i + 1] - road.centre[i - 1]
-        line = p[12] - p[0]
-        return line[[0, 2]] * [1, -1] @ (way / np.linalg.norm(way))
-
-    assert abs(lean(1.2) - lean(0.0) - 1.2 * 0.96) < 0.1

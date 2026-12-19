@@ -18,6 +18,7 @@ from . import (
     sideroad,
     street,
     summit,
+    trailside,
     village,
     walls,
 )
@@ -100,7 +101,7 @@ def asset_textures(assets, branches):
     for i, n in enumerate(("leaf_a", "leaf_b", "leaf_c")):
         leaf.paste(Image.open(b / f"{n}.png"), (1024 * (i % 2), 1024 * (i // 2)))
     font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "meiryob.ttc"
-    for name, picture in {**facades.pictures(font), **walls.pictures(ph), **walls.signs(font), **walls.road_signs(font), **walls.summit_pictures(font)}.items():
+    for name, picture in {**facades.pictures(font), **walls.pictures(ph), **walls.signs(font), **walls.road_signs(font), **walls.summit_pictures(font), **trailside.pictures(font)}.items():
         out[f"{name}.dds"] = dds(picture)
     worn = detail(ph / "worn_asphalt" / "Diffuse.jpg", keep=0.5, level=0.5)
     out["gravel.dds"] = dds(detail(ph / "forest_ground_04" / "Diffuse.jpg", keep=0.3, level=0.42))
@@ -399,7 +400,7 @@ def objects(road, rows, dem=None):
         elif row["kind"] == "sign":
             made = landmarks.trail_sign(road, row["start"], row["side"])
         elif row["kind"] == "grate":
-            made = {"grate": landmarks.grate(road, row["start"], slant=float(row.get("size") or 0))}
+            made = {"grate": landmarks.grate(road, row["start"])}
         elif row["kind"] == "monument":
             made = landmarks.monument(road, row["start"], row["side"])
         elif row["kind"] == "shelter":
@@ -410,6 +411,8 @@ def objects(road, rows, dem=None):
             made = summit.PARTS[row["style"]](road)
         elif row["kind"] == "kerb":
             made = {"concrete": roadside.kerb(road, row["side"], row["start"], row["end"])}
+        elif row["kind"] == "trailside":
+            made = trailside.parts(road, row)
         elif row["kind"] in street.PARTS:
             made = street.PARTS[row["kind"]](road, row)
         else:
@@ -418,12 +421,12 @@ def objects(road, rows, dem=None):
             groups.setdefault(material, []).append(part)
     for material, part in street.wires(road, rows).items():
         groups.setdefault(material, []).append(part)
-    names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT"}
+    names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT", "rail": "1WALL_SHORT"}
     meshes = [m for k, parts in groups.items() for m in scenery.merge(names.get(k, f"1WALL_{k}" if k.startswith("v_") and k not in village.SOFT else f"OBJ_{k}"), k, parts)]
     paint = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0.2, "ksSpecularEXP": 30}
     materials = []
     for k in groups:
-        if k in ("concrete", "masonry", "mortar", "cedar_bark", "oak_bark", "leaf"):
+        if k in ("concrete", "masonry", "mortar", "cedar_bark", "oak_bark", "leaf", "rail"):
             continue
         if k == "chain":
             materials.append(Material(k, "ksPerPixelAT", paint, {"txDiffuse": "chain.dds"}, alpha_test=True))
