@@ -2,7 +2,7 @@ kind,start,end,side,style,certainty,evidence
 wall,150,235,left,masonry,確認,BE-PAL 2022-01-23 archives/200883「最後の左ヘアピン」／Mapillary 358781882445732 (tmogi21a CC BY-SA)
 wall,285,322,right,mortar,目視,動画 psLmf1pOa80 560-564 秒を目で見た
 wall,565,765,left,frame,確認,BE-PAL 同「右ヘアピン」／動画 464-496 秒を目で見た
-wall,785,855,left,net,目視,動画 440-456 秒を目で見た
+wall,785,870,left,net,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14 の 860 m 付近／動画 440-456 秒を目で見た
 wall,880,1012,left,masonry,目視,動画 400-432 秒を目で見た
 wall,1215,1270,right,concrete,目視,動画 348-356 秒を目で見た
 wall,1400,1455,right,net,目視,動画 316-324 秒を目で見た
@@ -32,3 +32,7 @@ wall,3290,3350,left,concrete,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の
 mirror,3384,3384,right,orange,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14 の 3384 m 付近
 wall,3375,3412,left,masonry,確認,同上。民家の石垣
 wall,3430,3475,left,concrete,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 3458 m 付近。高いコンクリートの擁壁
+monument,16,16,left,granite,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 22 m 付近。大きな石碑。実在は確認、位置は数 m ずれうる。碑文は入れない
+shelter,9,9,right,wood,推定位置,同上。屋根つきの休憩所とベンチ。実在は確認、位置と大きさは推定
+wall,322,375,right,net,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 358 m 付近。苔むしたネット張りの崖。前後の長さは推定
+kerb,840,900,right,concrete,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14 の 860 m 付近。ガードレールの下の縁石。前後の長さは推定

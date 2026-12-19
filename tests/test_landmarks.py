@@ -2,7 +2,17 @@ import numpy as np
 import pytest
 from test_road import synthetic
 
-from wadatouge.landmarks import KINDS, clear_walls, grate, load, mirror, wall_style
+from wadatouge.landmarks import (
+    KINDS,
+    box,
+    clear_walls,
+    grate,
+    load,
+    mirror,
+    monument,
+    shelter,
+    wall_style,
+)
 from wadatouge.road import extract_road
 
 
@@ -56,3 +66,19 @@ def test_trees_are_moved_out_of_built_walls(road):
     gap = np.hypot(*(moved[0] - road.centre).T).min() - road.width[i] / 2
     assert gap > 4.5
     assert np.allclose(moved[1], spots[1])
+
+
+@pytest.mark.parametrize("make,tall", [(monument, 2.5), (shelter, 2.2)])
+def test_pass_top_buildings_stand_clear_of_the_road(road, make, tall):
+    parts = make(road, 100, "right", origin=(0.0, 0.0))
+    p = np.concatenate([q[0] for q in parts.values()])
+    d = np.hypot(road.centre[:, None, 0] - p[:, 0], road.centre[:, None, 1] + p[:, 2])
+    assert (d.min(0) > road.width[d.argmin(0)] / 2 + 0.2).all()
+    assert tall < np.ptp(p[:, 1]) < 4.5
+
+
+def test_box_faces_point_outwards():
+    p, _, n, t = box([0, 0, 0], [1, 0, 0], (2, 1, 3))
+    face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    middle = p[t].mean(1) - [0, 0.5, 0]
+    assert ((face * middle).sum(1) > 0).all() and ((face * n[t[:, 0]]).sum(1) > 0).all()

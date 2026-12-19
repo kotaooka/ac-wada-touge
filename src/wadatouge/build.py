@@ -99,7 +99,7 @@ def asset_textures(assets, branches):
     for name, picture in {**walls.pictures(ph), **walls.signs(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "meiryob.ttc")}.items():
         out[f"{name}.dds"] = dds(picture)
     out["grate.dds"] = dds(walls.steel_grate())
-    for name, colour in (("orange", (205, 84, 22)), ("steel", (128, 126, 120)), ("wood", (112, 70, 44)), ("mirror", (150, 168, 180))):
+    for name, colour in (("orange", (205, 84, 22)), ("steel", (128, 126, 120)), ("wood", (112, 70, 44)), ("granite", (118, 118, 114)), ("roofing", (74, 66, 62)), ("mirror", (150, 168, 180))):
         out[f"{name}.dds"] = dds(Image.new("RGB", (16, 16), colour))
     out["rail.dds"] = dds(Image.fromarray(np.clip(steel, 0, 255).astype(np.uint8)))
     for name, cells in (("fern", "fern_02"),):
@@ -368,13 +368,17 @@ def objects(road, rows):
             made = landmarks.trail_sign(road, row["start"], row["side"])
         elif row["kind"] == "grate":
             made = {"grate": landmarks.grate(road, row["start"])}
+        elif row["kind"] == "monument":
+            made = landmarks.monument(road, row["start"], row["side"])
+        elif row["kind"] == "shelter":
+            made = landmarks.shelter(road, row["start"], row["side"])
         elif row["kind"] == "kerb":
             made = {"concrete": roadside.kerb(road, row["side"], row["start"], row["end"])}
         else:
             continue
         for material, part in made.items():
             groups.setdefault(material, []).append(part)
-    names = {"grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB"}
+    names = {"grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB", "granite": "1WALL_STONE", "wood": "1WALL_WOOD"}
     meshes = [m for k, parts in groups.items() for m in scenery.merge(names.get(k, f"OBJ_{k}"), k, parts)]
     paint = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0.2, "ksSpecularEXP": 30}
     materials = []
