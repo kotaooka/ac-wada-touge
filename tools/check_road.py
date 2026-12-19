@@ -33,7 +33,7 @@ def main():
     print(f"{'PASS' if typical <= TYPICAL else 'FAIL'}  95% of points: {typical:.3f} m (limit {TYPICAL})")
     print(f"{'PASS' if worst <= WORST else 'FAIL'}  worst away from the edges: {worst:.3f} m (limit {WORST})")
     if len(where):
-        print("      at", sorted({int(round(s)) for s in where}), "m from the pass")
+        print("      at", sorted({round(s) for s in where}), "m from the pass")
     return int(typical > TYPICAL or worst > WORST)
 
 
