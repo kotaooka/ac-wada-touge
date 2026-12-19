@@ -88,15 +88,18 @@ def mirror(road, s, side, origin=ORIGIN):
     return {"orange": join([pole, shell, ring]), "mirror": glass}
 
 
-def grate(road, s, origin=ORIGIN, width=0.34):
+def grate(road, s, origin=ORIGIN, width=0.34, slant=0.0):
     i = int(np.argmin(abs(road.s - s)))
     f = np.linspace(0.02, 0.98, 13)
     t = road.centre[i + 1] - road.centre[i - 1]
     t = t / np.linalg.norm(t) * width / 2
-    xy, z = road.position(f)[i], road.surface(f)
-    slope = (z[i + 1] - z[i - 1]) / np.linalg.norm(road.centre[i + 1] - road.centre[i - 1]) * width / 2
-    a = to_track(np.c_[xy - t, z[i] - slope + 0.006], origin)
-    b = to_track(np.c_[xy + t, z[i] + slope + 0.006], origin)
+    places, heights = road.position(f), road.surface(f)
+    at = s + slant * (f - 0.5)
+    xy = np.array([[np.interp(d, road.s, places[:, j, k]) for k in (0, 1)] for j, d in enumerate(at)])
+    level = np.array([np.interp(d, road.s, heights[:, j]) for j, d in enumerate(at)])
+    slope = (heights[i + 1] - heights[i - 1]) / np.linalg.norm(road.centre[i + 1] - road.centre[i - 1]) * width / 2
+    a = to_track(np.c_[xy - t, level - slope + 0.006], origin)
+    b = to_track(np.c_[xy + t, level + slope + 0.006], origin)
     p = np.concatenate([a, b])
     u = f * road.width[i] / 1.0
     uv = np.r_[np.c_[u, np.zeros(13)], np.c_[u, np.ones(13)]]

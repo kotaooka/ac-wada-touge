@@ -399,7 +399,7 @@ def objects(road, rows, dem=None):
         elif row["kind"] == "sign":
             made = landmarks.trail_sign(road, row["start"], row["side"])
         elif row["kind"] == "grate":
-            made = {"grate": landmarks.grate(road, row["start"])}
+            made = {"grate": landmarks.grate(road, row["start"], slant=float(row.get("size") or 0))}
         elif row["kind"] == "monument":
             made = landmarks.monument(road, row["start"], row["side"])
         elif row["kind"] == "shelter":

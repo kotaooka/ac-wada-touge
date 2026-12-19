@@ -35,7 +35,7 @@ wall,2350,2430,left,net,,推定位置,動画 164-180 秒を目で見た。位置
 mirror,2425,2425,right,orange,,推定位置,動画 164 秒を目で見た
 rail,2460,2652,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 norail,2460,2554,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
-wall,2490,2520,left,net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+wall,2490,2553,left,net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 edge,2494,2506,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と Mapillary (CC BY-SA) mura 2019-03-17。広がりは舗装ではない
 kerb,2500,2556,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 rail,2554,2567,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
@@ -92,7 +92,7 @@ pole,3097,3097,left,concrete,1.5,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 norail,3099,3446,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 wall,3112,3138,left,concrete,2.2,確認,Mapillary (CC BY-SA) mura 2019-03-17。高さと範囲は東京都の標高データの段差
 rail,3130,3275,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
-wall,3138,3168,left,concrete,1.6,確認,Mapillary (CC BY-SA) mura 2019-03-17。高さと範囲は東京都の標高データの段差
+wall,3138,3172,left,concrete,1.6,確認,Mapillary (CC BY-SA) mura 2019-03-17。高さと範囲は東京都の標高データの段差
 fence,3138,3168,left,rockfall,4.2;1.5;0.8,確認,Mapillary (CC BY-SA) mura 2019-03-17
 pole,3153,3153,left,concrete,1.5,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 gate,3190,3190,both,banner,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14 の 3212 m と 3230 m 付近の 2 枚。林道の分岐のすぐ先。位置の誤差は 15 m ほど
@@ -146,3 +146,5 @@ shoulder,3456,3478,left,,0.7,確認,ユーザーが示した写真。ガード�
 norail,3479,3602,left,,,確認,ユーザーが示した写真（2024年5月）。集落にはガードレールが無い
 barrier,3598,3598,both,concrete,,実物なし,ふもと側の道の終わりの車止め
 wall,3491,3506,right,v_stone,0.95;0.1,確認,ユーザーが示した写真（2024年5月）。上にコンクリートの縁がある低い石垣
+grate,2526,2526,both,steel,1.2,推定位置,Mapillary (CC BY-SA) mura 2019-03-17。道をななめに横切る溝のふた。傾く向きは推定
+house,3293,3293,left,woodwall/redroof,3.5;3.4;2.8;2.6,確認,東京都のオルソ画像と点群。赤い屋根の小屋。形は簡略
