@@ -33,6 +33,47 @@ def test_a_floating_post_is_stretched_to_the_ground_and_a_loose_thing_dropped():
     made = {"steel": (post, None, None, None)}
     fixed = seat.settled(made, Flat(0.0), "panel", origin=(0.0, 0.0))["steel"][0]
     assert fixed[:, 1].min() < 0 and fixed[:, 1].max() == 3.0
-    dropped = seat.settled(made, Flat(0.0), "drums/a", origin=(0.0, 0.0))["steel"][0]
-    assert abs(dropped[:, 1].min()) < 1e-9 and abs(dropped[:, 1].max() - 2.0) < 1e-9
+    loose = {"steel": (post, np.zeros((4, 2)), np.tile([0.0, 0.0, 1.0], (4, 1)), None)}
+    dropped = seat.settled(loose, Flat(0.0), "drums/a", origin=(0.0, 0.0))["steel"][0]
+    assert abs(dropped[:, 1].min()) < 0.02 and abs(dropped[:, 1].max() - 2.0) < 0.02
     assert seat.settled(made, Flat(0.98), "panel", origin=(0.0, 0.0)) is made
+
+
+class Bank:
+    def sample(self, east, north, order=1):
+        return 10.0 + np.clip((np.asarray(north, float) - 2.5) * 2.0, 0, 6.0) + 0 * np.asarray(east, float)
+
+
+def straight_road(length=60.0):
+    from wadatouge.road import Road
+
+    x = np.arange(0, length + 0.25, 0.5)
+    centre = np.c_[x, 0 * x]
+    return Road(centre, centre + [0, 2.0], centre - [0, 2.0], np.full((len(x), 17), 10.0), np.zeros(len(x), bool), along=x)
+
+
+def test_the_ground_is_pushed_behind_a_slope_skin():
+    from wadatouge.surface import Soup
+
+    road, dem = straight_road(), Bank()
+    row = {"kind": "wall", "start": 10.0, "end": 50.0, "side": "left", "style": "net", "size": ""}
+    x, y = np.meshgrid(np.arange(5, 55, 0.5), np.arange(2.2, 9.0, 0.25))
+    ground = np.c_[x.ravel(), y.ravel(), dem.sample(x.ravel(), y.ravel())]
+    sunk = slopes.sink(road, dem, [row], ground)
+    assert (sunk[:, 2] <= ground[:, 2] + 1e-9).all()
+    p, _, _, t = slopes.wall(road, dem, row, (0.0, 0.0), tuck=False)["rockface"]
+    hit, skin, _ = Soup(p, t).columns(sunk[:, 0], -sunk[:, 1])
+    assert len(hit) > 500
+    assert (skin - sunk[hit, 2]).min() > 0.1
+    outside = (ground[:, 0] < 9) | (ground[:, 0] > 51)
+    assert np.allclose(sunk[outside], ground[outside])
+
+
+def test_a_skin_gets_breaklines_in_front_behind_and_at_the_top():
+    road, dem = straight_road(), Bank()
+    row = {"kind": "wall", "start": 10.0, "end": 50.0, "side": "left", "style": "mortar", "size": ""}
+    lines = slopes.shelf(road, [row], dem)
+    assert len(lines) >= 4
+    far = max(line[:, 1].max() for line in lines)
+    assert 4.0 < far < 8.0
+    assert all(np.isfinite(line).all() for line in lines)

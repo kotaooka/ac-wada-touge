@@ -3,16 +3,16 @@ from PIL import Image, ImageDraw
 
 from .grid import ORIGIN
 from .landmarks import box, disc, quad, stand
-from .lettering import fitted, lines, load, painted, stretched, weathered, write
+from .lettering import fitted, lines, load, painted, smooth, stretched, weathered, write
 from .mesh import to_track
-from .scenery import cylinder, join, tube
+from .scenery import cylinder, join, spar, tube
 from .street import GAP, line, pipe
 from .walls import grain, picture
 
 UP = np.array([0.0, 1.0, 0.0])
 WHITE, INK, RED, BLUE = (214, 214, 204), (34, 34, 36), (186, 40, 36), (36, 78, 148)
 AMBER, YELLOW = (218, 144, 42), (222, 190, 50)
-NUMBERS = ("24", "25", "26", "29", "30", "32", "40", "41", "42", "43", "47", "50", "51", "54", "55", "56")
+NUMBERS = tuple(str(n) for n in range(22, 57))
 
 
 PLAIN_PLATE = {"rust": 0.04, "fade": 0.06, "edge": 0.3, "specks": 0.1}
@@ -79,7 +79,7 @@ def slippery(draw):
 
 def corrugated(seed=520, size=(2048, 256)):
     wide, high = size
-    base = grain(seed, (high, wide), (104, 106, 88), (30, 4), 0.1) * (1 + 0.16 * np.sin(np.arange(wide) / 6.4 * 2 * np.pi))[None, :, None]
+    base = grain(seed, (high, wide), (108, 100, 86), (30, 4), 0.1) * (1 + 0.16 * np.sin(np.arange(wide) / 6.4 * 2 * np.pi))[None, :, None]
     moss = np.clip((np.arange(high) / high - 0.72) / 0.28, 0, 1)[:, None, None] * 0.6
     base = base * (1 - moss) + np.array([58, 68, 38]) * moss
     marks = Image.new("L", (wide, high), 0)
@@ -102,8 +102,8 @@ def corrugated(seed=520, size=(2048, 256)):
             draw.line(list(zip(x + np.linspace(0, 110, n), high * rng.uniform(0.4, 0.6) + rng.uniform(-34, 34, n))), fill=180, width=5, joint="curve")
             x += 110
         x += rng.uniform(30, 190)
-    k = np.asarray(marks).astype(float)[..., None] / 255 * 0.8
-    return picture(base * (1 - k) + np.array([30, 30, 32]) * k)
+    k = np.asarray(marks).astype(float)[..., None] / 255 * 0.4
+    return picture(base * (1 - k) + np.array([168, 190, 200]) * k)
 
 
 def zigzag(draw):
@@ -127,8 +127,8 @@ def pictures(font):
             else:
                 write(draw, font, letter, (x, y), high, ink, pen)
 
-    def small(draw, left, right, rows, ink, seed, high=7):
-        lines(draw, font, left, right, rows, ink, seed, high)
+    def small(draw, left, right, rows, ink, text, high=7):
+        lines(draw, font, left, right, rows, ink, text, high)
 
     made = {
         "diamond_rock_r": diamond(falling(1), 500),
@@ -141,23 +141,22 @@ def pictures(font):
         "tagwall": corrugated(),
     }
 
-    image, draw = blank((512, 512), (212, 212, 206))
-    draw.ellipse((8, 8, 503, 503), fill=(214, 48, 44))
-    draw.ellipse((72, 72, 439, 439), fill=(206, 206, 196))
-    draw.line((122, 122, 390, 390), fill=(214, 48, 44), width=38)
-    made["round_nopark"] = worn(image, 515, 0.03, 0.04, edge=0.1, specks=0.05, stain=0.12)
+    def closed(draw, k):
+        draw.rectangle((0, 0, 1024 * k, 1024 * k), fill=(214, 48, 44))
+        draw.ellipse((132 * k, 132 * k, 892 * k, 892 * k), fill=(206, 206, 196))
+        draw.line((230 * k, 230 * k, 794 * k, 794 * k), fill=(214, 48, 44), width=78 * k)
+
+    made["round_nopark"] = worn(smooth((1024, 1024), closed, 2), 515, 0.03, 0.04, edge=0.1, specks=0.05, stain=0.12)
 
     image, draw = blank((512, 512), (208, 206, 194))
     grey = (58, 60, 60)
-    write(draw, font, "公園、林業関係車両", (24, 62), 54, grey, "maru_m", "lm", 466)
-    write(draw, font, "を", (28, 152), 42, grey, "maru_m", "lm")
-    write(draw, font, "除く", (74, 142), 62, grey, "maru_m", "lm")
-    write(draw, font, "4月～11月", (256, 246), 92, grey, "maru_m", "mm", 474, 0.06)
-    write(draw, font, "日曜・休日", (22, 362), 84, grey, "maru_m", "lm", 400)
-    write(draw, font, "の", (440, 378), 46, grey, "maru_m", "lm")
-    write(draw, font, "9－11", (256, 456), 86, grey, "maru_m", "mm", None, 0.22)
-    for y in (192, 304):
-        draw.line((22, y, 490, y), fill=grey, width=4)
+    write(draw, font, "公園、林業関係車両", (256, 62), 54, grey, "maru_b", "mm", 452)
+    write(draw, font, "を除く", (256, 136), 54, grey, "maru_b", "mm", None, 0.1)
+    write(draw, font, "4月～11月", (256, 246), 88, grey, "maru_b", "mm", 440, 0.04)
+    write(draw, font, "日曜・休日の", (256, 362), 70, grey, "maru_b", "mm", 440)
+    write(draw, font, "9－11", (256, 450), 80, grey, "maru_b", "mm", None, 0.2)
+    for y in (186, 306):
+        draw.line((26, y, 486, y), fill=grey, width=5)
     made["plate_nopark"] = worn(image, 518, 0.12, 0.05, edge=0.45, specks=0.12)
 
     image, draw = blank((256, 512), (172, 130, 56))
@@ -166,7 +165,7 @@ def pictures(font):
     for x, y in ((98, 36), (90, 56), (76, 76)):
         draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=(42, 34, 52))
     painted(image, font, "落石注意", (40, 100, 216, 474), (96, 38, 52), "goth_h", 521, True, 0.03, 0.98, 0.25)
-    small(draw, 24, 240, (490,), (70, 54, 50), 1)
+    across(draw, "東京都南多摩西部建設事務所", (128, 492), 15, (70, 54, 50), 216, "maru_b")
     made["rockfall"] = worn(image, 521, 0.3, 0.2, edge=0.5, specks=0.5, stain=0.25)
 
     image, draw = blank((256, 1024), (206, 204, 192))
@@ -207,6 +206,25 @@ def pictures(font):
     draw.rectangle((100, 260, 114, 440), fill=(92, 96, 52))
     down(draw, "八王子市", 26, 280, 480, 32, (70, 76, 40))
     made["watched"] = worn(image, 560, 0.05)
+    image, draw = blank((256, 512), (232, 232, 226))
+    draw.rectangle((4, 4, 251, 507), outline=(196, 40, 44), width=10)
+    across(draw, "不法投棄", (128, 62), 44, (30, 30, 34), 190)
+    down(draw, "監視カメラ作動中", 128, 100, 420, 60, (200, 36, 44), "heavy")
+    draw.rectangle((50, 436, 206, 474), outline=(60, 60, 64), width=2)
+    for y in (448, 461):
+        draw.line((62, y, 194, y), fill=(120, 120, 122), width=3)
+    made["camera"] = worn(image, 561, 0.08)
+    image, draw = blank((256, 512), (232, 190, 44))
+    across(draw, "不法投棄禁止", (128, 60), 34, (196, 40, 40), 220)
+    draw.rectangle((40, 104, 216, 204), outline=(196, 40, 40), width=8)
+    across(draw, "警告", (128, 154), 64, (196, 40, 40), 150)
+    small(draw, 30, 226, (250, 280, 310, 340, 370), (40, 36, 30), ("廃棄物の投棄は法律で", "禁止されています。", "違反すると罰せられる", "ことがあります。", ""), 11)
+    across(draw, "八王子市", (128, 450), 22, (40, 36, 30), 120)
+    made["warn_yellow"] = worn(image, 562, 0.1)
+    image, draw = blank((256, 128), (226, 224, 214))
+    across(draw, "陣馬山新ハイキングコース", (128, 32), 17, (40, 40, 44), 236)
+    across(draw, "入 口", (128, 86), 50, (40, 40, 44), 150)
+    made["trail_entry"] = worn(image, 563, 0.05)
 
     image, draw = blank((1024, 1024), WHITE)
     draw.rectangle((0, 0, 1024, 1024), outline=BLUE, width=34)
@@ -218,7 +236,7 @@ def pictures(font):
     write(draw, font, "林業関係者以外の通行は原則として禁止です。", (90, 366), 40, RED, "print", "la")
     write(draw, font, "設備等が十分ではないため、通行には次のことに注意して下さい。", (90, 444), 40, INK, "print", "lm", 850)
     for i, text in enumerate(("車のスピードは、時速20km以下としてください。", "ガードレール等の防護柵が設置されていない箇所があります。", "カーブミラーが少なく、見通しも悪いです。", "照明設備はありません。", "急勾配の箇所があり、スリップの危険があります。", "道幅が狭く、すれ違いが困難です。", "通常時でも、落石の危険があります。")):
-        write(draw, font, f"{i + 1}．{text}", (120, 504 + 44 * i), 32, (RED if i == 3 else (92, 84, 84)), "print", "lm")
+        write(draw, font, f"{i + 1}．{text}", (120, 504 + 44 * i), 32, (RED if i == 3 else (92, 84, 84)), "print", "lm", 840)
     draw.rectangle((150, 820, 990, 985), fill=(222, 166, 40))
     write(draw, font, "管理者  東京都森林事務所", (200, 846), 56, INK, "print", "la")
     made["nango"] = worn(image, 563, 0.04, 0.04, edge=0.2, specks=0.06)
@@ -238,7 +256,6 @@ def pictures(font):
     }
     for name, (title, latin, at) in ways.items():
         image, draw = blank((512, 128), brown)
-        small(draw, 190, 330, (13,), pale, 5, 5)
         across(draw, title, (256, 48), 44, pale, 440, "goth_b")
         write(draw, font, latin, (256, 84), 17, pale, "goth_r", "mm")
         for x, text in at:
@@ -312,7 +329,7 @@ def pictures(font):
     draw.polygon([(116, 24), (162, 96), (78, 96)], fill=(34, 32, 44))
     draw.line((78, 98, 216, 98), fill=(34, 32, 44), width=4)
     down(draw, "落石注意", 124, 108, 474, 88, (118, 50, 58), "goth_h")
-    small(draw, 24, 240, (494,), (60, 48, 40), 13)
+    across(draw, "東京都南多摩西部建設事務所", (128, 494), 15, (60, 48, 40), 216, "maru_b")
     flaked = np.asarray(image).astype(float)
     chips = grain(605, (512, 256), (1, 1, 1), (9, 9), 0.5)[..., 0] > 1.28
     chips &= (np.arange(512)[:, None] > 104) & (np.arange(512)[:, None] < 474)
@@ -349,9 +366,10 @@ def pictures(font):
     made["rain"] = worn(image, 617, 0.04, 0.04, edge=0.2, specks=0.06)
 
     image, draw = blank((512, 256), (116, 92, 66))
-    across(draw, "木の芽摘んで", (290, 72), 62, (204, 200, 186), 400)
-    across(draw, "緑の八王子", (280, 144), 62, (204, 200, 186), 360)
-    small(draw, 90, 440, (204, 226), (160, 148, 124), 14, 12)
+    across(draw, "草木を大切に", (256, 62), 62, (204, 200, 186), 400)
+    across(draw, "緑の八王子", (256, 134), 62, (204, 200, 186), 360)
+    across(draw, "山の草花や木の芽を採らないでください", (256, 196), 20, (176, 166, 144), 420, "maru_b")
+    across(draw, "八王子市", (256, 228), 20, (176, 166, 144), None, "maru_b")
     made["buds"] = worn(image, 620, 0.5)
 
     for name, patch in (("drum_a", (196, 196, 190)), ("drum_b", None), ("drum_c", (206, 190, 146))):
@@ -363,7 +381,7 @@ def pictures(font):
             painted(image, font, "消火用水", (206, 66, 818, 290), (186, 50, 52), "goth_h", 623, False, 0.03, 0.96, 0.3)
             rng = np.random.default_rng(623)
             for _ in range(20 if name == "drum_a" else 5):
-                x, y, r = rng.uniform(200, 824), rng.uniform(56, 300), rng.uniform(10, 40)
+                x, y, r = rng.uniform(200, 824), rng.choice((60, 296)) + rng.uniform(-6, 6), rng.uniform(6, 16)
                 draw.ellipse((x - r * 1.5, y - r, x + r * 1.5, y + r), fill=(24, 25, 28))
         else:
             painted(image, font, "消火用水", (190, 60, 834, 296), (186, 188, 190), "goth_h", 624, False, 0.04, 0.96, 0.5)
@@ -373,24 +391,26 @@ def pictures(font):
 
     image, draw = blank((512, 512), (196, 204, 208))
     across(draw, "保 安 林", (330, 46), 58, INK, pen="print")
-    small(draw, 100, 220, (34, 56), INK, 6, 10)
-    small(draw, 110, 420, (88,), (80, 84, 90), 7)
+    write(draw, font, "水源かん養", (150, 50), 26, INK, "maru_b", "mm", 150)
+    small(draw, 110, 430, (92,), (80, 84, 90), ("この森林は、水源を守る保安林です。",), 12)
     draw.line([(200, 130), (240, 108), (300, 118), (350, 150), (390, 140), (388, 176), (330, 190), (270, 178), (228, 200), (196, 190), (200, 130)], fill=(70, 110, 112), width=5, joint="curve")
     draw.line([(228, 200), (206, 280), (222, 340), (262, 290), (300, 196)], fill=(70, 110, 112), width=5, joint="curve")
     draw.line([(330, 200), (300, 260), (262, 360), (300, 366), (330, 290), (388, 214)], fill=(70, 110, 112), width=5, joint="curve")
-    small(draw, 50, 450, (392, 416, 440), (96, 100, 106), 8, 9)
+    small(draw, 50, 462, (392, 416, 440), (96, 100, 106), ("木を伐るとき、土地の形を変えるときは、", "知事の許可が必要です。", "たばこ・たき火の後始末にご協力ください。"), 13)
     across(draw, "東京都", (390, 476), 30, INK)
     made["forest"] = worn(image, 575, 0.2)
 
     image, draw = blank((512, 512), (126, 56, 34))
     across(draw, "山火事に注意", (262, 110), 84, (220, 204, 176), 470)
-    small(draw, 60, 440, (210, 260), (62, 34, 28), 9, 22)
-    across(draw, "よごす山 あるく山", (262, 340), 54, (48, 30, 28), 470)
-    small(draw, 90, 420, (420,), (92, 46, 34), 10, 16)
+    across(draw, "たばこの投げ捨て禁止", (262, 208), 36, (62, 34, 28), 420)
+    across(draw, "たき火は完全に消そう", (262, 260), 36, (62, 34, 28), 420)
+    across(draw, "燃やすまい みんなの山", (262, 344), 50, (48, 30, 28), 450)
+    across(draw, "八王子消防署・八王子市", (262, 424), 30, (48, 30, 28), 360)
     made["wildfire"] = worn(image, 578, 0.8)
     image, draw = blank((512, 256), (196, 206, 214))
     across(draw, "火災に注意", (256, 62), 84, (176, 60, 60))
-    small(draw, 60, 450, (136, 176, 216), (112, 136, 170), 11, 15)
+    for y, text in ((136, "たばこの吸いがらは必ず消しましょう"), (176, "たき火をしたら完全に消しましょう"), (218, "八王子消防署・八王子山火事防止協議会")):
+        across(draw, text, (256, y), 24, (112, 136, 170), 420, "maru_b")
     made["wildfire_low"] = worn(image, 581, 0.15)
 
     image, draw = blank((512, 512), (210, 208, 190))
@@ -515,7 +535,7 @@ def overhead(road, s, side, choice="rain", gap=1.1, wide=3.0, high=0.8, low=4.7,
     return {choice: sheet(a, b, low, low + high, look), "steel": join([mast, arm, back, *ribs])}
 
 
-def numbered(road, s, side, choice, gap=0.35, high=1.3, lean=7.0, origin=ORIGIN):
+def numbered(road, s, side, choice, gap=0.35, high=1.3, lean=7.0, tilt=0.0, origin=ORIGIN):
     foot, _, _ = stand(road, s, side, gap, origin)
     foot, look, right = facing_way(road, s, side, gap, "road", origin)
     number, single = choice.rstrip("wb"), choice[-1] in "wb"
@@ -525,7 +545,7 @@ def numbered(road, s, side, choice, gap=0.35, high=1.3, lean=7.0, origin=ORIGIN)
         made[f"plate_{number}b"] = sheet(a, b, high - 0.23, high - 0.01, look)
     low = high if single else high - 0.23
     made["steel"] = box(foot + UP * low - look * 0.02, right, (0.3, high + 0.22 - low, 0.02))
-    return turned(made, foot + UP * high, look, lean)
+    return turned(turned(made, foot + UP * high, look, np.clip(lean, -3.0, 3.0)), foot + UP * high, right, -tilt)
 
 
 def waypost(road, s, side, choice="a", gap=1.2, origin=ORIGIN):
@@ -549,7 +569,7 @@ def waypost(road, s, side, choice="a", gap=1.2, origin=ORIGIN):
 
 
 def barricade(road, s, side, choice="", gap=1.5, wide=1.9, mouth=5.0, origin=ORIGIN):
-    foot, look, right = facing_way(road, s, side, gap, "road", origin)
+    foot, look, right = facing_way(road, s, side, gap, choice or "road", origin)
     bars = []
     top = [foot + right * x * wide / 2 + UP * 1.0 for x in (-1, 1)]
     for x, t in zip((-1, 1), top):
@@ -569,13 +589,14 @@ def barricade(road, s, side, choice="", gap=1.5, wide=1.9, mouth=5.0, origin=ORI
 def tagged_wall(road, side, start, end, high=2.0, low=0.42, origin=ORIGIN):
     path, facing, s = line(road, side, start, end, GAP + 0.1, origin)
     u = (s - s[0]) / (s[-1] - s[0])
+    path = np.c_[path[:, 0], path[0, 1] + (path[-1, 1] - path[0, 1]) * u + np.max(path[:, 1] - path[0, 1] - (path[-1, 1] - path[0, 1]) * u), path[:, 2]]
     n = len(path)
     k = np.arange(n - 1)
     t = np.concatenate([np.c_[k, k + 1, k + n + 1], np.c_[k, k + n + 1, k + n]])
     faces = []
     for sign in (1, -1):
         base = path + facing * 0.03 * sign
-        p = np.concatenate([base + UP * low, base + UP * (low + high)])
+        p = np.concatenate([base + UP * (low - 0.9), base + UP * (low + high)])
         along = u if (np.cross(UP, facing[0]) @ (path[-1] - path[0])) > 0 else 1 - u
         uv = np.concatenate([np.c_[along, np.ones(n)], np.c_[along, np.zeros(n)]])
         normal = np.tile(facing * sign, (2, 1))
@@ -588,7 +609,7 @@ def spout(road, s, side, choice="", gap=0.12, high=1.0, radius=0.15, origin=ORIG
     foot, look, _ = facing_way(road, s, side, gap, "road", origin)
     mouth = foot + UP * high - look * 0.25
     tip = mouth + look * 0.5 - UP * 0.04
-    stub = [tube([mouth, tip], [radius, radius], 20), tube([tip, tip + look * 0.002], [radius, radius * 0.86], 20)]
+    stub = [spar([mouth, tip], radius, 20), spar([tip, tip + look * 0.002], [radius, radius * 0.86], 20)]
     return {"v_base": join(stub), "wire": disc(tip - look * 0.03, look, radius * 0.87)}
 
 

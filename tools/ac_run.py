@@ -82,6 +82,7 @@ if __name__ == "__main__":
     p.add_argument("--car", default="ks_toyota_ae86")
     p.add_argument("--skin", default="")
     p.add_argument("--limit", type=float, default=100)
+    p.add_argument("--sun", type=float, default=-16)
     a = p.parse_args()
     skin = a.skin or min(x.name for x in (GAME / "content/cars" / a.car / "skins").iterdir())
-    run(a.docs, a.track, a.layout, json.loads(Path(a.jobs).read_text()), a.out, a.car, skin, limit=a.limit)
+    run(a.docs, a.track, a.layout, json.loads(Path(a.jobs).read_text()), a.out, a.car, skin, sun=a.sun, limit=a.limit)

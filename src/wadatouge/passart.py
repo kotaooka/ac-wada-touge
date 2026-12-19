@@ -1,10 +1,10 @@
 from itertools import pairwise
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from .facades import planks, ribs, squared
-from .lettering import lines, noise, painted, step, weathered, write
+from .lettering import lines, noise, step, weathered, write
 from .shopfronts import INK, RED, blank, column
 from .walls import grain, picture, rusted
 
@@ -62,7 +62,7 @@ def monument_pictures(font):
     letters = Image.new("L", (wide, high), 0)
     draw = ImageDraw.Draw(letters)
     column(draw, font, "和田林道完成記念碑", 268, 150, 830, 82, 255, "chisel")
-    column(draw, font, "神奈川県知事津田文吾書", 104, 540, 890, 26, 190, "chisel")
+    column(draw, font, "神奈川県建之", 104, 620, 890, 30, 190, "chisel")
     made = {"stele": carved(picture(face), letters, 0.72)}
 
     letters = Image.new("L", (512, 1024), 0)
@@ -83,24 +83,40 @@ def monument_pictures(font):
 
 
 def carved_board(font):
-    shape = 256, 1024
-    v = np.mgrid[0:256, 0:1024][0]
-    wood = np.ones((*shape, 3)) * np.array([168, 118, 70.0])
-    wood *= (1 + 0.06 * np.sin((v + 14 * noise(900, shape, (20, 160))) / 5.0) + 0.06 * noise(901, shape, (1, 30)))[..., None]
-    pale, dark = (Image.new("L", (1024, 256), 0) for _ in range(2))
-    painted(pale, font, "陣馬山和田峠", (40, 40, 640, 216), 255, "sign", 904, False, 0.04, 0.96, 0.0, 0.84)
-    painted(dark, font, "「峠の茶屋」", (640, 48, 1006, 208), 255, "sign", 905, False, 0.04, 1.0, 0.0, 0.62)
-    pits = 0.7 + 0.3 * np.clip(noise(902, shape, 1.2) + 0.5, 0, 1)
-    for mask, reach, colour in ((pale, 15, (84, 54, 36)), (dark, 9, (120, 82, 50))):
-        near = np.asarray(mask.filter(ImageFilter.MaxFilter(2 * reach + 1)).filter(ImageFilter.GaussianBlur(6)), float) / 255
-        sunk = step(near + 0.12 * noise(906 + reach, shape, 5), 0.42, 0.52)[..., None]
-        wood = wood * (1 - sunk) + np.array(colour) * pits[..., None] * sunk
-    for mask, colour, cover in ((pale, (232, 222, 196), 1.0), (dark, (40, 30, 26), 0.94)):
-        k = np.asarray(mask.filter(ImageFilter.GaussianBlur(0.7)), float)[..., None] / 255 * cover
-        wood = wood * (1 - k) + np.array(colour, float) * k
-    lit = np.asarray(pale.filter(ImageFilter.GaussianBlur(2)), float)
-    wood *= (1 + 0.1 * np.clip(np.roll(lit, 3, 0) - lit, -255, 255) / 255)[..., None]
-    return weathered(picture(wood), 903, rust=0.0, edge=0.2, specks=0.06, fade=0.04, stain=0.1)
+    wide, high = 2085, 348
+    shape = high, wide
+    v, u = np.mgrid[0:high, 0:wide]
+    wood = np.ones((*shape, 3)) * np.array([112, 70, 40.0])
+    wood *= (1 + 0.1 * np.sin((v + 22 * noise(900, shape, (30, 240))) / 6.0) + 0.08 * noise(901, shape, (2, 60)))[..., None]
+
+    def layer(text, at, size, room, turn, pen="sign"):
+        sheet = Image.new("L", (wide, high), 0)
+        write(ImageDraw.Draw(sheet), font, text, at, size, 255, pen, "mm", room, 0.03)
+        return sheet.filter(ImageFilter.MaxFilter(7)).rotate(turn, resample=Image.BICUBIC, center=at)
+
+    def rough(sheet, seed, amount):
+        k = np.asarray(sheet.filter(ImageFilter.GaussianBlur(0.9)), float) / 255
+        return np.clip((k + amount * noise(seed, shape, 3) - 0.5) * 5 + 0.5, 0, 1)[..., None]
+
+    pane = Image.new("L", (wide, high), 0)
+    ImageDraw.Draw(pane).polygon([(1338, 92), (1700, 98), (2052, 128), (2060, 330), (1820, 322), (1380, 292), (1352, 250)], fill=255)
+    inset = rough(pane.filter(ImageFilter.GaussianBlur(5)), 904, 0.1)
+    dots = np.clip(noise(905, shape, 3) * 2.0, -1, 1)[..., None]
+    carved = np.array([100, 70, 46.0]) * (1 + 0.3 * dots)
+    rim = np.asarray(pane.filter(ImageFilter.GaussianBlur(7)), float)[..., None] / 255
+    wood = wood * (1 - inset) + carved * inset
+    wood *= 1 - 0.55 * np.clip(1 - abs(rim - 0.5) * 5, 0, 1)
+    white = rough(layer("陣馬山和田峠", (680, 138), 170, 1230, -2.0), 902, 0.07)
+    paint = np.array([238, 234, 222.0]) * (0.93 + 0.07 * np.clip(noise(906, shape, 4), -1, 1))[..., None]
+    wood = wood * (1 - white) + paint * white
+    black = rough(layer("峠の茶屋", (1700, 214), 150, 560, -5.0), 903, 0.06)
+    marks = rough(ImageChops.lighter(layer("「", (1368, 150), 150, None, -5.0), layer("」", (2030, 268), 150, None, -5.0)), 907, 0.05)
+    black = np.maximum(black, marks)
+    wood = wood * (1 - black) + np.array([22, 18, 16.0]) * black
+    edge = np.minimum(np.minimum(v, high - 1 - v), np.minimum(u, wide - 1 - u) * 2) / 26.0
+    wood *= np.clip(0.72 + 0.28 * edge, 0.72, 1.0)[..., None]
+    small = np.asarray(Image.fromarray(np.clip(wood, 0, 255).astype(np.uint8)).resize((1024, 256), Image.LANCZOS), float)
+    return weathered(picture(small), 903, rust=0.0, edge=0.1, specks=0.0, fade=0.02, stain=0.04)
 
 
 def bays(font):
@@ -117,8 +133,8 @@ def bays(font):
     def slips(draw, left, right, seed):
         for k, top in enumerate(range(14, 226, 30)):
             draw.rectangle((left, top, right, top + 25), fill=(222, 218, 204))
-            write(draw, font, ("おでん", "山菜そば", "きのこそば", "うどん", "甘　酒", "コーヒー", "ビール", "ラムネ")[(k + seed) % 8], (left + 6, top + 13), 18, INK, "marker", "lm", right - left - 44)
-            write(draw, font, ("600円", "700円", "500円", "300円")[(k + seed) % 4], (right - 4, top + 13), 13, RED, "marker", "rm")
+            write(draw, font, ("おでん", "山菜そば", "きのこそば", "うどん", "甘　酒", "コーヒー", "ビール", "ラムネ")[(k + seed) % 8], (left + 5, top + 13), 17, INK, "marker", "lm", right - left - 50)
+            write(draw, font, ("600円", "700円", "500円", "300円")[(k + seed) % 4], (right - 4, top + 13), 14, RED, "marker", "rm", 38)
 
     made = {}
     image, draw = bay(910)
@@ -129,13 +145,19 @@ def bays(font):
         draw.line((x, 120, x, 226), fill=(96, 96, 92), width=3)
     made["tea_bay_a"] = image
     image, draw = bay(912)
-    draw.rectangle((14, 60, 116, 240), fill=(120, 168, 176))
-    write(draw, font, "陣馬山", (65, 100), 26, RED, "heavy")
-    lines(draw, font, 24, 108, range(130, 230, 16), INK, 913, 7)
+    draw.rectangle((14, 60, 116, 240), fill=(222, 218, 204))
+    draw.rectangle((14, 60, 116, 96), fill=(190, 46, 42))
+    write(draw, font, "山火事注意", (65, 78), 19, (236, 230, 214), "maru_h", "mm", 94)
+    for y, text in ((116, "火の用心"), (142, "ゴミは持ち帰る"), (168, "熊に注意"), (194, "草花をとらない")):
+        write(draw, font, text, (65, y), 15, INK, "maru_b", "mm", 92)
+    write(draw, font, "和田峠", (65, 224), 13, RED, "maru_b")
     sash(draw)
-    for y in range(150, 244, 20):
-        for x in range(144, 240, 16):
-            draw.rectangle((x, y, x + 10, y + 15), fill=((176, 60, 48), (206, 178, 92), (74, 112, 92), (206, 202, 190))[(x * 3 + y) // 16 % 4])
+    draw.rectangle((142, 112, 240, 240), fill=(222, 218, 204))
+    write(draw, font, "おみやげ", (191, 128), 17, RED, "marker", "mm", 86)
+    draw.line((148, 142, 234, 142), fill=RED, width=2)
+    for y, text, price in ((160, "山バッジ", "500円"), (184, "手ぬぐい", "800円"), (208, "絵はがき", "200円"), (230, "木の杖", "600円")):
+        write(draw, font, text, (147, y), 14, INK, "marker", "lm", 50)
+        write(draw, font, price, (236, y), 13, INK, "marker", "rm", 34)
     made["tea_bay_b"] = image
     image, draw = bay(914)
     slips(draw, 14, 114, 0)
@@ -174,11 +196,14 @@ def tea_pictures(font):
     made["tea_door"] = picture(a * (1 - chip) + np.array([196, 190, 160]) * chip)
 
     image, draw = blank((512, 128), (30, 60, 94))
-    notes = ((6, 120, "ゴミは持ち帰って", (226, 222, 208)), (130, 262, "駐車料金は売店へ", (218, 210, 180)), (272, 380, "本日は終了", (222, 220, 214)), (390, 506, "お　願　い", (214, 212, 202)))
-    for k, (x0, x1, text, back) in enumerate(notes):
+    notes = (
+        (6, 120, "ゴミは持ち帰って", (226, 222, 208), ("山にゴミ箱はありません", "各自でお持ち帰りを", "お願いします")), (130, 262, "駐車料金は売店へ", (218, 210, 180), ("駐車される方は", "売店で料金を", "お支払いください")),
+        (272, 380, "本日は終了", (222, 220, 214), ("またのお越しを", "お待ちしております", "峠の茶屋")), (390, 506, "お　願　い", (214, 212, 202), ("トイレはきれいに", "使いましょう", "和田峠")),
+    )
+    for k, (x0, x1, text, back, body) in enumerate(notes):
         draw.rectangle((x0, 6, x1, 122), fill=back, outline=(150, 146, 134), width=2)
         write(draw, font, text, ((x0 + x1) / 2, 24), 15, RED if k % 2 else INK, "heavy", "mm", x1 - x0 - 10)
-        lines(draw, font, x0 + 8, x1 - 8, range(46, 118, 14), INK, 918 + k, 6)
+        lines(draw, font, x0 + 7, x1 - 7, (52, 76, 100), INK, body, 8, "maru_b")
     made["tea_notes"] = image
 
     chalk = (232, 226, 218)
@@ -195,7 +220,7 @@ def tea_pictures(font):
     image, draw = blank((256, 512), (220, 220, 214))
     write(draw, font, "警 告", (128, 62), 80, RED, "heavy")
     write(draw, font, "車両乗入禁止", (128, 136), 36, RED, "heavy", "mm", 220)
-    lines(draw, font, 24, 232, range(184, 430, 22), INK, 922, 9)
+    lines(draw, font, 28, 228, range(194, 440, 34), INK, ("この先は登山道です。", "車両の乗り入れは", "固く禁止します。", "違反した場合は", "関係法令により", "処罰されることが", "あります。"), 14, "maru_b")
     write(draw, font, "神奈川県", (128, 466), 26, INK, "print")
     draw.rectangle((2, 2, 253, 509), outline=(150, 40, 40), width=5)
     made["tea_warn"] = weathered(image, 923, rust=0.02, edge=0.2, specks=0.04)
@@ -213,24 +238,24 @@ def trail_map(font):
     write(draw, font, "関東ふれあいの道", (340, 40), 46, (178, 42, 46), "ink", "mm", 360)
     heading("富士見のみち", 172, 92, 24, rose, 170)
     heading("陣馬高原下 ◀ 14.7km ▶ 上川乗", 172, 112, 15, grey, 220)
-    lines(draw, font, 24, 320, range(132, 176, 15), grey, 940, 8)
+    lines(draw, font, 24, 320, range(134, 180, 16), grey, ("陣馬高原下から和田峠を越え、", "生藤山・熊倉山の尾根を歩いて", "上川乗へ下る、健脚向きの道です。"), 9)
     image.paste(picture(np.linspace((86, 128, 190), (176, 196, 216), 82)[:, None] * np.ones((82, 134, 1))), (24, 182))
     draw.polygon([(24, 250), (70, 214), (92, 204), (112, 214), (157, 246), (157, 264), (24, 264)], fill=(52, 76, 128))
     draw.polygon([(76, 211), (92, 204), (106, 211), (98, 218), (90, 214), (84, 219)], fill=(224, 228, 234))
-    for y, text in ((182, "生藤山"), (220, "熊倉山"), (388, "景信山"), (416, "明王峠"), (444, "陣場山")):
+    for y, text, note in ((182, "生藤山", "標高990m　富士山の展望"), (220, "熊倉山", "標高966m　静かな尾根道"), (388, "景信山", "標高727m　茶屋あり"), (416, "明王峠", "標高738m　茶屋あり"), (444, "陣場山", "標高855m　白馬の像")):
         draw.rectangle((168, y, 208, y + 18), fill=(62, 60, 142))
         write(draw, font, text, (188, y + 9), 12, (226, 226, 226), "print")
-        lines(draw, font, 214, 310, range(y + 6, y + 26, 10), grey, 950 + y, 6)
+        lines(draw, font, 214, 322, (y + 9,), grey, (note,), 7)
     heading("鳥のみち", 172, 296, 24, rose, 110)
     heading("高尾山口駅 ◀ 19.4km ▶ 陣馬高原下", 172, 318, 15, grey, 220)
-    lines(draw, font, 24, 320, range(338, 372, 15), grey, 941, 8)
+    lines(draw, font, 24, 320, range(340, 386, 16), grey, ("高尾山口駅から高尾山、小仏城山、", "景信山、陣馬山をたどり、", "陣馬高原下へ下る尾根歩きの道です。"), 9)
     draw.rectangle((24, 388, 150, 476), fill=(176, 188, 194))
     draw.rectangle((24, 436, 150, 476), fill=(120, 138, 78))
     draw.rectangle((84, 424, 138, 440), fill=(72, 54, 50))
     heading("ごあんない", 478, 92, 26, (52, 66, 140), 130)
-    lines(draw, font, 344, 620, range(118, 256, 19), indigo, 942, 11)
+    lines(draw, font, 344, 620, range(120, 256, 19), indigo, ("関東ふれあいの道は、", "関東の一都六県をめぐる", "自然歩道です。", "美しい自然や、歴史、", "文化にふれながら", "歩くことができます。", "ごみは持ち帰りましょう。"), 11)
     heading("富士見のみち・鳥のみちルート", 478, 270, 19, rose, 250)
-    lines(draw, font, 680, 1000, range(26, 176, 16), grey, 943, 10)
+    lines(draw, font, 680, 1000, range(30, 178, 21), grey, ("歩くときのお願い", "・道標を確かめ、登山道を歩きましょう。", "・草花や木を大切にしましょう。", "・ごみは必ず持ち帰りましょう。", "・たばこ、たき火に注意しましょう。", "・熊やハチ、ヘビに注意しましょう。", "・日没前に下山しましょう。"), 11)
     field = noise(944, (180, 290), 22)[..., None]
     land = np.where(field > 0.3, [214, 206, 150], np.where(field > -0.2, [136, 206, 196], [98, 190, 196]))
     image.paste(picture(land * (1 + 0.04 * noise(945, (180, 290), 1.5))[..., None]), (330, 284))
@@ -274,10 +299,10 @@ def park_pictures(font):
     image = picture(planks((98, 84, 72), 6, 931, level=True, wear=0.16)).resize((1024, 512))
     draw = ImageDraw.Draw(image)
     write(draw, font, "県立陣馬相模湖自然公園", (512, 62), 84, CREAM, "heavy", "mm", 900)
-    write(draw, font, "和田峠有料駐車場", (512, 144), 64, (176, 58, 58), "heavy", "mm", 560)
+    write(draw, font, "和田峠有料駐車場", (540, 150), 60, (222, 104, 88), "heavy", "mm", 520)
     for k, text in enumerate(("マイクロバス", "普　通　車", "バイク自転車")):
         write(draw, font, text, (370, 250 + 72 * k), 54, CREAM, "heavy", "lm", 290)
-    write(draw, font, "管理者　和田峠茶屋", (770, 470), 44, (150, 60, 58), "heavy", "mm", 420)
+    write(draw, font, "管理者　和田峠茶屋", (770, 470), 40, (222, 150, 128), "heavy", "mm", 420)
     draw.rectangle((96, 128, 236, 216), fill=(220, 218, 208))
     write(draw, font, "駐車禁止区域", (166, 148), 20, INK, "print")
     draw.rectangle((676, 196, 1000, 430), fill=(218, 216, 206))
@@ -297,12 +322,13 @@ def park_pictures(font):
     draw.rectangle((8, 8, 247, 100), fill=(220, 206, 92))
     write(draw, font, "トレイルランニング", (128, 38), 26, INK, "heavy", "mm", 224)
     write(draw, font, "を楽しむ方へ", (128, 74), 26, INK, "heavy")
+    rules = (("歩く人が優先", "追い越しは歩いて"), ("すれ違いは", "ひと声かけて"), ("登山道を", "外れない"), ("ごみは", "持ち帰る"))
     for k, (x, y) in enumerate(((14, 112), (132, 112), (14, 276), (132, 276))):
         draw.rectangle((x, y, x + 110, y + 150), outline=(150, 150, 146), width=2)
-        lines(draw, font, x + 6, x + 104, (y + 14, y + 28), INK, 960 + k, 6)
+        lines(draw, font, x + 6, x + 104, (y + 16, y + 34), INK, rules[k], 8, "maru_b")
         draw.ellipse((x + 36, y + 52, x + 62, y + 78), fill=((214, 130, 110), (126, 176, 200))[k % 2])
         draw.polygon([(x + 49, y + 78), (x + 30, y + 130), (x + 70, y + 130)], fill=((120, 170, 196), (214, 150, 110))[k % 2])
-    lines(draw, font, 16, 236, (448, 466, 486), (60, 110, 80), 965, 8)
+    lines(draw, font, 16, 240, (448, 470, 492), (52, 100, 72), ("みんなが気持ちよく歩ける山に。", "マナーを守って楽しみましょう。", "東京都"), 10, "maru_b")
     made["trailrun"] = weathered(image, 966, rust=0, edge=0.15, specks=0.03)
     return made | small_boards(font)
 

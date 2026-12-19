@@ -31,6 +31,30 @@ def join(parts):
     return (*(np.concatenate([p[i] for p in parts]) for i in range(3)), np.concatenate([p[3] + b for p, b in zip(parts, base)]))
 
 
+def spar(path, radius, sides=7, tile=(1.0, 2.5)):
+    path = np.asarray(path, float)
+    radius = np.broadcast_to(np.asarray(radius, float), (len(path),))
+    way = np.gradient(path, axis=0)
+    way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+    side = np.cross(way, [0.0, 1.0, 0.0])
+    side[np.linalg.norm(side, axis=1) < 1e-6] = [1.0, 0.0, 0.0]
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    up = np.cross(side, way)
+    a = np.linspace(0, 2 * np.pi, sides + 1)
+    n = np.cos(a)[None, :, None] * side[:, None] + np.sin(a)[None, :, None] * up[:, None]
+    p = path[:, None] + n * radius[:, None, None]
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    uv = np.stack(np.broadcast_arrays(np.linspace(0, tile[0], sides + 1)[None], along[:, None] / tile[1]), -1)
+    i = np.arange(p.shape[0] * p.shape[1]).reshape(p.shape[:2])
+    q = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    t = np.concatenate([np.c_[q[0], q[1], q[2]], np.c_[q[0], q[2], q[3]]])
+    flat, normal = p.reshape(-1, 3), n.reshape(-1, 3)
+    face = np.cross(flat[t[:, 1]] - flat[t[:, 0]], flat[t[:, 2]] - flat[t[:, 0]])
+    turn = (face * normal[t].mean(1)).sum(1) < 0
+    t[turn] = t[turn][:, ::-1]
+    return flat, uv.reshape(-1, 2), normal.copy(), t
+
+
 def tube(path, radius, sides=7, tile=(1.0, 2.5)):
     path, radius = np.asarray(path, float), np.asarray(radius, float)
     a = np.linspace(0, 2 * np.pi, sides + 1)
@@ -131,6 +155,25 @@ def bush(rng, count=11):
     size = rng.uniform(0.42, 0.62, count)
     centre = np.tile([0.0, -0.1, 0.0], (count, 1))
     return cards(base, heading, rng.uniform(0.45, 1.35, count), np.full(count, 0.7), size, size, LEAF_CELLS[rng.integers(0, 3, count)], centre, rng.uniform(-0.9, 0.9, count))
+
+
+def clear_cards(part, stems, solids, per=6, blocked=None):
+    p, uv, n, t = part
+    count = len(p) // per
+    if solids is None or not count:
+        return part
+    cards = np.asarray(p, float).reshape(count, per, 3)
+    roots = np.broadcast_to(np.asarray(stems, float).reshape(-1, 1, 3) if stems is not None else cards[:, :2].mean(1, keepdims=True), cards.shape)
+    start = np.concatenate([roots.reshape(-1, 3), cards[:, :-2].reshape(-1, 3)])
+    end = np.concatenate([cards.reshape(-1, 3), cards[:, 2:].reshape(-1, 3)])
+    hit = solids.crossed(start, end)
+    bad = hit[: count * per].reshape(count, per).any(1) | hit[count * per :].reshape(count, per - 2).any(1)
+    if blocked is not None:
+        bad |= blocked(cards.reshape(-1, 3)).reshape(count, per).any(1)
+    if not bad.any():
+        return part
+    keep = np.repeat(~bad, per)
+    return cards[~bad].reshape(-1, 3), np.asarray(uv)[keep], np.asarray(n)[keep], np.asarray(t)[: len(t) // count * int((~bad).sum())]
 
 
 def put(part, position, turn):

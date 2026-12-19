@@ -3,13 +3,14 @@ from PIL import Image, ImageDraw
 
 from .grid import ORIGIN
 from .landmarks import box, quad, stand
-from .lettering import load
+from .lettering import fitted, load, weathered
 from .mesh import to_track
 from .roadside import guardrail
 from .scenery import join, tube
 from .signs import SPOTS as SIGNS
 from .signs import pipe_fence, tagged_wall
 from .street import TILE, board, fence, pipe, strip, towards
+from .summit import road_height
 
 UP = np.array([0.0, 1.0, 0.0])
 
@@ -32,23 +33,22 @@ def short_rail(road, side, start, end, kerb=0.0, origin=ORIGIN):
     return {"rail": join(list(guardrail(road, None, side, start, end, origin, spacing=2.0, rows=rows).values()))}
 
 
-def skew_grate(road, s, skew=1.5, wide=0.3, origin=ORIGIN):
-    f = np.linspace(0.02, 0.98, 13)
-    i = np.array([int(np.argmin(abs(road.s - (s + skew * (2 * x - 1))))) for x in f])
-    k = np.arange(13)
-    middle = np.c_[road.position(f)[i, k], road.surface(f)[i, k]]
-    way = np.gradient(middle, axis=0)
-    way /= np.linalg.norm(way[:, :2], axis=1, keepdims=True)
-    flat = np.c_[-way[:, 1], way[:, 0]] * wide / 2
-    ahead = road.centre[i + 1] - road.centre[i - 1]
-    tilt = (road.surface(f)[i + 1, k] - road.surface(f)[i - 1, k]) / (ahead**2).sum(1)
-    lift = (flat * ahead).sum(1) * tilt
-    p = np.concatenate([to_track(np.c_[middle[:, :2] + flat * m, middle[:, 2] + lift * m + 0.006], origin) for m in (-1, 1)])
-    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(middle, axis=0), axis=1))]
-    uv = np.r_[np.c_[along, np.zeros(13)], np.c_[along, np.ones(13)]]
-    k = np.arange(12)
-    t = np.concatenate([np.c_[k, k + 1, k + 14], np.c_[k, k + 14, k + 13]])
-    return {"grate": towards((p, uv, np.tile(UP * np.sign(np.cross(p[1] - p[0], p[14] - p[0])[1]), (26, 1)), t), UP)}
+def skew_grate(road, s, skew=1.5, wide=0.3, origin=ORIGIN, count=25):
+    at = np.interp([s - skew, s + skew], road.s, np.arange(len(road.s)))
+    ends = []
+    for x, f in zip(at, (0.02, 0.98)):
+        i = int(np.clip(x, 0, len(road.s) - 2))
+        ends.append(road.position([f])[i, 0] * (i + 1 - x) + road.position([f])[i + 1, 0] * (x - i))
+    middle = ends[0] + np.linspace(0, 1, count)[:, None] * (ends[1] - ends[0])
+    way = (ends[1] - ends[0]) / np.linalg.norm(ends[1] - ends[0])
+    flat = np.array([-way[1], way[0]]) * wide / 2
+    lines = [middle + flat * m for m in (-1, 1)]
+    p = np.concatenate([to_track(np.c_[line, road_height(road, line) + 0.008], origin) for line in lines])
+    along = np.linspace(0, np.linalg.norm(ends[1] - ends[0]), count)
+    uv = np.r_[np.c_[along, np.zeros(count)], np.c_[along, np.ones(count)]]
+    k = np.arange(count - 1)
+    t = np.concatenate([np.c_[k, k + 1, k + count + 1], np.c_[k, k + count + 1, k + count]])
+    return {"grate": towards((p, uv, np.tile(UP, (2 * count, 1)), t), UP)}
 
 
 def lid(road, s, side, long=2.0, deep=1.5, gap=0.3, origin=ORIGIN):
@@ -79,9 +79,10 @@ def green_gate(road, s, side, wide=3.6, high=1.8, gap=1.5, origin=ORIGIN):
 
 def gauge(road, s, side, gap=2.0, origin=ORIGIN):
     foot, facing, right = frame(road, s, side, gap, origin)
-    panel = box(foot + UP * 4.0 + facing * 0.12, right, (0.6, 0.45, 0.04), tilt=0.6)
-    boxes = [box(foot + UP * h + facing * 0.2, right, (0.4, 0.5, 0.25)) for h in (1.1, 1.9)]
-    return {"steel": tube([foot - UP * 0.5, foot + UP * 4.5], [0.07, 0.06], 12), "bluewall": panel, "whiteboard": join(boxes)}
+    panel = box(foot + UP * 4.0 + facing * 0.065, right, (0.6, 0.45, 0.04), tilt=0.6)
+    boxes = [box(foot + UP * h + facing * 0.15, right, (0.2, 0.28, 0.12)) for h in (1.3, 1.9)]
+    bands = [box(foot + UP * (h + e) - facing * 0.085, right, (0.17, 0.03, 0.17)) for h in (1.3, 1.9) for e in (0.04, 0.21)]
+    return {"steel": join([tube([foot - UP * 0.5, foot + UP * 4.5], [0.07, 0.06], 12), *bands]), "bluewall": panel, "v_base": join(boxes)}
 
 
 def waymark(road, s, side, gap=1.0, origin=ORIGIN):
@@ -123,6 +124,17 @@ def screen(road, s, side, gap=1.4, wide=2.0, high=1.5, origin=ORIGIN):
     return {"steel": join([*upright, *level])}
 
 
+def weir(road, s, side, gap=5.0, wide=3.2, high=1.6, origin=ORIGIN):
+    foot, facing, right = frame(road, s, side, gap, origin)
+    low, top = foot - UP * 0.6 + facing * 0.45, foot + UP * high
+    a, b = right * wide / 2, right * (wide / 2 - 0.2)
+    face = quad([low - a, low + a, top + b, top - b], double=True)
+    crest = box(top - UP * 0.16 - facing * 0.3, right, (wide - 0.3, 0.16, 0.7))
+    wings = [box(foot + right * x * (wide / 2 + 0.15) - UP * 0.6 - facing * 0.2, right, (0.35, high + 0.75, 1.3)) for x in (-1, 1)]
+    runs = [quad([low + right * (x - 0.09) + facing * 0.03, low + right * (x + 0.09) + facing * 0.03, top + right * (x * 0.9 + 0.07) + facing * 0.03, top + right * (x * 0.9 - 0.07) + facing * 0.03], double=True) for x in (-0.7, -0.25, 0.2, 0.75)]
+    return {"masonry": face, "concrete": join([crest, *wings]), "streamwater": join(runs)}
+
+
 def stake(road, s, side, colour="paint_white", high=1.0, gap=0.6, origin=ORIGIN):
     foot, _, _ = frame(road, s, side, gap, origin)
     return {colour: tube([foot - UP * 0.3, foot + UP * high, foot + UP * (high + 0.03)], [0.04, 0.04, 0.005], 10)}
@@ -140,14 +152,23 @@ def warned(road, s, side, picture="rocks", gap=0.8, face="up", origin=ORIGIN):
     return {**made, plate: below[plate], "steel": join([made["steel"], below["steel"]])}
 
 
-def faded(back, mark, seed, lines=6):
-    pick = np.random.default_rng(seed)
+def faded(font, back, mark, seed, rows):
     image = Image.new("RGB", (256, 256), back)
-    draw = ImageDraw.Draw(image)
-    for y in np.linspace(60, 200, lines):
-        x, end = pick.uniform(40, 80), pick.uniform(150, 215)
-        draw.line((x, y, end, y), fill=tuple(int(0.45 * b + 0.55 * m) for b, m in zip(back, mark)), width=9)
-    return image
+    ink = tuple(int(0.4 * b + 0.6 * m) for b, m in zip(back, mark))
+    high = 224 / len(rows)
+    for j, row in enumerate(rows):
+        wide = 224 / len(row)
+        for i, letter in enumerate(row):
+            fitted(image, font, letter, (16 + wide * i + wide * 0.08, 16 + high * j + high * 0.08, 16 + wide * (i + 1) - wide * 0.08, 16 + high * (j + 1) - high * 0.08), ink, "maru_h")
+    return weathered(image, seed, rust=0.08, fade=0.12, edge=0.4, specks=0.15, stain=0.15)
+
+
+def surprise(font, back, ink):
+    image = Image.new("RGB", (362, 362), back)
+    fitted(image, font, "!", (160, 96, 202, 266), ink, "maru_h")
+    image = image.rotate(-45, resample=Image.Resampling.BICUBIC, fillcolor=back).crop((53, 53, 309, 309))
+    ImageDraw.Draw(image).rectangle((8, 8, 247, 247), outline=ink, width=5)
+    return weathered(image, 30, rust=0.1, fade=0.1, edge=0.3, specks=0.2, stain=0.1)
 
 
 def pictures(font):
@@ -183,10 +204,10 @@ def pictures(font):
     return {
         "trailmap": chart.resize((512, 512)),
         "plate47": plate.resize((256, 256)),
-        **{f"faded_{name}": faded(back, mark, 20 + i) for i, (name, back, mark) in enumerate((
-            ("white", white, (96, 104, 120)), ("yellow", yellow, (120, 70, 40)), ("brown", (112, 52, 38), (186, 176, 150)),
-            ("blue", (38, 78, 136), (170, 184, 196)), ("black", (38, 38, 36), (150, 150, 144))))},
-        "diamond_plain": faded(yellow, (110, 92, 40), 30, 2),
+        **{f"faded_{name}": faded(font, back, mark, 20 + i, rows) for i, (name, back, mark, rows) in enumerate((
+            ("white", white, (96, 104, 120), "路肩注意"), ("yellow", yellow, (120, 70, 40), ("凍結", "注意")), ("brown", (112, 52, 38), (186, 176, 150), ("保安林", "東京都")),
+            ("blue", (38, 78, 136), (170, 184, 196), "警笛鳴らせ"), ("black", (38, 38, 36), (150, 150, 144), ("立入", "禁止"))))},
+        "diamond_plain": surprise(font, yellow, ink),
         "diamond_rocks": words((512, 512), yellow, [("落石", 190, 130, ink), ("注意", 330, 130, ink)]),
     }
 
@@ -196,7 +217,7 @@ def numbers(row):
 
 
 SPANS = {"shortrail": short_rail, "greenfence": green_fence}
-SPOTS = {"lid": lid, "greengate": green_gate, "gauge": gauge, "waymark": waymark, "trailmap": trail_map, "plates": plates, "screen": screen, "plank": plank}
+SPOTS = {"lid": lid, "greengate": green_gate, "gauge": gauge, "waymark": waymark, "trailmap": trail_map, "plates": plates, "screen": screen, "plank": plank, "weir": weir}
 
 
 def parts(road, row):

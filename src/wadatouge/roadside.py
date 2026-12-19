@@ -11,6 +11,7 @@ RAIL_OUT = 0.35
 KERB_OUT = 0.08
 KERB_TOP = 0.18
 KERB_SHIFT = RAIL_OUT + KERB_OUT - 0.16
+JOINED = 12.0
 
 
 def outward(road, side):
@@ -105,7 +106,8 @@ def rail_line(road, side, start, end, origin=ORIGIN, rows=()):
 
 def rail_parts(road, side, start, end, origin=ORIGIN, spacing=2.0, rows=()):
     path, facing, base = rail_line(road, side, start, end, origin, rows)
-    return hardware.rail(path, facing, spacing, base=base)
+    ends = tuple(all(abs(s - row["start"]) > JOINED for row in rows if row["kind"] == "junction") for s in (start, end))
+    return hardware.rail(path, facing, spacing, ends=ends, base=base)
 
 
 def guardrail(road, dem, side, start, end, origin=ORIGIN, spacing=2.0, rows=()):

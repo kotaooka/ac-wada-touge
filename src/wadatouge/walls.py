@@ -277,9 +277,10 @@ def summit_pictures(font):
     notice = picture(grain(63, (440, 512), (168, 156, 136), (20, 20), 0.06))
     draw = ImageDraw.Draw(notice)
     draw.rectangle((4, 4, 507, 435), outline=(110, 74, 60), width=6)
-    for k in range(9):
-        draw.line((40, 110 + 33 * k, 470 - (k * 53) % 130, 110 + 33 * k), fill=(112, 92, 80), width=7)
-    draw.line((120, 54, 392, 54), fill=(150, 52, 40), width=22)
+    draw.text((256, 56), "お 知 ら せ", font=face(str(font), "maru_h", 44), fill=(150, 52, 40), anchor="mm")
+    for k, text in enumerate(("この先の林道は、落石や", "路肩の崩れが多いため、", "一般の車は通れません。", "陣馬山へは登山道を", "ご利用ください。", "ごみは必ず持ち帰り、", "火の始末にご注意ください。")):
+        draw.text((44, 122 + 38 * k), text, font=face(str(font), "maru_b", 28), fill=(84, 66, 56), anchor="lm")
+    draw.text((466, 404), "東京都", font=face(str(font), "maru_b", 24), fill=(84, 66, 56), anchor="rm")
     info, notice = info.resize((512, 512)), notice.resize((512, 512))
     return {"wood": picture(planks), "roofing": picture(roof), "stump": picture(stump), "toiletdoor": door, "manhole": lid, "whiteboard": plain, "woodwall": picture(boards), "greywall": picture(tin), "whitewall": picture(plaster),
             **homes, "passboard": board, "roadinfo": info, "notice": notice}

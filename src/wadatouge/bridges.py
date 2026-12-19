@@ -21,7 +21,7 @@ BRIDGES = (
     {"name": "lower", "left": {"open": (3455.6, 3463.4), "deck": (3454.8, 3464.2), "rail": "pipe"}, "right": {"open": (3447.6, 3455.0), "deck": (3447.0, 3455.6), "rail": "pipe"}},
     {"name": "village", "left": {"open": (3513.3, 3516.3), "deck": (3510.8, 3517.2), "rail": "picket", "plate": True}, "right": {"open": (3510.6, 3514.6), "deck": (3508.8, 3515.2), "rail": "picket"}},
 )
-KERB = {"beam": (0.72, 0.2), "pipe": (0.45, 0.25), "picket": (0.45, 0.22)}
+KERB = {"beam": (0.72, 0.2), "pipe": (0.45, 0.25), "picket": (0.45, 0.17)}
 
 
 class Edge:
@@ -38,6 +38,27 @@ class Edge:
     def at(self, s):
         p, n, z = self.plan(s)
         return to_track(np.concatenate([p, z[..., None]], -1), self.origin), np.stack([n[..., 0], np.zeros_like(z), -n[..., 1]], -1)
+
+
+class Chord:
+    def __init__(self, edge, start, end):
+        self.start, self.end = start, end
+        ends, out = edge.at(np.array([start, end]))
+        self.ends = ends
+        way = (ends[1] - ends[0]) * [1.0, 0.0, 1.0]
+        self.out = np.cross(way / np.linalg.norm(way), UP)
+        self.out *= np.sign(self.out @ out.mean(0))
+        s = samples(start, end, 0.25)
+        bent, _ = edge.at(s)
+        self.ends = ends + self.out * max(float(((bent - self.line(s)) @ self.out).max()), 0.0)
+
+    def line(self, s):
+        f = ((np.asarray(s, float) - self.start) / (self.end - self.start))[..., None]
+        return self.ends[0] * (1 - f) + self.ends[1] * f
+
+    def at(self, s):
+        s = np.asarray(s, float)
+        return self.line(s), np.broadcast_to(self.out, (*s.shape, 3)).copy()
 
 
 def run(points):
@@ -242,17 +263,17 @@ def pipe_rail(edge, spec):
 def picket_rail(edge, spec):
     start, end = spec["deck"]
     _, high = KERB["picket"]
-    top = 1.07
+    top = 1.02
     base, out = edge.at(samples(start + 0.1, end - 0.1, 0.4))
-    parts = [sweep(base, out, box_profile(0.16, 0.3, top - 0.09, top)), sweep(base, out, box_profile(0.19, 0.27, 0.34, 0.4))]
+    parts = [sweep(base, out, box_profile(0.165, 0.315, top - 0.055, top)), sweep(base, out, box_profile(0.2, 0.28, 0.31, 0.37))]
     plate = []
     for k, s in enumerate((start + 0.1, end - 0.1)):
         foot, look = edge.at(np.array([s - 0.05, s + 0.05]))
         along = (foot[1] - foot[0]) / np.linalg.norm(foot[1] - foot[0])
         foot, look = foot.mean(0) + UP * high, look[0]
-        parts.append(brick(foot + look * 0.24, along, look, (0.1, top + 0.01 - high, 0.3)))
+        parts.append(brick(foot + look * 0.24, along, look, (0.13, top + 0.012 - high, 0.24)))
         if spec.get("plate") and k == 0:
-            c = foot + look * 0.24 - along * 0.052
+            c = foot + look * 0.24 - along * 0.067
             corners = [c + look * 0.05 + UP * 0.12, c - look * 0.05 + UP * 0.12, c - look * 0.05 + UP * 0.74, c + look * 0.05 + UP * 0.74]
             p, _, n, t = face(corners, -along)
             u = (p - corners[1]) @ look / 0.1
@@ -261,12 +282,12 @@ def picket_rail(edge, spec):
     for s in np.linspace(start + 0.1, end - 0.1, posts + 1)[1:-1]:
         foot, look = edge.at(np.array([s - 0.05, s + 0.05]))
         along = foot[1] - foot[0]
-        parts.append(brick(foot.mean(0) + UP * high + look[0] * 0.23, along, look[0], (0.09, top - 0.05 - high, 0.09)))
-    count = max(round((end - start - 0.4) / 0.13), 2)
+        parts.append(brick(foot.mean(0) + UP * high + look[0] * 0.24, along, look[0], (0.07, top - 0.05 - high, 0.1)))
+    count = max(round((end - start - 0.4) / 0.14), 2)
     for s in np.linspace(start + 0.25, end - 0.25, count):
         foot, look = edge.at(np.array([s - 0.05, s + 0.05]))
         along = foot[1] - foot[0]
-        parts.append(brick(foot.mean(0) + UP * 0.4 + look[0] * 0.23, along, look[0], (0.045, top - 0.49, 0.012)))
+        parts.append(brick(foot.mean(0) + UP * 0.37 + look[0] * 0.24, along, look[0], (0.04, top - 0.42, 0.012)))
     return parts, plate
 
 
@@ -352,7 +373,9 @@ def built(road, bridge, dem, origin=ORIGIN):
         if not spec:
             continue
         edge = Edge(road, name, origin)
-        made["v_bconc"] += kerb(edge, spec, slots=spec["rail"] == "picket")
+        if spec["rail"] == "picket":
+            edge = Chord(edge, *spec["deck"])
+        made["v_bconc"] += kerb(edge, spec)
         if spec["rail"] != "beam":
             made["bjoint"] += drains(edge, spec)
         if spec["rail"] == "pipe":

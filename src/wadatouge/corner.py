@@ -1,7 +1,9 @@
 import numpy as np
 
 from .landmarks import box, quad
+from .mesh import inside_road
 from .scenery import join, tube
+from .seat import rested as laid
 from .street import pipe
 from .village import UP, Ground, building, collect, draped, flat, look, wall
 
@@ -23,6 +25,12 @@ def card(foot, way, right, name, wide, high, low, back="steel", thick=0.02):
     if front[2][0] @ way < 0:
         front = quad([c[k] for k in (1, 0, 3, 2)], double=False)
     return {name: front, back: box(foot + UP * low, right, (wide, high, thick))}
+
+
+def stood(ground, x, y, degrees, name, wide, high, low, back, post):
+    foot, way, right = facing(ground.put([(x, y)])[0], degrees)
+    legs = [box(foot + right * e * wide * 0.36 - way * 0.04 - UP * 0.4, right, (0.06, low + high + 0.3, 0.06)) for e in (-1, 1)]
+    return merged(card(foot, way, right, name, wide, high, low, back), {post: join(legs)})
 
 
 def polygon(points, way, name):
@@ -115,12 +123,12 @@ def banner(ground, x, y, degrees, name, wide=0.5, high=1.7, low=0.55):
 
 def postbox(ground, x, y, degrees):
     foot, way, right = facing(ground.put([(x, y)])[0], degrees)
-    shape = ((-0.2, 0.27), (0.08, 0.27), (0.09, 0.235), (0.14, 0.235), (0.16, 0.2), (0.86, 0.2), (0.87, 0.215), (0.9, 0.215), (0.91, 0.2), (1.22, 0.2), (1.23, 0.25), (1.3, 0.25), (1.32, 0.235), (1.36, 0.2), (1.4, 0.1), (1.415, 0.02))
+    shape = ((-0.06, 0.27), (0.08, 0.27), (0.09, 0.235), (0.14, 0.235), (0.16, 0.2), (0.86, 0.2), (0.87, 0.215), (0.9, 0.215), (0.91, 0.2), (1.22, 0.2), (1.23, 0.25), (1.3, 0.25), (1.32, 0.235), (1.36, 0.2), (1.4, 0.1), (1.415, 0.02))
     red = [tube([foot + UP * h for h, _ in shape], [r for _, r in shape], 24)]
     red += [box(foot + way * 0.2 + UP * 0.45, right, (0.2, 0.27, 0.12)), box(foot + way * 0.2 + UP * 0.72, right, (0.23, 0.02, 0.15))]
     red += [box(foot + way * 0.2 + UP * 0.98, right, (0.19, 0.16, 0.08)), box(foot + way * 0.23 + UP * 1.14, right, (0.23, 0.03, 0.16))]
     return {"v_red": join(red), "wire": box(foot + way * 0.243 + UP * 1.075, right, (0.14, 0.03, 0.01)), "paint_white": join([box(foot + way * 0.243 + UP * 1.01, right, (0.1, 0.045, 0.008)), box(foot + way * 0.19 + UP * 0.8, right, (0.11, 0.06, 0.03))]),
-            "v_base": tube([foot - UP * 0.2, foot + UP * 0.06], [0.36, 0.36], 18)}
+            "v_base": tube([foot - UP * 0.08, foot + UP * 0.06, foot + UP * 0.06], [0.36, 0.36, 0.01], 18)}
 
 
 def notice(ground, x, y, degrees, wide=1.3):
@@ -144,7 +152,7 @@ def seat(ground, x, y, degrees, wide, plank, back, frame="steel"):
     return merged(made, {frame: join(legs)})
 
 
-def long_table(ground, x, y, degrees, long=3.5, wide=0.78):
+def long_table(ground, x, y, degrees, long=3.5, wide=0.78, name="v_oldwood"):
     foot, _, right = facing(ground.put([(x, y)])[0], degrees)
     way = np.cross(right, UP)
     parts = [box(foot + UP * 0.72, right, (long, 0.05, wide))]
@@ -152,7 +160,7 @@ def long_table(ground, x, y, degrees, long=3.5, wide=0.78):
     parts += [box(foot + right * long * a + way * e * (wide / 2 - 0.08), right, (0.09, 0.72, 0.09)) for a in (-0.45, 0.03, 0.45) for e in (-1, 1)]
     parts += [box(foot + right * long * a + UP * 0.14, way, (wide - 0.1, 0.09, 0.05)) for a in (-0.45, 0.45)]
     parts.append(box(foot + UP * 0.16, right, (long * 0.9, 0.08, 0.06)))
-    return {"v_oldwood": join(parts)}
+    return {name: join(parts)}
 
 
 def parapet(ground, a, b, high=0.95):
@@ -218,12 +226,16 @@ def shelter_inside(ground):
     turn = np.degrees(np.arctan2(*way[::-1]))
     inside = np.degrees(np.arctan2(*back[::-1]))
     table, red, green = middle + back * 2.5, middle + back * 1.7 - way * 1.15, middle + back * 2.2 + way * 1.2
-    made = [long_table(ground, *table, turn), seat(ground, *red, turn, 1.5, "v_red", "v_bench_red", "v_red"), seat(ground, *green, turn + 180, 1.7, "v_plyold", "paint_green")]
+    made = [long_table(ground, *table, turn, 3.7, 0.8, "v_plyold"), seat(ground, *red, turn, 1.5, "v_red", "v_bench_red", "v_red"), seat(ground, *green, turn + 180, 1.7, "v_plyold", "paint_green")]
     post = b + back * 0.3 - way * 0.2
     foot, way3, right = facing(ground.put([post])[0], inside + 180)
     made.append(card(foot + way3 * 0.09, way3, right, "v_phone", 0.32, 1.3, 0.55))
-    braces = []
-    for p, q in (((b + back * 0.3 - way * 0.2), (b + back * 1.7 - way * 0.2)), ((b + back * 4.5 - way * 0.2), (b + back * 3.1 - way * 0.2)), ((a + back * 4.5 + way * 1.6), (a + back * 4.5 + way * 3.2))):
+    from .village import HOUSES
+    braces, deep = [], HOUSES["shelter"]["deep"] - 0.3
+    a, b = np.array(HOUSES["shelter"]["a"]), np.array(HOUSES["shelter"]["b"])
+    way = (b - a) / np.hypot(*(b - a))
+    back = np.array([-way[1], way[0]])
+    for p, q in (((b + back * 0.4 - way * 0.2), (b + back * 1.7 - way * 0.2)), ((b + back * (deep - 0.1) - way * 0.2), (b + back * (deep - 1.4) - way * 0.2)), ((a + back * deep + way * 0.3), (a + back * deep + way * 1.8))):
         f, g = ground.put([p, q])
         braces.append(pipe(np.array([f + UP * 0.3, g + UP * 2.4]), 0.05, 4))
     made.append({"v_newwood": join(braces)})
@@ -239,10 +251,10 @@ def shed_front(ground):
     foot = ground.put([a + way * 0.2 + back * shape["deep"] / 2])[0]
     out, across = -flat(way), flat(back)
     post = ground.put([a - way * 0.3 + back * 0.2])[0]
-    tyre = ground.put([a + way * 0.5 - back * 0.08])[0]
-    ring = np.linspace(0, 2 * np.pi, 17)
-    hoop = np.array([tyre + UP * 0.11 + np.array([np.cos(t), 0, np.sin(t)]) * 0.25 for t in ring])
-    return {"v_shutter_black": box(foot + UP * 2.35 + out * 0.2, across, (3.1, 0.42, 0.3)), "paint_yellow": tube([post - UP * 0.2, post + UP * 1.15], [0.05, 0.05], 12), "wire": pipe(hoop, 0.1, 8)}
+    tyre = ground.put([a + way * 0.5 - back * 0.5])[0]
+    ring = np.linspace(-np.pi / 8, 2 * np.pi + np.pi / 8, 19)
+    hoop = np.array([tyre + UP * 0.1 + np.array([np.cos(t), 0, np.sin(t)]) * 0.25 for t in ring])
+    return {"v_shutter_black": box(foot + UP * 2.35 + out * 0.2, across, (3.1, 0.42, 0.3)), "paint_yellow": tube([post - UP * 0.2, post + UP * 1.15], [0.05, 0.05], 12), **rested(ground, {"wire": pipe(hoop, 0.1, 8)})}
 
 
 def port_boxes(ground):
@@ -265,7 +277,7 @@ def extinguisher(ground):
     a, b = np.array(shape["a"]), np.array(shape["b"])
     way = (b - a) / np.hypot(*(b - a))
     back = np.array([-way[1], way[0]])
-    spot = a + way * 0.12 + back * 0.3
+    spot = a + way * 0.6 + back * 0.3
     foot = ground.put([spot])[0]
     front = -flat(back)
     return card(foot + front * 0.13, front, np.cross(UP, front), "v_extinguisher", 0.26, 0.9, 0.35, "v_redbox", 0.22)
@@ -278,7 +290,22 @@ def cone(ground, x, y, high=0.7):
     for k in range(5):
         f, g = steps[k], steps[k + 1]
         made["paint_white" if k in (1, 3) else "cone_red"].append(tube([foot + UP * (0.03 + high * f), foot + UP * (0.03 + high * g)], [0.135 - 0.11 * f, 0.135 - 0.11 * g], 12))
-    return {k: join(v) for k, v in made.items()}
+    return rested(ground, {k: join(v) for k, v in made.items()})
+
+
+def rested(ground, made, search=0.6):
+    land, road = getattr(ground, "dem", None), getattr(ground, "road", None)
+
+    def off_road(spots):
+        flat = np.asarray(spots, float).reshape(-1, 2)
+        return ~inside_road(road, np.c_[flat[:, 0] + ground.origin[0], ground.origin[1] - flat[:, 1]]).reshape(np.shape(spots)[:-1])
+
+    def verge(spots):
+        flat = np.asarray(spots, float)
+        ring = 0.3 * np.c_[np.cos(np.arange(8) * np.pi / 4), np.sin(np.arange(8) * np.pi / 4)]
+        return off_road(flat[..., None, :] + ring).any(-1)
+
+    return made if land is None else laid(made, land, ground.origin, search=search, allowed=None if road is None else off_road, spare=None if road is None else verge, gentle=0.15)
 
 
 def stamp_table(ground):
@@ -291,6 +318,7 @@ def stamp_table(ground):
     along, out = flat(back), flat(way)
     made = {"v_red": [box(foot + UP * 0.68, along, (1.35, 0.05, 0.42))], "v_ply": [box(foot + along * 0.3 + UP * 0.73, along, (0.42, 0.26, 0.3)), box(foot + UP * 0.5, along, (1.33, 0.18, 0.38))]}
     made["v_stamp"] = [card(foot + out * 0.215 + along * x, out, np.cross(UP, out), "v_stamp", 0.42, 0.5, 0.2)["v_stamp"] for x in (-0.3, 0.3)]
+    made["v_ply"] += [box(foot + along * x + out * y - UP * 0.05, along, (0.05, 0.56, 0.05)) for x in (-0.6, 0.6) for y in (-0.16, 0.16)]
     return {k: join(v) for k, v in made.items()}
 
 
@@ -300,8 +328,8 @@ def gather(road, dem, origin):
     made += [street_sign(g, 70.75, 49.35, 5.0), ahead_sign(g, 71.75, 48.5, -5.0), waypost(g, 71.3, 48.95, 0.0), yield_sign(g, 72.15, 48.1, -110.0)]
     made += [banner(g, 70.5, 50.0, 20.0, "v_flag"), banner(g, 88.15, 49.45, 125.0, "v_nobori", 0.45, 1.9)]
     made += [postbox(g, 68.35, 44.85, -41.0), notice(g, 69.95, 46.35, -41.0), seat(g, 89.75, 49.95, 115.0, 1.9, "v_oldwood", "v_oldwood", "v_red")]
-    made += [card(*facing(g.put([(63.55, 37.3)])[0], 35.0), "v_parking", 1.55, 0.8, 0.35, "v_oldwood"), card(*facing(g.put([(63.3, 37.0)])[0], 35.0), "v_fishfarm", 0.95, 0.72, 1.45)]
-    made += [speed_sign(g, 137.0, 84.3, 135.0), shop_front(g), shelter_inside(g), shed_front(g), port_boxes(g), extinguisher(g), stamp_table(g), cone(g, 104.3, 76.0)]
+    made += [stood(g, 63.55, 37.3, 35.0, "v_parking", 1.55, 0.8, 0.35, "v_oldwood", "v_oldwood"), stood(g, 63.3, 37.0, 35.0, "v_fishfarm", 0.95, 0.72, 1.45, "steel", "steel")]
+    made += [speed_sign(g, 136.62, 84.7, 38.0), shop_front(g), shelter_inside(g), shed_front(g), port_boxes(g), extinguisher(g), stamp_table(g), cone(g, 104.3, 76.0)]
     parts = {}
     for group in made:
         for name, part in group.items():

@@ -129,16 +129,16 @@ def fitted(image, font, text, area, ink, pen="heavy"):
     image.paste(ink, (x0, y0), mask.resize((x1 - x0, y1 - y0), Image.Resampling.LANCZOS))
 
 
-FILLER = "この附近の通行には充分注意して下さい。工事関係者以外の立入りはご遠慮願います。林道内での火気の取扱いは禁止されています。"
+def lines(draw, font, left, right, rows, ink, text, high=7, pen="maru_m"):
+    for y, row in zip(rows, text):
+        if row:
+            write(draw, font, row, (left, y), max(high * 1.5, 9), ink, pen, "lm", right - left)
 
 
-def lines(draw, font, left, right, rows, ink, seed, high=7):
-    rng = np.random.default_rng(seed)
-    face = load(str(font), "print", max(int(high * 1.5), 6))
-    for y in rows:
-        k = int(rng.integers(len(FILLER)))
-        text = (FILLER + FILLER)[k : k + max(int((right - left) * rng.uniform(0.75, 1) / (high * 1.5)), 1)]
-        draw.text((left, y), text, font=face, fill=ink, anchor="lm")
+def smooth(size, paint, scale=4):
+    big = Image.new("RGB", (size[0] * scale, size[1] * scale))
+    paint(ImageDraw.Draw(big), scale)
+    return big.resize(size, Image.Resampling.LANCZOS)
 
 
 def noise(seed, shape, scale):

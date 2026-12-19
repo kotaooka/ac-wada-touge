@@ -61,8 +61,7 @@ def curtains(font):
     write(draw, font, "生粉打ち", (934, 160), 36, INK, "ink", "mm", 140)
     slits(draw, size, 7)
     right, draw = blank(size, paper)
-    write(draw, font, "jinbasan", (96, 104), 40, INK, "print", "mm", 150)
-    write(draw, font, ".com", (58, 154), 40, INK, "print")
+    column(draw, font, "手打そば", 96, 40, 216, 40, INK, "ink")
     for k, text in enumerate("三代目山下屋"):
         write(draw, font, text, (238 + 100 * k, 158), 104, (30, 30, 32), "fat")
     draw.rectangle((818, 182, 848, 212), outline=RED, width=4)
@@ -317,8 +316,8 @@ def posters(font):
     for x, y in ((40, 56), (212, 110), (122, 242), (212, 244)):
         draw.ellipse((x - 15, y - 20, x + 15, y + 14), fill=(176, 146, 124))
         draw.polygon([(x - 28, y + 44), (x - 12, y + 12), (x + 12, y + 12), (x + 28, y + 44)], fill=(44, 46, 56))
-    lines(draw, font, 78, 162, (30, 54, 78), (228, 224, 216), 1, 14)
-    lines(draw, font, 16, 160, (130, 156, 180), INK, 2, 14)
+    lines(draw, font, 78, 162, (30, 55, 80), (228, 224, 216), ("交通安全", "運動", "実施中"), 14, "maru_b")
+    lines(draw, font, 16, 160, (130, 154, 178), INK, ("飛び出し注意", "夜は反射材を", "つけましょう"), 14, "maru_b")
     made["v_poster"] = weathered(image, 841, rust=0, edge=0.15, specks=0)
 
     image, draw = blank((384, 512), (128, 196, 204))
@@ -333,7 +332,7 @@ def posters(font):
         draw.ellipse((x - 34, 372, x + 34, 446), fill=(228, 198, 176))
         draw.chord((x - 54, 330, x + 54, 420), 180, 360, fill=(228, 214, 150))
     draw.rectangle((0, 462, 384, 512), fill=(60, 140, 110))
-    lines(draw, font, 14, 370, (476, 494), (226, 230, 224), 3, 8)
+    lines(draw, font, 14, 370, (476, 497), (226, 230, 224), ("高尾山から陣馬山まで、歩いてスタンプを集めよう", "集めた方には記念品をさしあげます"), 10, "maru_b")
     made["v_stamp"] = weathered(image, 842, rust=0, edge=0.08, specks=0)
 
     def charted(size, back, paper, title, ink):
@@ -355,7 +354,7 @@ def posters(font):
         for k in range(4):
             y = h * (0.15 + 0.2 * k)
             draw.rectangle((w * 0.77, y, w * 0.95, y + h * 0.1), fill=tuple(int(c) for c in rng.uniform(60, 150, 3)))
-            lines(draw, font, w * 0.77, w * 0.95, (y + h * 0.13, y + h * 0.16), INK, k, 5)
+            lines(draw, font, w * 0.77, w * 0.95, (y + h * 0.145,), INK, (("登山道", "バス停", "トイレ", "お食事処")[k],), 11, "maru_b")
         return weathered(image, 851 + w, rust=0, edge=0.12, specks=0.02)
 
     made["v_map_black"] = charted((512, 448), (30, 30, 34), (164, 206, 168), "陣馬高原下周辺案内マップ", WHITE)

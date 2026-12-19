@@ -131,6 +131,7 @@ def pictures(font):
         "v_redpave": grain(468, (N, N), (128, 84, 74), 2, 0.14),
         "v_line": rusted(grain(470, (N, N), (164, 164, 157), 2, 0.12), 471, 0.2),
         "v_stone": boulders((142, 134, 116), 474),
+        "v_stone_dark": boulders((64, 68, 54), 475),
         "v_shutter_black": ribs((50, 54, 58), 30, 480, depth=0.2).transpose(1, 0, 2),
         "v_shutter_cream": ribs((166, 158, 140), 34, 482, depth=0.2).transpose(1, 0, 2),
         "v_portwood": planks((150, 104, 62), 14, 484, wear=0.1),

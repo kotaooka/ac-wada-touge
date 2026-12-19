@@ -20,6 +20,7 @@ from . import (
     lights,
     markings,
     metalpaint,
+    pads,
     pass_signs,
     passart,
     passhouse,
@@ -33,22 +34,30 @@ from . import (
     slopes,
     street,
     summit,
+    surface,
     towndetail,
     townwalls,
     trailside,
+    verge,
     village,
     walls,
 )
 from . import paint as painting
 from .grid import ORIGIN
 from .kn5 import Material, Mesh
-from .mesh import inside_polygon, road_meshes, settle, split_by_chunk, to_track
+from .mesh import (
+    inside_polygon,
+    road_meshes,
+    split_by_chunk,
+    to_track,
+)
 from .paint import EXTENT, STRIDE, Field, paint, tile_keys, tile_uv
 from .texture import dds
 
 NEAR = 45.0
 SHINY = ("steel", "paint_blue", "paint_white", "paint_green", "paint_yellow", "orange", "cone_red", "v_red", "v_machine_red", "v_machine_white", "v_vend_red", "v_vend_white", "v_machine_lit_red", "v_machine_lit_white", "tea_bay_a", "tea_bay_b", "tea_bay_c", "tea_bay_d")
 PLAIN = {"ksAmbient": 0.3, "ksDiffuse": 0.3, "ksSpecular": 0.02, "ksSpecularEXP": 8, "ksEmissive": 0, "ksAlphaRef": 0}
+from . import pads as footings
 
 
 def layered(tile_metres, gain, shine=0.0, nm=2.5):
@@ -109,7 +118,7 @@ def asset_textures(assets, branches):
         out[f"{name}.dds"] = dds(detail(ph / source / "Diffuse.jpg", keep=keep, level=level))
     rock = np.asarray(Image.open(ph / "lichen_rock" / "Diffuse.jpg").convert("RGB").resize((2048, 2048))).astype(np.float32)
     moss = np.asarray(Image.open(ph / "mossy_rock" / "Diffuse.jpg").convert("RGB").resize((2048, 2048))).astype(np.float32)
-    out["cliff.dds"] = dds(Image.fromarray(np.clip(rock * 0.62 + moss * 0.38, 0, 255).astype(np.uint8)))
+    out["cliff.dds"] = dds(Image.fromarray(np.clip((rock * 0.4 + moss * 0.6) * (0.66, 0.72, 0.6), 0, 255).astype(np.uint8)))
     out["cliff_nm.dds"] = dds(normal_map(ph / "lichen_rock" / "nor_dx.jpg", 2048))
     for name, picture in walls.asphalt(ph).items():
         out[f"{name}.dds"] = dds(picture)
@@ -144,12 +153,13 @@ def asset_textures(assets, branches):
         if source.exists():
             whole = Image.open(source).convert("RGBA").resize((512, 1024), Image.LANCZOS)
             out[f"{name}.dds"] = dds(deeper(whole) if name == "leaf_full" else whole, cutout=0.4)
+    out["tuft.dds"] = dds(verge.picture(), cutout=0.4)
     out["cedar_leaf.dds"] = dds(cedar, cutout=0.45)
     out["leaf.dds"] = dds(deeper(leaf), cutout=0.45)
     faces = walls.pictures(ph)
     skins = slopes.pictures(ph, faces)
     faces = {name: picture for name, picture in faces.items() if name not in skins}
-    for made in (faces, lights.pictures(), walls.kerb_pictures(ph, roadside.KERB), skins, walls.signs(font), walls.road_signs(font), walls.summit_pictures(font), facades.pictures(font), trailside.pictures(font), signs.pictures(font), pass_signs.pictures(font), roadworks.pictures(font), passart.pictures(font), towndetail.pictures(font), props.pictures(font), bridges.pictures(ph), townwalls.pictures(ph)):
+    for made in (faces, lights.pictures(), walls.kerb_pictures(ph, roadside.KERB), skins, walls.signs(font), walls.road_signs(font), walls.summit_pictures(font), facades.pictures(font), trailside.pictures(font), signs.pictures(font), pass_signs.pictures(font), roadworks.pictures(font), passart.pictures(font), towndetail.pictures(font), props.pictures(font), bridges.pictures(ph), townwalls.pictures(ph), junction.pictures(font, ph)):
         for name, picture in made.items():
             if f"{name}.dds" in out:
                 raise ValueError(f"two pictures are called {name}")
@@ -213,39 +223,13 @@ def ground(road, dem, points, tris, cache, rows=(), pads=()):
         chosen = inside_polygon(points[:, :2][tris].mean(1), lot) & ~paved
         paved |= chosen
         for _, used, local in split_by_chunk(points, tris[chosen], np.zeros(chosen.sum(), int)):
-            surface = "GRAVEL" if kind in ("lot", "v_gravel") else "ROAD"
+            surface = "GRAVEL" if kind in ("lot", "v_gravel", "dirt") else "ROAD"
             meshes.append(Mesh(f"1{surface}_LOT_{len(meshes):03d}", track[used], track[used][:, [0, 2]] / 2.6, local, kind, normal=whole[used]))
     if lots:
         materials.append(Material("lot", "ksPerPixelNM", {**PLAIN, "ksAmbient": 0.2, "ksDiffuse": 0.2}, {"txDiffuse": "lot.dds", "txNormal": "lot_nm.dds"}))
+        materials.append(Material("dirt", "ksPerPixel", {**PLAIN, "ksAmbient": 0.13, "ksDiffuse": 0.12}, {"txDiffuse": "soil.dds"}))
     near = (d < NEAR) & ~paved
-    cut = track[tris]
-    face = np.cross(cut[:, 1] - cut[:, 0], cut[:, 2] - cut[:, 0])
-    face /= np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-9)
-    middle = points[:, :2][tris].mean(1)
-    offset = middle - road.centre[i]
-    lean = field_tangent(road)[i]
-    style = landmarks.wall_style([r for r in rows if not r.get("size")], road.s[i], lean[:, 0] * offset[:, 1] - lean[:, 1] * offset[:, 0] > 0, banks=True)
-    beyond = d - road.width[i] / 2
-    rise = points[:, 2][tris].mean(1) - road.heights[i].mean(1)
-    planted = near & (style == "bank")
-    built = near & (style != "cliff") & ~planted & (face[:, 1] < 0.8) & (beyond < 9) & (rise > -0.1) & (rise < 7)
-    style[~built] = "cliff"
-    steep = near & ~planted & (face[:, 1] < 0.56) & (beyond < 14)
-    style[near & ~built & ~steep] = "ground"
-    style[near] = settle(tris[near], style[near])
-    cliff = near & (style != "ground")
-    for kind in np.unique(style[cliff]):
-        chosen = cliff & (style == kind)
-        for chunk, used, local in split_by_chunk(points, tris[chosen], (road.s[i[chosen]] // 100).astype(int)):
-            _, j = cKDTree(road.centre).query(points[used][:, :2])
-            along = road.s[j] + ((points[used][:, :2] - road.centre[j]) * field_tangent(road)[j]).sum(1)
-            span = np.hypot(*(points[used][:, :2] - road.centre[j]).T) - road.width[j] / 2
-            climb = points[used][:, 2] - road.heights[j].mean(1)
-            slope = np.sign(climb) * np.hypot(climb, np.maximum(span, 0))
-            uv = np.c_[along / walls.METRES, -slope / walls.METRES]
-            meshes.append(Mesh(f"1GROUND_{kind.upper()}_{chunk:02d}_{len(meshes):03d}", track[used], uv, local, str(kind), normal=whole[used]))
-    near &= ~cliff
-    far = ~near & ~cliff & ~paved
+    far = ~near & ~paved
     for key, used, local in by_tile(points, tris[near], tile_keys(points[tris[near]].mean(1))):
         key = tuple(int(x) for x in key)
         jobs.setdefault(key, False)
@@ -279,6 +263,7 @@ def trees(road, dem, table, seed=3, rows=(), pads=(), sides=()):
     table = table[~sideroad.covered(sides, table, 1.0)]
     rng = np.random.default_rng(seed)
     table = table[~street.in_house(road, rows, table[:, :2])]
+    table = table[~footings.beside(table[:, :2], footings.shapes(road, rows), 1.0)]
     clearing = [{"polygon": passhouse.stairs_clear(road)}, *pads, *roadworks.open_ground(road)] if pads else pads
     table = np.vstack([table[~summit.covered(table[:, :2], clearing, 1.6)], *([summit.cherry(road)] if pads else [])])
     d, i = cKDTree(road.centre).query(table[:, :2])
@@ -316,19 +301,30 @@ def trees(road, dem, table, seed=3, rows=(), pads=(), sides=()):
 
 def side_roads(road, dem, rows):
     flat = {**PLAIN, "ksAmbient": 0.17, "ksDiffuse": 0.17}
-    return [Material(n, "ksPerPixel", flat, {"txDiffuse": f"{n}.dds"}) for n in ("gravel", "lane", "v_slab", "v_gravel", "v_asphalt")], sideroad.meshes(road, dem, rows)
+    return [Material(n, "ksPerPixel", flat, {"txDiffuse": f"{n}.dds"}) for n in ("gravel", "lane", "grasstrack", "v_slab", "v_gravel", "v_asphalt")], sideroad.meshes(road, dem, rows)
 
 
 def rails(road, dem, rows=()):
     drop = roadside.seen_rails(road.s, roadside.valley_side(road, dem), rows)
     parts = {"rail": [], "rail_post": []}
-    used = []
+    used, guard = [], []
     for side, flag in drop.items():
         for start, end in roadside.spans(road.s, flag, open_at=roadside.left_open(road.s, side, rows)):
             used.append((side, start, end))
             for name, made in roadside.rail_parts(road, side, start, end, rows=rows).items():
                 parts[name] += made
+            path, facing, base = roadside.rail_line(road, side, start, end, rows=rows)
+            for shift in (-0.06, 0.06):
+                line = path + facing * shift + np.array([0.0, 1.0, 0.0]) * base[:, None]
+                guard.append(street.strip(line, np.array([0.0, -0.5, 0.0]), np.array([0.0, 0.9, 0.0])))
+    for row in rows:
+        if row["kind"] == "fence":
+            high, base, gap = street.numbers(row, 1.2, 0.0, street.GAP)[:3]
+            if base < 0.6:
+                path, _, _ = street.line(road, row["side"], row["start"], row["end"], gap)
+                guard.append(street.strip(path, np.array([0.0, base - 0.2, 0.0]), np.array([0.0, base + high, 0.0])))
     meshes = [m for name, group in parts.items() for m in scenery.merge(f"1WALL_{name}", "rail", group)]
+    meshes += scenery.merge("1WALL_RAILHIT", "rail", guard, renderable=False, shadows=False)
     steel = {**PLAIN, "ksAmbient": 0.3, "ksDiffuse": 0.3, "ksSpecular": 0.25, "ksSpecularEXP": 30}
     return [Material("rail", "ksPerPixel", steel, {"txDiffuse": "rail.dds"})], meshes, used
 
@@ -399,7 +395,7 @@ def plant_shapes(folder, most=1300):
     return shapes
 
 
-def undergrowth(road, dem, assets, seed=21, per_metre=1.1, pads=(), rows=()):
+def undergrowth(road, dem, assets, seed=21, per_metre=1.1, pads=(), rows=(), sides=(), solids=None):
     rng = np.random.default_rng(seed)
     kinds = {"fern": ("fern_02", 1.5)}
     shapes = {k: plant_shapes(Path(assets) / folder, 900) for k, (folder, _) in kinds.items()}
@@ -414,23 +410,80 @@ def undergrowth(road, dem, assets, seed=21, per_metre=1.1, pads=(), rows=()):
         z = dem.sample(*spot.T)
         clear = cKDTree(road.centre).query(spot)
         good = np.isfinite(z) & (clear[0] > road.width[clear[1]] / 2 + 0.3) & ~summit.covered(spot, [*pads, {"polygon": passhouse.open_ground(road)}] if pads else pads, 0.4) & ~signs.hidden(road, rows, spot, 4.0, 0.9)
+        blocked = sideroad.covered(sides, spot, 0.5)
         where = to_track(np.c_[spot, np.nan_to_num(z) - 0.04], ORIGIN)
         for k in np.flatnonzero(good):
             kind = "fern" if rng.random() < 0.3 else "leaf"
             p, uv, n, t = shapes[kind][rng.integers(len(shapes[kind]))]
             size = kinds["fern"][1] * rng.uniform(0.7, 1.5) if kind == "fern" else np.clip((clear[0][k] - road.width[clear[1][k]] / 2 - 0.1) / 0.75, 0.4, rng.uniform(0.7, 1.7))
             part = scenery.put((p * size, uv, n, t), where[k], rng.uniform(0, 2 * np.pi))
-            groups.setdefault((kind, int(road.s[i[k]] // 60)), []).append(part)
+            if blocked[k]:
+                continue
+            root = where[k] + [0.0, 0.12, 0.0]
+            if kind == "leaf":
+                part = scenery.clear_cards(part, root, solids)
+            elif solids is not None and solids.crossed(np.tile(root, (len(part[0][::7]), 1)), part[0][::7]).any():
+                continue
+            if len(part[0]):
+                groups.setdefault((kind, int(road.s[i[k]] // 60)), []).append(part)
     meshes = [m for (kind, c), parts in groups.items() for m in scenery.merge(f"PLANT_{kind}_{c}", kind, parts, lod_out=70.0)]
+    meshes += [m for c, parts in verge.tufts(road, dem, rows, pads, sides, solids).items() for m in scenery.merge(f"PLANT_tuft_{c}", "tuft", parts, lod_out=60.0, shadows=False)]
     leaf = {**PLAIN, "ksAmbient": 0.32, "ksDiffuse": 0.24, "ksSpecular": 0, "ksAlphaRef": 0.4}
-    return [Material(k, "ksTree", leaf, {"txDiffuse": f"{k}.dds"}, alpha_test=True) for k in kinds], meshes
+    return [Material(k, "ksTree", {**leaf, "ksAmbient": 0.25, "ksDiffuse": 0.19} if k == "tuft" else leaf, {"txDiffuse": f"{k}.dds"}, alpha_test=True) for k in (*kinds, "tuft")], meshes
 
 
-def objects(road, rows, dem=None, sides=()):
-    groups = {} if dem is None else village.gather(road, dem)
-    for made in () if dem is None else (markings.gather(road, dem, sides), slopes.gather(road, dem, rows), bridges.gather(road, dem, ORIGIN), corner.gather(road, dem, ORIGIN), roadworks.gather(road, dem, ORIGIN), towndetail.gather(road, dem, ORIGIN), townwalls.gather(road, dem, ORIGIN)):
+def placing(road, terrain, dem, sides=()):
+    return surface.rendered(road, terrain, sideroad.meshes(road, dem, sides), raw=dem)
+
+
+HOLLOW = ("wire", "leaf", "chain", "lamp_glow", "lamp_warm", "v_line", "v_tomare", "v_redpave", "v_hole", "manhole", "grate", "streamwater")
+
+
+def solid(tag, material):
+    return material not in HOLLOW and not material.startswith("mark_") and not tag.startswith(("markings/", "wires"))
+
+
+def soup(items):
+    parts = [part for tag, material, part in items if solid(tag, material) and len(part[0]) and len(part[3])]
+    base = np.cumsum([0] + [len(p[0]) for p in parts[:-1]])
+    return surface.Soup(np.concatenate([p[0] for p in parts]), np.concatenate([np.asarray(p[3]) + b for p, b in zip(parts, base, strict=True)]))
+
+
+def sources(road, rows, dem=None, sides=(), ground=None):
+    items = list(fixtures(road, rows, dem, sides, ground))
+    if dem is not None:
+        others = [part for tag, material, part in items if solid(tag, material)]
+        for material, parts in village.gather(road, ground or dem, others=others).items():
+            items += [(f"village/{material}#{n}", material, part) for n, part in enumerate(parts)]
+    return items
+
+
+def offroad(road, sides, row, gap, homes=(), reach=5.0):
+    edge, out, _ = roadside.outward(road, row["side"])
+    ring = np.linspace(0, 2 * np.pi, 9)[:-1]
+    around = np.r_[[[0.0, 0.0]], 0.35 * np.c_[np.cos(ring), np.sin(ring)]]
+    for step in np.arange(0.0, reach + 0.01, 0.5):
+        for shift in ((0.0,) if step == 0 else (step, -step)):
+            i = int(np.argmin(abs(road.s - (row["start"] + shift))))
+            spots = edge[i] + out[i] * gap + around
+            if not (sideroad.covered(sides, spots, 0.0) | pads.beside(spots, homes, 0.3) | np.any([inside_polygon(spots, village.world(shape)) for look, shape in village.YARDS if look == "v_asphalt"], axis=0)).any():
+                return {**row, "start": float(road.s[i]), "end": float(road.s[i])} if shift else row
+    return row
+
+
+def fixtures(road, rows, dem=None, sides=(), ground=None):
+    land = ground or dem
+    seat.use(ground)
+    if dem is not None:
+        homes = pads.shapes(road, rows)
+        rows = [offroad(road, sides, row, float(row.get("size") or 0.75) if row["kind"] == "mirror" else street.numbers(row, 0.6)[0], homes) if row["kind"] in ("mirror", "pole") else row for row in rows]
+    gathered = () if dem is None else (
+        ("markings", markings.gather(road, dem, sides)), ("slopes", slopes.gather(road, dem, rows)), ("bridges", bridges.gather(road, dem, ORIGIN)),
+        ("corner", corner.gather(road, land, ORIGIN)), ("works", roadworks.gather(road, land, ORIGIN)), ("town", towndetail.gather(road, land, ORIGIN)), ("tw", townwalls.gather(road, land, ORIGIN)))
+    for tag, made in gathered:
         for material, parts in made.items():
-            groups.setdefault(material, []).extend(parts)
+            for n, part in enumerate(parts):
+                yield f"{tag}/{material}#{n}", material, part
     for row in rows:
         if row["kind"] == "mirror":
             made = landmarks.mirror(road, row["start"], row["side"], gap=float(row.get("size") or 0.75), plate=row["style"].partition("/")[2])
@@ -452,23 +505,39 @@ def objects(road, rows, dem=None, sides=()):
         elif row["kind"] == "kerb":
             made = {"kerb": roadside.kerb(road, row["side"], row["start"], row["end"])}
         elif row["kind"] == "junction":
-            made = {} if dem is None else junction.nango(road, dem)
+            made = {} if dem is None else junction.nango(road, dem, rows=rows)
         elif row["kind"] == "trailside":
-            made = trailside.parts(road, row)
+            seat.use(None if row["style"].startswith(("numbered", "skew")) else ground)
+            face = street.wall_face(rows, row["start"], row["side"], 1.3) if row["style"].startswith("numbered") else None
+            made = trailside.parts(road, {**row, "size": f"{face[0]:.3f};{face[1]:.3f};0;{face[2]:.2f}"} if face else row)
+            seat.use(ground)
         elif row["kind"] == "fence":
-            made = street.fence_parts(road, row, dem)
+            made = street.fence_parts(road, row, land)
+        elif row["kind"] == "house":
+            made = street.house_parts(road, row, None if dem is None else pads.row_house(road, row, dem))
+        elif row["kind"] == "wall":
+            made = street.wall_parts(road, row, rows)
         elif row["kind"] in street.PARTS:
             made = street.PARTS[row["kind"]](road, row)
         else:
             continue
-        if dem is not None and row["kind"] in ("trailside", "board", "pole", "sign"):
-            made = seat.mounted(made, dem) if row["style"].startswith("numbered") else seat.settled(made, dem, row["style"])
+        if dem is not None and row["kind"] in ("trailside", "board", "pole", "sign", "mirror"):
+            if row["style"].startswith("numbered"):
+                made = made if street.wall_face(rows, row["start"], row["side"], 1.3) else seat.mounted(made, dem)
+            else:
+                made = seat.settled(made, land, row["style"])
         for material, part in made.items():
-            groups.setdefault(material, []).append(part)
+            yield f"{row['kind']}/{row['style']}/{row['side']}@{row['start']:.0f}", material, part
     for material, part in street.wires(road, rows).items():
+        yield "wires", material, part
+
+
+def objects(road, rows, dem=None, sides=(), ground=None):
+    groups = {}
+    for _, material, part in sources(road, rows, dem, sides, ground):
         groups.setdefault(material, []).append(part)
-    names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "steel_old": "1WALL_FENCE", "concrete": "1WALL_KERB", "kerb": "1WALL_KERBSIDE", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT", "rail": "1WALL_SHORT", "tagwall": "1WALL_TAG", "bluewall": "1WALL_TEA", "bark": "1WALL_TOILET", "tea_iron": "1WALL_TEAPOST", "tea_log": "1WALL_TEALOG", "cobble": "1WALL_COBBLE", "plinth": "1WALL_PLINTH", "sutra": "1WALL_SUTRA"}
-    meshes = [m for k, parts in groups.items() for m in scenery.merge(names.get(k, f"1WALL_{k}" if k.startswith("v_") and k not in village.SOFT else f"OBJ_{k}"), k, parts)]
+    names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "steel_old": "1WALL_FENCE", "concrete": "1WALL_KERB", "kerb": "1WALL_KERBSIDE", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT", "rail": "1WALL_SHORT", "tagwall": "1WALL_TAG", "bluewall": "1WALL_TEA", "bark": "1WALL_TOILET", "tea_iron": "1WALL_TEAPOST", "tea_log": "1WALL_TEALOG", "cobble": "1WALL_COBBLE", "plinth": "1WALL_PLINTH", "sutra": "1WALL_SUTRA", "rockface": "1WALL_ROCK", "footwall": "1WALL_FOOT", "shotcrete": "1WALL_SPRAY"}
+    meshes = [m for k, parts in groups.items() for m in scenery.merge(names.get(k, f"1WALL_{k}" if k.startswith("v_") and k not in village.SOFT else f"OBJ_{k}").replace("PATCH", "MEND").replace("patch", "mend").replace("KERB", "CURB"), k, parts)]
     paint = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0.2, "ksSpecularEXP": 30}
     dull = {**paint, "ksSpecular": 0.02, "ksSpecularEXP": 8}
     materials = []
@@ -493,12 +562,4 @@ def objects(road, rows, dem=None, sides=()):
 EXTENSION = """[ABOUT]
 AUTHOR=kotaooka
 
-[GRASS_FX]
-GRASS_MATERIALS=ground_?
-OCCLUDING_MATERIALS=road_?,rail,cliff
-MASK_MAIN_THRESHOLD=0.02
-MASK_RED_THRESHOLD=0.4
-MASK_MIN_LUMINANCE=0.05
-SHAPE_SIZE=0.9
-SHAPE_TIDY=0.2
 """ + lights.CONFIG

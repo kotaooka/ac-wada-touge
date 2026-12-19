@@ -20,6 +20,7 @@ POLE_HIGH = 8.0
 WIRE_HEIGHTS = (7.7, 7.7, 6.6)
 WIRE_REACH = (-0.6, 0.6, 0.0)
 LONGEST_WIRE = 75.0
+CAPPED = ("v_kenchi", "v_kenchi_moss")
 UP = hardware.UP
 
 
@@ -80,18 +81,56 @@ def towards(part, way):
     return part
 
 
-def revetment(road, side, start, end, height, gap=GAP, origin=ORIGIN):
-    path, facing, s = line(road, side, start, end, gap, origin)
-    h = height * np.clip(np.minimum(s - start, end - s) / 0.8 + 0.25, 0, 1)[:, None]
+def crest(row, rows, s):
+    s = np.asarray(s, float)
+    tall, _, *more = numbers(row, 2.0, GAP)
+    last = more[0] if more else tall
+    runs = (more[1] if len(more) > 1 else 0.8, more[2] if len(more) > 2 else 0.8)
+    h = tall + (last - tall) * np.clip((s - row["start"]) / max(row["end"] - row["start"], 1e-6), 0, 1)
+    near = np.minimum(np.inf if touching(rows, row, row["start"]) else (s - row["start"]) / runs[0], np.inf if touching(rows, row, row["end"]) else (row["end"] - s) / runs[1])
+    return h * np.clip(near + 0.25, 0, 1)
+
+
+def coping(path, top, back, facing, up, proud=0.03, thick=0.14):
+    each = np.repeat(facing, 2, axis=0)
+    lip = top + facing * proud
+    return join([
+        towards(strip(path, lip - up * thick, lip + up * proud), each),
+        towards(strip(path, lip + up * proud, back + up * proud), up),
+    ])
+
+
+def revetment(road, side, start, end, height, gap=GAP, origin=ORIGIN, taper=(True, True), profile=None, cap=None):
+    path, facing, s = line(road, side, start - 1.0, end + 1.0, gap, origin)
+    at = np.unique(np.r_[start, s[(s > start + 0.05) & (s < end - 0.05)], np.arange(start, end, 0.5)[1:], end])
+    path = np.stack([np.interp(at, s, path[:, j]) for j in range(3)], 1)
+    facing = np.stack([np.interp(at, s, facing[:, j]) for j in range(3)], 1)
+    facing /= np.linalg.norm(facing, axis=1, keepdims=True)
+    if profile is None:
+        near = np.minimum(np.where(taper[0], at - start, np.inf), np.where(taper[1], end - at, np.inf))
+        h = height * np.clip(near / 0.8 + 0.25, 0, 1)[:, None]
+    else:
+        h = np.asarray(profile(at), float)[:, None]
     up = np.array([0.0, 1.0, 0.0])
     foot, top = -up * 0.5 + facing * min(0.5 * BATTER, gap - 0.03), up * h - facing * BATTER * h
     back = top - facing * CAP
     each = np.repeat(facing, 2, axis=0)
-    return join([
-        towards(strip(path, foot, top), each),
-        towards(strip(path, top, back), up),
-        towards(strip(path, back, back - up * (h + 0.5)), -each),
-    ])
+    ends = []
+    for k in (0, -1):
+        corners = [path[k] + foot[k], path[k] + top[k], path[k] + back[k], path[k] + back[k] - up * (h[k, 0] + 0.5)]
+        tall = (h[k, 0] + 0.5) / TILE
+        ends.append(quad(corners, ((0, 0), (0, -tall), (CAP / TILE, -tall), (CAP / TILE, 0)), double=True))
+    face = [towards(strip(path, foot, top), each), towards(strip(path, top, back), up), towards(strip(path, back, back - up * (h + 0.5)), -each)]
+    return (join(face), join([coping(path, top, back, facing, up), *ends])) if cap else join([*face, *ends])
+
+
+def touching(rows, row, at):
+    for other in rows:
+        if other is row or other["kind"] != "wall" or not other.get("size") or other["side"] != row["side"]:
+            continue
+        if other["start"] - 0.6 <= at <= other["end"] + 0.6:
+            return True
+    return False
 
 
 def carve(road, rows, points):
@@ -104,12 +143,95 @@ def carve(road, rows, points):
     for row in rows:
         if row["kind"] != "wall" or not row.get("size"):
             continue
-        height = numbers(row)[0]
+        given = numbers(row)
+        height = crest(row, rows, road.s[i]) if len(given) > 2 else np.full(len(out), given[0])
+        gap = given[1] if len(given) > 2 else GAP
         near = (d < 15) & (road.s[i] >= row["start"]) & (road.s[i] <= row["end"]) & ((shift > 0) == (row["side"] == "left"))
-        band = GAP + BATTER * height + CAP
+        band = gap + BATTER * height + CAP
         under, behind = near & (beyond > 0.1) & (beyond < band), near & (beyond >= band) & (beyond < band + 1.5)
-        out[under, 2] = np.minimum(out[under, 2], level[under] - 0.03 - 0.27 * (beyond[under] > GAP))
-        out[behind, 2] = np.minimum(out[behind, 2], level[behind] + height - 0.05)
+        out[under, 2] = np.minimum(out[under, 2], level[under] - 0.03 - 0.27 * (beyond[under] > gap))
+        out[behind, 2] = np.minimum(out[behind, 2], (level + height)[behind] - 0.05)
+    for row in rows:
+        if row["kind"] == "stairs":
+            near, top = stair_cut(road, row, road.s[i], beyond, shift > 0)
+            near &= d < 15
+            out[near, 2] = np.minimum(out[near, 2], top[near])
+    return out
+
+
+def flight(road, row):
+    wide, gap, high = numbers(row, 1.2, 1.3, 2.0)[:3]
+    level = road.heights.mean(1)
+    low, top = float(np.interp(row["end"], road.s, level)), float(np.interp(row["start"], road.s, level)) + high
+    return wide, gap, low, top
+
+
+def stair_cut(road, row, s, beyond, left):
+    wide, gap, low, top = flight(road, row)
+    near = (s >= row["start"] - 0.3) & (s <= row["end"] + 1.0) & (left == (row["side"] == "left")) & (beyond > 0.1) & (beyond < gap + wide + 0.35)
+    return near, low + (top - low) * np.clip((row["end"] - s) / (row["end"] - row["start"]), 0, 1) - 0.3
+
+
+def stairs(road, side, start, end, wide=1.2, gap=1.3, high=2.0, style="concrete", back="blocks", origin=ORIGIN):
+    _, _, low, top = flight(road, {"start": start, "end": end, "size": f"{wide};{gap};{high}"})
+    count = max(round((top - low) / 0.19), 1)
+    path, facing, s = line(road, side, start - 2.0, end + 2.0, gap + wide / 2, origin)
+
+    def spot(at):
+        p = np.array([np.interp(at, s, path[:, j]) for j in range(3)])
+        f = np.array([np.interp(at, s, facing[:, j]) for j in range(3)])
+        f /= np.linalg.norm(f)
+        return p, f, np.cross(f, UP)
+
+    tread = (end - start) / count
+    steps = []
+    for k in range(count):
+        p, _, way = spot(end - (k + 0.5) * tread)
+        rise = (top - low) * (k + 1) / count
+        steps.append(box(np.array([p[0], low - 0.5, p[2]]), way, (tread + 0.02, rise + 0.5, wide)))
+    p, f, way = spot(end + 0.45)
+    steps.append(box(np.array([p[0], low - 0.5, p[2]]) + f * gap / 2, way, (0.95, 0.52, wide + gap)))
+    stations = np.arange(start - 1.2, end + 1.0, 0.5)
+    rim = np.array([spot(at)[0] - spot(at)[1] * wide / 2 for at in stations])
+    rim[:, 1] = low - 0.5
+    lift = np.array([0.0, top + 0.3 - low + 0.5, 0.0])
+    look = np.array([spot(at)[1] for at in stations])
+    wall = [towards(strip(rim, np.zeros(3), lift), np.repeat(look, 2, axis=0)), towards(strip(rim, lift, lift - look * 0.4), UP)]
+    return {style: join(steps), back: join(wall)}
+
+
+def reach(row, s):
+    deep = numbers(row, 3.0)[0]
+    return deep * np.clip(np.minimum(s - row["start"], row["end"] - s) / 3.0 + 0.15, 0, 1)
+
+
+def pulloffs(road, rows):
+    out = []
+    for row in rows:
+        if row["kind"] != "pulloff":
+            continue
+        edge, n, _ = outward(road, row["side"])
+        k = np.flatnonzero((road.s >= row["start"]) & (road.s <= row["end"]))
+        far = edge[k] + n[k] * reach(row, road.s[k])[:, None]
+        out.append({"name": "pulloff", "polygon": np.vstack([edge[k] - n[k] * 0.05, far[::-1]]), "z": None, "look": row["style"] or "dirt"})
+    return out
+
+
+def level_off(road, rows, points, blend=1.5, fall=0.03):
+    out = np.array(points, float)
+    d, i = cKDTree(road.centre).query(out[:, :2])
+    across = (road.left[i] - road.right[i]) / road.width[i][:, None]
+    shift = ((out[:, :2] - road.centre[i]) * across).sum(1)
+    beyond = abs(shift) - road.width[i] / 2
+    for row in rows:
+        if row["kind"] != "pulloff":
+            continue
+        left = row["side"] == "left"
+        deep = reach(row, road.s[i])
+        near = (d < 20) & (road.s[i] >= row["start"]) & (road.s[i] <= row["end"]) & ((shift > 0) == left) & (beyond > 0) & (beyond < deep + blend)
+        level = road.heights[i, -1 if left else 0] - 0.02 - fall * beyond
+        share = np.clip((deep + blend - beyond) / blend, 0, 1)
+        out[near, 2] = (level * share + out[:, 2] * (1 - share))[near]
     return out
 
 
@@ -132,6 +254,27 @@ def fence(road, side, start, end, high=1.2, base=0.0, gap=GAP, origin=ORIGIN, de
         mesh.append(hardware.panel(a, b, 0.05, high - 0.03))
         bars += [hardware.rod(a + UP * h, b + UP * h, 0.017, 8) for h in (0.05, high - 0.03)]
     return {"chain": join(mesh), "steel": join(bars)}
+
+
+def picket(road, side, start, end, high=1.6, base=0.0, gap=GAP, origin=ORIGIN):
+    path, _, _ = line(road, side, start, end, gap, origin)
+    feet = hardware.spread(path, 0.14) + UP * base
+    posts = hardware.spread(path, 2.4) + UP * base
+    bars = [hardware.rod(foot + UP * 0.08, foot + UP * (high - 0.04), 0.011, 4) for foot in feet]
+    bars += [hardware.rod(a + UP * h, b + UP * h, 0.022, 6) for a, b in pairwise(posts) for h in (0.1, high * 0.55, high - 0.06)]
+    bars += [box(foot, posts[-1] - posts[0], (0.07, high, 0.07)) for foot in posts]
+    beam = [slab(a, b, 0.3, 0.22) for a, b in pairwise(posts)]
+    return {"v_tin_dark": join(bars), "concrete": join(beam)}
+
+
+def slab(a, b, high, deep):
+    along = b - a
+    flat = np.array([along[0], 0.0, along[2]])
+    side = np.cross(UP, flat / np.linalg.norm(flat)) * deep / 2
+    corners = [a - side, b - side, b + side, a + side]
+    low, top = [c - UP * high for c in corners], [c + UP * 0.02 for c in corners]
+    faces = [quad([low[i], low[(i + 1) % 4], top[(i + 1) % 4], top[i]], double=True) for i in range(4)]
+    return join([*faces, quad(top, double=True)])
 
 
 def bridge_rail(road, side, start, end, colour, high=1.0, origin=ORIGIN):
@@ -166,7 +309,7 @@ def lamp(base, reach):
 def lens(base, reach, count=16):
     up, reach = np.array([0.0, 1.0, 0.0]), reach / np.linalg.norm(reach)
     side, a = np.cross(up, reach), np.linspace(0, 2 * np.pi, count, endpoint=False)
-    middle = base + reach * 0.41 - up * 0.062
+    middle = base + reach * 0.41 - up * 0.098
     rim = middle + np.cos(a)[:, None] * reach * 0.2 + np.sin(a)[:, None] * side * 0.105 + up * 0.02
     p = np.vstack([middle, rim])
     k = np.arange(count)
@@ -248,13 +391,22 @@ def board(road, s, side, picture, wide=0.45, high=1.5, low=0.5, gap=0.6, face="u
     return {picture: front, "steel": join([*posts, *braces]), "signback": back}
 
 
-def house(road, s, side, gap, wide, deep, high, colour="woodwall", roof="roofing", origin=ORIGIN):
+def house(road, s, side, gap, wide, deep, high, colour="woodwall", roof="roofing", origin=ORIGIN, pad=None, flat=False):
     foot, facing, _ = stand(road, s, side, gap + deep / 2, origin)
     along = np.cross([0.0, 1.0, 0.0], facing)
     up = np.array([0.0, 1.0, 0.0])
-    body = box(foot - up * 4.0, along, (wide, high + 4.0, deep))
+    skirt = 4.0
+    if pad is not None:
+        foot[1], high, skirt = pad["z"], pad["eave"] - pad["z"], pad["z"] - pad["base"]
+    body = box(foot, along, (wide, high, deep))
+    under = box(foot - up * skirt, along, (wide + 0.06, skirt + 0.03, deep + 0.06))
     ridge = foot + up * (high + deep * 0.22)
     slopes, ends = [], []
+    if flat:
+        lid = box(foot + up * high, along, (wide + 0.3, 0.16, deep + 0.3))
+        p, _, n, t = body
+        across = np.where(abs(n @ along)[:, None] > 0.5, (p - foot) @ facing[:, None] + deep / 2, (p - foot) @ along[:, None] + wide / 2)
+        return {colour: (p, np.c_[across / 3.6, -(p[:, 1] - foot[1]) / 2.7], n, t), roof: lid, "v_bunder": under}
     for sign in (1, -1):
         eave = foot + facing * sign * (deep / 2 + 0.5) + up * (high - 0.1)
         c = [eave - along * (wide / 2 + 0.4), eave + along * (wide / 2 + 0.4), ridge + along * (wide / 2 + 0.4), ridge - along * (wide / 2 + 0.4)]
@@ -265,7 +417,7 @@ def house(road, s, side, gap, wide, deep, high, colour="woodwall", roof="roofing
     p, _, n, t = body
     across = np.where(abs(n @ along)[:, None] > 0.5, (p - foot) @ facing[:, None] + deep / 2, (p - foot) @ along[:, None] + wide / 2)
     uv = np.c_[across / 3.6, -(p[:, 1] - foot[1]) / 2.7]
-    return {colour: join([(p, uv, n, t), *ends]), roof: join(slopes)}
+    return {colour: join([(p, uv, n, t), *ends]), roof: join(slopes), "v_bunder": under}
 
 
 def gable(a, b, c):
@@ -332,13 +484,33 @@ def shoulder(road, side, start, end, wide=0.7, origin=ORIGIN):
     ])}
 
 
-def wall_parts(road, row):
-    return {row["style"]: revetment(road, row["side"], row["start"], row["end"], *numbers(row, 2.0, GAP))} if row.get("size") else {}
+def wall_face(rows, s, side, high):
+    for row in rows:
+        if row["kind"] != "wall" or not row.get("size") or row["side"] != side or not row["start"] <= s <= row["end"]:
+            continue
+        gap = numbers(row, 2.0, GAP)[1]
+        tall = float(crest(row, rows, s))
+        high = min(high, max(tall - 0.45, 0.4))
+        inward = min(0.5 * BATTER, gap - 0.03)
+        slope = (inward + BATTER * tall) / (tall + 0.5)
+        return gap - inward + slope * (high + 0.5) - 0.03, high, float(np.degrees(np.arctan(slope)))
+    return None
+
+
+def wall_parts(road, row, rows=()):
+    if not row.get("size"):
+        return {}
+    tall, gap = numbers(row, 2.0, GAP)[:2]
+    capped = row["style"] in CAPPED
+    made = revetment(road, row["side"], row["start"], row["end"], tall, gap, profile=lambda s: crest(row, rows, s), cap=capped)
+    return {row["style"]: made[0], "concrete": made[1]} if capped else {row["style"]: made}
 
 
 def fence_parts(road, row, dem=None):
     if row["style"] in ("rockfall", "wires"):
         return rockfall(road, row["side"], row["start"], row["end"], *numbers(row, 4.0, 0.0, GAP)[:3], net=row["style"] == "rockfall", dem=dem)
+    if row["style"] == "picket":
+        return picket(road, row["side"], row["start"], row["end"], *numbers(row, 1.6, 0.0, GAP))
     return fence(road, row["side"], row["start"], row["end"], *numbers(row, 1.2, 0.0, GAP), dem=dem)
 
 
@@ -347,9 +519,9 @@ def board_parts(road, row):
     return board(road, row["start"], row["side"], picture, *numbers(row, 0.45, 1.5, 0.5, 0.6), face or "up")
 
 
-def house_parts(road, row):
-    colour, _, roof = row["style"].partition("/")
-    return house(road, row["start"], row["side"], *numbers(row, 1.5, 8.0, 5.0, 3.0), colour or "woodwall", roof or "roofing")
+def house_parts(road, row, pad=None):
+    colour, roof, shape = (row["style"].split("/") + ["", ""])[:3]
+    return house(road, row["start"], row["side"], *numbers(row, 1.5, 8.0, 5.0, 3.0), colour or "woodwall", roof or "roofing", pad=pad, flat=shape == "flat")
 
 
 PARTS = {
@@ -362,4 +534,5 @@ PARTS = {
     "drum": lambda road, r: drum(road, r["start"], r["side"], *numbers(r, 0.5)),
     "board": board_parts,
     "house": house_parts,
+    "stairs": lambda road, r: stairs(road, r["side"], r["start"], r["end"], *numbers(r, 1.2, 1.3, 2.0)[:3], *(r["style"].split("/") + ["blocks"])[:2]),
 }

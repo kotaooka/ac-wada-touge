@@ -1,7 +1,16 @@
 import numpy as np
 from test_road import synthetic
 
-from wadatouge.mesh import road_meshes, settle, split_by_chunk, terrain
+from wadatouge.mesh import (
+    FALL,
+    SAG,
+    SHOULDER,
+    pinned,
+    road_meshes,
+    settle,
+    split_by_chunk,
+    terrain,
+)
 from wadatouge.road import extract_road
 
 
@@ -101,3 +110,51 @@ def test_lone_faces_take_the_label_around_them():
     clean = label.copy()
     label[[25, 25 + len(a)]] = "ground"
     assert (settle(tris, label) == clean).all()
+
+
+class Ledge:
+    def sample(self, east, north, order=1):
+        return np.where(np.abs(np.asarray(north, float)) < 2.05, 10.0, 7.0) + 0 * np.asarray(east, float)
+
+
+def test_the_ground_keeps_a_shoulder_before_it_falls_away():
+    from wadatouge.road import Road
+
+    x = np.arange(0, 40.25, 0.5)
+    centre = np.c_[x, 0 * x]
+    road = Road(centre, centre + [0, 2.0], centre - [0, 2.0], np.full((len(x), 17), 10.0), np.zeros(len(x), bool), along=x)
+    pts, _ = terrain(Ledge(), road, rings=((6, 0.5), (20, 1.0)))
+    inner = (pts[:, 0] > 5) & (pts[:, 0] < 35)
+    away = np.abs(pts[:, 1]) - 2.0
+    beside = inner & (away > 0.05) & (away < SHOULDER + 0.02)
+    assert beside.sum() > 50
+    assert pts[beside, 2].min() > 9.9
+    slope = inner & (away > SHOULDER + 0.05) & (away < 2.5)
+    assert (pts[slope, 2] >= 10.0 - SAG - (away[slope] - SHOULDER) * FALL - 1e-6).all()
+    assert pts[inner & (away > 4), 2].max() < 7.01
+
+
+class Rise:
+    def sample(self, east, north, order=1):
+        return 10.0 + 3.0 * np.clip(np.abs(np.asarray(north, float)) - 2.0, 0, None) + 0 * np.asarray(east, float)
+
+
+def test_a_bank_starts_behind_a_level_verge_and_the_road_edge_is_put_back():
+    from wadatouge.road import Road
+
+    x = np.arange(0, 40.25, 0.5)
+    centre = np.c_[x, 0 * x]
+    road = Road(centre, centre + [0, 2.0], centre - [0, 2.0], np.full((len(x), 17), 10.0), np.zeros(len(x), bool), along=x)
+    pts, _ = terrain(Rise(), road, rings=((6, 0.5), (20, 1.0)))
+    inner = (pts[:, 0] > 5) & (pts[:, 0] < 35)
+    away = np.abs(pts[:, 1]) - 2.0
+    verge = inner & (away > 0.05) & (away < SHOULDER + 0.02)
+    assert verge.sum() > 50
+    assert np.abs(pts[verge, 2] - (10.0 - SAG)).max() < 1e-6
+    assert pts[inner & (away > 2.0), 2].min() > 12.0
+    edge = inner & (np.abs(away) < 1e-6)
+    sunk = pts.copy()
+    sunk[edge, 2] -= 0.4
+    fixed = pinned(road, sunk)
+    assert np.abs(fixed[edge, 2] - 10.0).max() < 1e-9
+    assert (fixed[~edge] == sunk[~edge]).all()

@@ -8,7 +8,7 @@ from .grid import ORIGIN
 from .landmarks import box, quad
 from .mesh import dense_edge, inside_polygon, to_track
 from .road import Road
-from .scenery import join, tube
+from .scenery import join, spar, tube
 
 LINE = ((0, 1.5), (5, 0.35), (10, -0.75), (13.5, -1.9), (17, -3.6), (24, -8.1), (33.5, -14.8), (38.3, -17.8), (44, -20.0), (50, -21.4), (56.6, -22.7))
 PAVED = 4.5
@@ -260,9 +260,9 @@ def kerbs(road, origin=ORIGIN):
     cones = [cone(Place(road, p, (1, 0), origin)) for p in ((17.2, -0.2), (12.4, 7.6))]
     row = [Place(road, p, (1, 0), origin) for p in ((11.4, 10.6), (11.3, 9.0), (11.2, 7.4), (11.4, 5.8), (11.6, 4.3))]
     cones += [cone(p) for p in row]
-    bars = [tube([row[k].at(0, 0, 0.62) for k in pair], [0.015, 0.015], 8) for pair in ((1, 2), (3, 4))]
+    bars = [spar([row[k].at(0, 0, 0.62) for k in pair], 0.015, 8) for pair in ((1, 2), (3, 4))]
     stand, tip = Place(road, (2.5, 4.3), (1, 0), origin), Place(road, (8.3, 3.0), (1, 0), origin)
-    pipes = [tube([stand.at(0, 0, -0.4), stand.at(0, 0, 1.75)], [0.04, 0.04], 10), tube([stand.at(-0.2, 0, 1.02), tip.at(0, 0, 1.05)], [0.03, 0.03], 10), tube([tip.at(0, 0, -0.4), tip.at(0, 0, 1.1)], [0.04, 0.04], 10)]
+    pipes = [tube([stand.at(0, 0, -0.4), stand.at(0, 0, 1.75)], [0.04, 0.04], 10), spar([stand.at(-0.2, 0, 1.02), tip.at(0, 0, 1.05)], 0.03, 10), tube([tip.at(0, 0, -0.4), tip.at(0, 0, 1.1)], [0.04, 0.04], 10)]
     return {"steel": join(pipes), "wire": join(bars), "concrete": join(near), "paint_green": join(green), "v_tin_brown": join(posts), "cobble": foot, "masonry": join(back), "orange": join(cones)}
 
 
@@ -338,15 +338,29 @@ def cover(road, i, shift, radius, origin=ORIGIN, count=24):
     a = np.linspace(0, 2 * np.pi, count + 1)[:-1]
     ring = np.vstack([[0, 0], np.c_[np.cos(a), np.sin(a)]])
     flat = road.centre[i] + way * shift + ring * radius
-    j = cKDTree(road.centre).query(flat)[1]
-    share = ((flat - road.right[j]) * (road.left[j] - road.right[j])).sum(1) / road.width[j] ** 2
-    z = road.surface(share)[j, np.arange(len(j))] + 0.015
+    probe = road.centre[i] + way * shift + np.vstack([ring * radius * m for m in (0.35, 0.7, 1.0)])
+    z = road_height(road, probe)
+    fit = np.c_[probe - probe[0], np.ones(len(probe))]
+    plane = np.linalg.lstsq(fit, z, rcond=None)[0]
+    proud = float((z - fit @ plane).max()) + 0.012
     ids = np.arange(count)
-    p = to_track(np.c_[flat, z], origin)
+    p = to_track(np.c_[flat, np.c_[flat - probe[0], np.ones(len(flat))] @ plane + proud], origin)
     tris = np.c_[np.zeros(count, int), ids + 1, (ids + 1) % count + 1]
     if np.cross(p[tris[0, 1]] - p[0], p[tris[0, 2]] - p[0])[1] < 0:
         tris = tris[:, ::-1]
     return p, ring / 2 + 0.5, np.tile([0.0, 1.0, 0.0], (len(p), 1)), tris
+
+
+def road_height(road, flat):
+    j = np.clip(cKDTree(road.centre).query(flat)[1], 1, len(road.centre) - 2)
+    ahead = road.centre[j + 1] - road.centre[j - 1]
+    step = ((flat - road.centre[j]) * ahead).sum(1) / (ahead**2).sum(1) * 2
+    k = np.arange(len(j))
+    out = np.zeros(len(j))
+    for near, weight in ((j - 1, np.clip(-step, 0, 1)), (j, 1 - np.clip(abs(step), 0, 1)), (j + 1, np.clip(step, 0, 1))):
+        share = ((flat - road.right[near]) * (road.left[near] - road.right[near])).sum(1) / road.width[near] ** 2
+        out += road.surface(share)[near, k] * weight
+    return out
 
 
 def parking_spots(road, count, origin=ORIGIN, lift=0.5):

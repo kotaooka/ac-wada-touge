@@ -3,13 +3,13 @@ import csv
 import numpy as np
 from scipy.spatial import cKDTree
 
-from . import hardware
+from . import hardware, seat
 from .grid import ORIGIN
 from .mesh import to_track
 from .roadside import outward
-from .scenery import join, tube
+from .scenery import join, spar, tube
 
-KINDS = ("wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "level", "edge", "clearing", "shoulder", "trailside", "junction")
+KINDS = ("pulloff", "wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "level", "edge", "clearing", "shoulder", "trailside", "junction", "stairs")
 
 
 def load(path):
@@ -68,7 +68,8 @@ def quad(corners, uv=((0, 1), (1, 1), (1, 0), (0, 0)), double=True):
 def stand(road, s, side, gap, origin):
     i = int(np.argmin(abs(road.s - s)))
     edge, n, z = outward(road, side)
-    foot = to_track(np.r_[edge[i] + n[i] * gap, z[i]][None], origin)[0]
+    spot = edge[i] + n[i] * gap
+    foot = to_track(np.r_[spot, seat.raised(spot[0], spot[1], float(z[i]))][None], origin)[0]
     return foot, np.array([-n[i, 0], 0, n[i, 1]]), i
 
 
@@ -123,7 +124,7 @@ def gate(road, s, origin=ORIGIN):
     across = (b - a) * [1, 0, 1]
     across /= np.linalg.norm(across)
     poles = [tube([p - [0, 0.8, 0], [p[0], height + 0.3, p[2]]], [0.1, 0.09], 14) for p in (a, b)]
-    beam = tube([[a[0], height + 0.2, a[2]], [b[0], height + 0.2, b[2]]], [0.04, 0.04], 8)
+    beam = spar([[a[0], height + 0.2, a[2]], [b[0], height + 0.2, b[2]]], 0.04, 8)
     mid = (a + b) / 2
     half = min(np.linalg.norm((b - a) * [1, 0, 1]) / 2 - 0.15, 2.6)
     low, high = height - 0.45, height + 0.12
@@ -137,7 +138,7 @@ def gate(road, s, origin=ORIGIN):
     face = front[0] + front[2][0] * 0.05, *front[1:]
     long = 2 * half
     back = [box([mid[0], z, mid[2]] - front[2][0] * 0.02, across, (long, size, deep)) for z, size, deep in ((low, high - low, 0.05), (low - 0.02, 0.05, 0.08), (high - 0.03, 0.05, 0.08))]
-    arms = [tube([[p[0], z, p[2]], [q[0], z, q[2]]], [0.03, 0.03], 8) for p, q in ((a, left), (b, right)) for z in (low + 0.1, high - 0.1)]
+    arms = [spar([[p[0], z, p[2]], [q[0], z, q[2]]], 0.03, 8) for p, q in ((a, left), (b, right)) for z in (low + 0.1, high - 0.1)]
     return {"steel": join([*poles, beam, *arms]), "v_plyold": join(back), "banner": face}
 
 
@@ -184,5 +185,5 @@ def barrier(road, s, ahead, origin=ORIGIN, length=2.0, count=13):
     way /= np.linalg.norm(way)
     across = np.cross(way, [0, 1, 0])
     middle = track[i] + way * ahead
-    blocks = [box(middle + across * length * (k - (count - 1) / 2) - [0, 1.0, 0], across, (length - 0.06, 1.9, 0.5)) for k in range(count)]
+    blocks = [box(middle + across * length * (k - (count - 1) / 2) - [0, 1.0, 0], across, (length - 0.06, 1.7, 0.5)) for k in range(count)]
     return {"concrete": join(blocks)}

@@ -1,7 +1,12 @@
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d, maximum_filter1d, median_filter
+from scipy.ndimage import (
+    gaussian_filter1d,
+    maximum_filter1d,
+    median_filter,
+    minimum_filter1d,
+)
 
 STEP = 0.5
 REACH = 9.0
@@ -281,3 +286,34 @@ def level(road, spots, reach=9.0, ramp=1.5):
         road.heights -= np.cumsum(change * step)[:, None]
     return road
 
+
+def calm(road, keep=(), length=7.0, tight=20.0, least=2.2):
+    along = road.s
+    step = float(np.median(np.diff(along)))
+    way = np.gradient(road.centre, axis=0)
+    turn = np.gradient(np.unwrap(np.arctan2(way[:, 1], way[:, 0]))) / np.maximum(np.hypot(*way.T), 1e-6)
+    bend = np.abs(gaussian_filter1d(turn, 3.0 / step, mode="nearest"))
+    weight = np.clip((1 / np.maximum(bend, 1e-6) - tight) / tight, 0, 1)
+    for start, end in keep:
+        weight[(along >= start) & (along <= end)] = 0
+    weight = gaussian_filter1d(minimum_filter1d(weight, 2 * int(6.0 / step) + 1), 3.0 / step, mode="nearest")[:, None]
+
+    def soft(line):
+        once = gaussian_filter1d(line, length / step, axis=0, mode="nearest")
+        return 2 * once - gaussian_filter1d(once, length / step, axis=0, mode="nearest")
+
+    left, right = (edge + weight * (soft(edge) - edge) for edge in (road.left, road.right))
+    narrow = np.hypot(*(left - right).T) < least
+    left[narrow], right[narrow] = road.left[narrow], road.right[narrow]
+    across = (road.left - road.right) / road.width[:, None]
+    f = np.linspace(0, 1, road.heights.shape[1])
+    old = f * road.width[:, None]
+    new = ((right - road.right) * across).sum(1)[:, None] + f * np.hypot(*(left - right).T)[:, None]
+    heights = np.empty_like(road.heights)
+    for i in range(len(heights)):
+        z = np.interp(new[i], old[i], road.heights[i])
+        low, high = new[i] < old[i, 0], new[i] > old[i, -1]
+        z[low] = road.heights[i, 0] + (new[i, low] - old[i, 0]) * (road.heights[i, 1] - road.heights[i, 0]) / (old[i, 1] - old[i, 0])
+        z[high] = road.heights[i, -1] + (new[i, high] - old[i, -1]) * (road.heights[i, -1] - road.heights[i, -2]) / (old[i, -1] - old[i, -2])
+        heights[i] = z
+    return Road((left + right) / 2, left, right, heights, road.filled, road.start, road.top, None if road.along is None else road.along)

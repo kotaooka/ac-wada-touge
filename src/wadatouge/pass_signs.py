@@ -7,7 +7,7 @@ from .grid import ORIGIN
 from .landmarks import box
 from .lettering import lines, load, painted, write
 from .mesh import to_track
-from .scenery import cylinder, join, tube
+from .scenery import cylinder, join, spar, tube
 from .signs import BLUE, INK, RED, UP, WHITE, YELLOW, sheet, turned, worn
 from .street import pipe
 from .summit import ARCHES, Place, frame, slab, stone, world
@@ -24,8 +24,8 @@ def pictures(font):
     def across(draw, text, at, high, ink, wide=None, pen="print"):
         write(draw, font, text, at, high, ink, pen, "mm", wide)
 
-    def small(draw, left, right, rows, ink, seed, high=7):
-        lines(draw, font, left, right, rows, ink, seed, high)
+    def small(draw, left, right, rows, ink, text, high=7):
+        lines(draw, font, left, right, rows, ink, text, high)
 
     def wander(draw, start, stop, seed, ink, width, reach=30, n=14):
         rng = np.random.default_rng(seed)
@@ -57,7 +57,8 @@ def pictures(font):
     draw.rectangle((30, 262, 420, 500), fill=(206, 210, 212))
     for i, text in enumerate(("佐野川：甲州裏街道", "「やすらぎの小径", "和田峠～", "陣馬山・生藤山」")):
         write(draw, font, text, (36, 268 + 56 * i), 46, (62, 78, 104), "kai_b", "la")
-    small(draw, 670, 980, range(290, 470, 20), (110, 114, 118), 716)
+    story = ("この道は、甲州街道の裏街道として", "古くから人々が行き来した峠道です。", "和田峠から陣馬山・生藤山へ続く", "尾根道は、四季を通じて歩けます。", "ごみは持ち帰り、草花を大切に。", "山火事を防ぎましょう。")
+    small(draw, 670, 990, range(296, 480, 30), (96, 100, 106), story, 12)
     made["wadamap"] = worn(image, 717, 0.05)
 
     image, draw = blank((1024, 128), (48, 38, 32))
@@ -94,12 +95,12 @@ def pictures(font):
     image, draw = blank((512, 512), (214, 218, 222))
     draw.rectangle((0, 0, 511, 511), outline=BLUE, width=10)
     across(draw, "高尾鳥獣保護区・特別保護地区 区域案内図", (256, 36), 30, (30, 52, 120), 490, "goth_b")
-    small(draw, 60, 460, (64,), (110, 116, 124), 740, 6)
+    small(draw, 60, 460, (66,), (96, 102, 112), ("この区域では、鳥や獣をとることはできません。",), 10)
     image.paste(picture(grain(741, (292, 392), (160, 196, 130), (40, 40), 0.25)), (60, 84))
     draw.polygon([(110, 130), (200, 100), (330, 110), (420, 170), (430, 260), (380, 330), (290, 320), (240, 220), (130, 190)], fill=(128, 190, 176), outline=RED)
     draw.polygon([(64, 300), (110, 290), (150, 330), (120, 350), (64, 340)], fill=(48, 104, 180))
-    small(draw, 24, 270, range(400, 490, 14), (110, 114, 120), 742, 6)
-    small(draw, 300, 480, range(400, 490, 18), (110, 114, 120), 743, 6)
+    small(draw, 24, 280, range(404, 500, 21), (96, 100, 108), ("鳥獣保護区では、野生の鳥や獣を", "捕まえることが禁じられています。", "特別保護地区で木を伐るときなどは、", "許可が必要です。"), 10)
+    small(draw, 306, 486, range(404, 500, 21), (96, 100, 108), ("赤い線　保護区の境界", "水色　　特別保護地区", "青　　　湖", "東京都"), 10)
     made["wildlifemap"] = worn(image, 744, 0.05)
 
     image, draw = blank((512, 512), (186, 38, 44))
@@ -119,7 +120,7 @@ def pictures(font):
     for k in range(9):
         wander(draw, (60 + 14 * k, 60), (40 + 20 * k, 190), 750 + k, (112, 106, 88), 2, 14)
     draw.polygon([(112, 110), (140, 118), (150, 140), (126, 132)], fill=(52, 58, 84))
-    small(draw, 14, 240, (206, 218, 230, 242), (104, 98, 82), 760, 5)
+    small(draw, 14, 242, (212, 236), (88, 82, 68), ("木を伐るとき、土地の形を変えるときは", "知事の許可が必要です。　東京都"), 9)
     made["reserve"] = worn(image, 761, 0.4)
 
     image = picture(grain(763, (512, 512), (98, 90, 84), (6, 6), 0.16))
@@ -192,7 +193,7 @@ def banded(foot, high=0.72):
 def striped(a, b, count=12, sag=0.04):
     f = np.linspace(0, 1, count + 1)[:, None]
     way = a * (1 - f) + b * f - UP * sag * 4 * f * (1 - f)
-    bars = [tube([p, q], [0.018, 0.018], 8) for p, q in pairwise(way)]
+    bars = [spar([p, q], 0.018, 8) for p, q in pairwise(way)]
     return {"paint_yellow": join(bars[::2]), "wire": join(bars[1::2])}
 
 
@@ -258,7 +259,7 @@ def beside_monument(road, origin=ORIGIN):
     for p, q, r in (((7.0, -3.5), (4.8, -2.95), 0.15), ((4.3, -2.8), (2.0, -2.25), 0.1)):
         p, q = (spot(road, k, look, origin)[0] + UP * r * 0.9 for k in (p, q))
         tip = (q - p) / np.linalg.norm(q - p) * 0.01
-        logs += [tube([p, q], [r, r], 12), tube([p, p - tip], [r, 0.01], 12), tube([q, q + tip], [r, 0.01], 12)]
+        logs += [spar([p, q], r, 12), spar([p, p - tip], [r, 0.01], 12), spar([q, q + tip], [r, 0.01], 12)]
     stones = {"cobble": join(rocks), "logwood": join(logs)}
     return gather(maps, board(road, (5.2, -4.7), look, "fee", 0.6, 0.45, 1.05, origin, "logwood", -2), stones)
 
@@ -267,7 +268,7 @@ def parking_signs(road, origin=ORIGIN):
     look = (0.9, -0.45)
     foot, way, right = spot(road, (-10.6, 9.0), look, origin)
     plank = sheet(foot - right * 0.6 + way * 0.07, foot + right * 0.6 + way * 0.07, 0.82, 1.1, way)
-    fee = sheet(foot - right * 0.2 + way * 0.05, foot + right * 0.2 + way * 0.05, 0.48, 0.78, way)
+    fee = sheet(foot - right * 0.2 + way * 0.012, foot + right * 0.2 + way * 0.012, 0.48, 0.78, way)
     return gather(
         board(road, (-11.8, 6.2), look, "wildlifemap", 1.25, 1.3, 1.0, origin, "wood", thick=0.12, over=0.04),
         board(road, (-11.1, 8.1), look, "dumping_old", 0.5, 0.95, 1.3, origin, "logwood", -2, 0.08),

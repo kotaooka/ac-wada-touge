@@ -6,7 +6,7 @@ from scipy.ndimage import gaussian_filter1d
 from .grid import ORIGIN
 from .landmarks import box, quad
 from .mesh import to_track
-from .scenery import cylinder, join, tube
+from .scenery import cylinder, join, spar, tube
 from .signs import UP, sheet
 from .street import pipe
 from .summit import (
@@ -27,7 +27,7 @@ from .summit import (
 FRONT, BACK, LEFT, RIGHT = 0.0, 4.6, -2.7, 4.3
 EAVE, RIDGE = 2.62, 3.7
 SMALL = np.array([(-30, 0), (-31, 30), (-29, 62), (-28, 100), (-25, 124), (-12, 133), (4, 131), (14, 137), (23, 128), (27, 112), (29, 80), (25, 52), (31, 34), (30, 0)]) * 0.0108
-BOARD = np.array([(-220, 4), (-214, 22), (-221, 46), (-205, 62), (-150, 60), (-90, 64), (-30, 57), (40, 60), (110, 52), (170, 56), (214, 50), (221, 30), (215, 14), (220, 2), (160, -3), (90, 3), (10, -4), (-80, 2), (-150, -3)]) * 0.0104
+BOARD = np.array([(-690, 72), (-630, 54), (-380, 57), (-80, 62), (205, 57), (220, 27), (520, 7), (688, 0), (695, 92), (680, 170), (470, 187), (180, 202), (-80, 220), (-480, 232), (-685, 222), (-695, 142)]) * 0.0027
 FULL = [(0, 1), (1, 1), (1, 0), (0, 0)]
 
 
@@ -91,7 +91,7 @@ def lattice(a, b, high, pitch=0.42, rod=0.011):
     chords = [box((a + b) / 2 + UP * h, way, (long, 0.045, 0.06)) for h in (0.0, high)]
     count = max(int(long / pitch), 1) * 2
     zig = [a + (b - a) * k / count + UP * (high if k % 2 else 0.02) for k in range(count + 1)]
-    return [*chords, *(tube([p, q], [rod, rod], 5) for p, q in pairwise(zig))]
+    return [*chords, *(spar([p, q], rod, 5) for p, q in pairwise(zig))]
 
 
 def log_table(part, x, y, long, deep=0.75):
@@ -160,7 +160,7 @@ def porches(home):
     made = {"tea_log": [], "roofing": []}
     for x, wall, last, feet in ((RIGHT + 1.35, RIGHT, 5.0, (0.1, 4.5)), (LEFT - 1.5, LEFT, 3.6, (0.0, 3.2))):
         made["tea_log"] += [tube([spot(x, y, -0.3), spot(x, y, 2.3)], [0.085, 0.07], 10) for y in feet]
-        made["tea_log"].append(tube([spot(x, -0.5, 2.34), spot(x, last, 2.34)], [0.085, 0.075], 10))
+        made["tea_log"].append(spar([spot(x, -0.5, 2.34), spot(x, last, 2.34)], [0.085, 0.075], 10))
         centre = (x + wall) / 2 + 0.1 * np.sign(x - wall)
         made["tea_log"] += [part(centre, y, 2.46, 1.6, 0.06, 0.06) for y in np.linspace(0.0, last - 0.4, 4)]
         made["roofing"].append(part(centre, (last - 0.5) / 2, 2.53, 1.85, last + 0.5, 0.04))
@@ -180,7 +180,7 @@ def canopy(home):
         level = 2.16 + (y + 4.7) * 0.1
         iron += lattice(spot(-4.95, y, level), spot(4.95, y, level), 0.3)
     iron += [part(x, -2.5, 2.52, 0.06, 5.2, 0.1, 0.1) for x in np.linspace(-4.9, 4.9, 9)]
-    face, rest = slab(shifted(home.place, -1.6, home.f * 4.75), BOARD, 1.94, 0.07, home.f)
+    face, rest = slab(shifted(home.place, -1.0, home.f * 2.6), BOARD, 1.74, 0.07, home.f)
     flags, poles = [], []
     for x in (-5.1, 5.0):
         flags += [home.front(x + 0.33, -5.1 - 0.012 * d, 0.72, 0.6, 1.8, d) for d in (1, -1)]
@@ -228,7 +228,7 @@ def toilet(road, origin=ORIGIN):
     pole, far = spot.at(-2.25 * hand, f * 1.3), spot.at(-4.6 * hand, f * 0.9, 1.05)
     made["steel"] = [tube([pole - UP * 0.4, pole + UP * 1.45], [0.045, 0.045], 10)]
     t = np.linspace(0, 1, 25)[:, None]
-    rods = [tube([p, q], [0.012, 0.012], 6) for p, q in pairwise((pole + UP * 1.4) * (1 - t) + far * t - UP * 0.5 * t * (1 - t))]
+    rods = [pipe(np.array([p, q]), 0.012, 6) for p, q in pairwise((pole + UP * 1.4) * (1 - t) + far * t - UP * 0.5 * t * (1 - t))]
     made["paint_yellow"], made["wire"] = rods[::2], [*rods[1::2], tube([far - UP * 1.4, far + UP * 0.05], [0.03, 0.03], 7)]
     return collect(made)
 
@@ -325,7 +325,7 @@ def natural_park(road, at, look, origin):
     grey = [box(foot + right * x - way * 0.15 - UP * 0.4, right, (0.07, 2.0, 0.07)) for x in (-wide / 2 - 0.3, wide / 2 + 0.3)] + [box(foot + UP * 0.45, right, (wide + 0.1, 0.14, 0.05))]
     roof = []
     for e in (1, -1):
-        eave, top = foot + way * e * 0.38 + UP * (low + high + 0.18), foot + UP * (low + high + 0.32)
+        eave, top = foot + way * e * 0.38 + UP * (low + high + 0.06), foot + UP * (low + high + 0.19)
         roof.append(quad([eave - right * 1.5, eave + right * 1.5, top + right * 1.5, top - right * 1.5], uv=[(0, 0.3), (1, 0.3), (1, 0), (0, 0)]))
     return collect({"natpark": sheet(foot - right * wide / 2 + way * 0.04, foot + right * wide / 2 + way * 0.04, low, low + high, way), "tea_log": logs, "wood": grey, "v_tin_brown": roof})
 
@@ -361,7 +361,7 @@ def surroundings(road, origin=ORIGIN):
         cones += [box(p, [1, 0, 0], (0.38, 0.035, 0.38)), tube([p + UP * 0.03, p + UP * 0.7], [0.135, 0.025], 14)]
     cuts = np.linspace(0, 1, 13)[:, None]
     bar = feet[0] * (1 - cuts) + feet[1] * cuts + UP * 0.66
-    rods = [tube([p, q], [0.02, 0.02], 7) for p, q in pairwise(bar)]
+    rods = [pipe(np.array([p, q]), 0.02, 7) for p, q in pairwise(bar)]
     return collect(
         {"cone_red": cones, "paint_yellow": rods[::2], "wire": rods[1::2]},
         hiking_map(road, origin),

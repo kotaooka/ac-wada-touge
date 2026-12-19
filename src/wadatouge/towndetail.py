@@ -9,8 +9,7 @@ from .scenery import join, tube
 from .shopfronts import BLUE, INK, NAVY, RED, WHITE, blank, cloth, column
 from .solids import beam
 from .street import pipe
-from .summit import stone
-from .village import HOUSES, THICK, UP, collect, flat, outline, roof_height
+from .village import HOUSES, THICK, UP, collect, flat, floor, outline, roof_height
 from .walls import grain, picture, rusted
 
 
@@ -140,12 +139,12 @@ def pictures(font):
     made["v_crate"] = picture(np.where(((np.arange(256) // 16 % 2)[:, None] * (np.arange(256) // 16 % 2)[None])[..., None], -90, 0) * 1.0 + np.array([150, 116, 78]))
     image, draw = blank((384, 512), (216, 216, 208))
     write(draw, font, "お 知 ら せ", (192, 36), 36, RED, "heavy")
-    lines(draw, font, 24, 360, range(66, 190, 18), INK, 709, 11)
+    lines(draw, font, 24, 360, range(72, 200, 25), INK, ("和田峠へ向かう陣馬街道は、", "道幅が狭く、カーブが続きます。", "大雨のときは通行止めになります。", "お出かけの前に、", "道路情報をご確認ください。"), 13)
     rng = np.random.default_rng(710)
     path = np.c_[np.linspace(40, 340, 13), 320 + 60 * np.sin(np.linspace(0, 5, 13)) + rng.normal(0, 9, 13)]
     draw.line([tuple(p) for p in path], fill=(90, 92, 92), width=5, joint="curve")
     draw.line([tuple(p) for p in path[4:8]], fill=RED, width=7, joint="curve")
-    lines(draw, font, 24, 360, range(420, 500, 18), INK, 711, 11)
+    lines(draw, font, 24, 360, range(424, 500, 25), INK, ("赤い線の区間は、雨量による", "通行規制の区間です。", "東京都南多摩西部建設事務所"), 13)
     made["v_localmap"] = weathered(image, 712, rust=0, edge=0.15, specks=0.03)
     image, draw = blank((256, 1024), (206, 208, 206))
     draw.rectangle((0, 0, 255, 330), fill=(236, 206, 44))
@@ -192,7 +191,7 @@ def valance(ground):
     for k in range(count):
         p, q = a + way * long * k / count, a + way * long * (k + 1) / count
         t = np.linspace(0, 1, 7)
-        flats = np.array([p + (q - p) * x for x in t])
+        flats = np.array([p + (q - p) * x - back * 0.03 for x in t])
         edge = ground.put(flats)
         drop = 0.1 + 0.1 * np.sin(np.pi * t)
         for i, j in pairwise(range(7)):
@@ -213,35 +212,65 @@ def lean_to(ground):
     a, b, way, back = sides("corner")
     foot = ground.put([b])[0]
     out, along = flat(way), flat(back)
-    inner, outer = foot + UP * 2.62, foot + out * 0.62 + UP * 2.34
-    roof = [quad([outer - along * 0.25, outer + along * 4.1, inner + along * 4.1, inner - along * 0.25], uv=[(0, 1), (4, 1), (4, 0), (0, 0)])]
+    level = floor(ground, HOUSES["corner"])[0] - foot[1]
+    inner, outer = foot - out * 0.37 + UP * (level + 1.96), foot + out * 0.12 + UP * (level + 1.78)
+    roof = [quad([outer + along * 1.4, outer + along * 3.6, inner + along * 3.6, inner + along * 1.4], uv=[(1.5, 1), (3.5, 1), (3.5, 0), (1.5, 0)])]
     side = -flat(back)
     start = foot - flat(way) * np.hypot(*(b - a)) * 0.45
-    inner2, outer2 = start + UP * 2.62, start + side * 0.5 + UP * 2.38
-    span = flat(way) * np.hypot(*(b - a)) * 0.45 + out * 0.3
+    inner2, outer2 = start - side * 0.37 + UP * 2.79, start + side * 0.5 + UP * 2.38
+    span = flat(way) * (np.hypot(*(b - a)) * 0.45 - 0.8)
     roof.append(quad([outer2, outer2 + span, inner2 + span, inner2], uv=[(0, 1), (2, 1), (2, 0), (0, 0)]))
     pipes = tube([foot + side * 0.06 + out * 0.06 - UP * 0.1, foot + side * 0.06 + out * 0.06 + UP * 3.6], [0.035, 0.035], 8)
     return {"v_tin_red": join(roof), "v_cream": pipes}
 
 
+def tarp(ground, x, y, way, size, seed, rows=15, columns=21):
+    rng = np.random.default_rng(seed)
+    long, wide, high = size
+    along = np.asarray(way, float) / np.hypot(*way)
+    across = np.array([-along[1], along[0]])
+    u, v = np.meshgrid(np.linspace(-1, 1, columns), np.linspace(-1, 1, rows))
+    edge = np.maximum(abs(u), abs(v))
+    body = np.clip(1 - edge**5, 0, 1) ** 0.5
+    angle = np.arctan2(v * wide, u * long)
+    folds = sum(a * np.sin(angle * k + f) for a, k, f in zip((0.06, 0.04, 0.025), (7, 11, 17), rng.uniform(0, 6, 3), strict=True))
+    lump = 0.1 * np.sin(u * 2.3 + rng.uniform(0, 6)) * np.cos(v * 1.9 + rng.uniform(0, 6))
+    lift = high * body * (1 + lump + folds * edge**2)
+    flare = 1 + edge**4 * (0.05 + folds)
+    flat_spots = np.array([x, y]) + (u * flare * long / 2)[..., None] * along + (v * flare * wide / 2)[..., None] * across
+    p = ground.put(flat_spots.reshape(-1, 2)).reshape(rows, columns, 3)
+    p[..., 1] += lift - 0.015
+    n = np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1))
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    n *= np.where(n[..., 1:2] < 0, -1, 1)
+    i = np.arange(rows * columns).reshape(rows, columns)
+    q = [i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()]
+    t = np.concatenate([np.c_[q[0], q[1], q[2]], np.c_[q[0], q[2], q[3]]])
+    points = p.reshape(-1, 3)
+    face = np.cross(points[t[:, 1]] - points[t[:, 0]], points[t[:, 2]] - points[t[:, 0]])
+    t[face[:, 1] < 0] = t[face[:, 1] < 0][:, ::-1]
+    uv = np.stack([u * long / 2, v * wide / 2], -1).reshape(-1, 2)
+    ropes = [pipe(p[:, k] + n[:, k] * 0.012, 0.008, 4) for k in (columns // 4, columns - 1 - columns // 4)]
+    return {"v_tarpgreen": (points, uv, n.reshape(-1, 3), np.concatenate([t, t[:, ::-1]])), "wire": join(ropes)}
+
+
 def heap(ground):
+    from .corner import rested, stood
     _, b, way, back = sides("corner")
-    cloth_at = ground.put([b - way * 1.25 - back * 0.75])[0]
     crate = ground.put([b - way * 0.5 - back * 0.3])[0]
-    made = {"v_tarpgreen": join([stone(cloth_at + UP * 0.05, (1.0, 0.75, 0.8), 81, 0.62, 0.13), stone(cloth_at + flat(way) * 0.4, (0.7, 0.4, 0.6), 82, 0.7, 0.12), stone(crate + UP * 0.22, (0.46, 0.2, 0.32), 83, 0.6, 0.1)]),
-            "v_crate": box(crate, flat(way), (0.52, 0.28, 0.36))}
-    foot, look, right = placed(ground, *(b + way * 0.05 - back * 0.55), (way - back))
-    return made, plate(foot, look, right, "v_localmap", 0.78, 1.05, 0.12)
+    made = tarp(ground, *(b - way * 1.25 - back * 0.58), way, (1.15, 0.8, 0.7), 81) | rested(ground, {"v_crate": box(crate, flat(way), (0.52, 0.28, 0.36))})
+    look = way - back
+    return made, stood(ground, *(b + way * 0.05 - back * 0.55), np.degrees(np.arctan2(look[1], look[0])), "v_localmap", 0.78, 1.05, 0.12, "steel", "steel")
 
 
 def warnings(ground):
     from .corner import banner
     a, _, way, back = sides("corner")
     made = []
-    for step_out, along, name in ((1.1, 0.55, "v_thief"), (0.75, 0.95, "v_thief_red")):
+    for step_out, along, name in ((1.1, 0.55, "v_thief"), (0.75, 0.3, "v_thief_red")):
         foot, look, right = placed(ground, *(a + way * along - back * step_out), (way * 0.8 - back))
         made += [plate(foot, look, right, name, 0.34, 1.2, 0.55), {"paint_white": tube([foot - UP * 0.2 - look * 0.03, foot + UP * 1.85 - look * 0.03], [0.02, 0.02], 8)}]
-    spot = a + way * 1.65 - back * 0.4
+    spot = a + way * 0.2 - back * 0.25
     facing = way * 0.7 - back
     return [*made, banner(ground, *spot, np.degrees(np.arctan2(facing[1], facing[0])), "v_bond", 0.42, 1.6)]
 

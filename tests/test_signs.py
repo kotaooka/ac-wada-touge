@@ -63,7 +63,7 @@ def test_letters_read_from_left_to_right(road):
 
 @pytest.mark.skipif(not FONT.exists(), reason="needs the Windows font")
 def test_every_placed_sign_has_a_picture():
-    pictures = signs.pictures(FONT) | pass_signs.pictures(FONT)
+    pictures = signs.pictures(FONT) | pass_signs.pictures(FONT) | roadworks.pictures(FONT)
     assert all(n & (n - 1) == 0 for image in pictures.values() for n in image.size)
     for row in landmarks.load("data/landmarks.csv"):
         style, _, choice = row["style"].partition("/")

@@ -11,7 +11,7 @@ from scipy.spatial import cKDTree
 
 from .grid import ORIGIN
 from .mesh import dense_edge, inside_road, to_track
-from .roadside import outward
+from .roadside import left_open, outward, seen_rails, spans, valley_side
 from .scenery import join
 from .street import pipe
 from .walls import SIZE, blotch, greyed, load, mossed, net, ramp
@@ -23,6 +23,17 @@ TILE = 3.0
 LIFT = 0.1
 LOW = 0.25
 UP = np.array([0.0, 1.0, 0.0])
+BACK = 0.35
+BEHIND = 0.3
+BEYOND = 0.3
+EVEN = 4.0
+SHORTEST = 10
+CLEAR = 10
+VERGE = 1.1
+RAIL_ROOM = 0.9
+COPING = (0.4, 0.1, 0.13)
+LEAN = (0.18, 0.5)
+STUB = 0.3
 SKINS = {
     "net": {"foot": 0.7, "rough": 0.13, "look": "rockface"},
     "frame": {"foot": 0.7, "rough": 0.11, "look": "rockface", "beams": True},
@@ -62,6 +73,57 @@ def skinned(rows):
     return [r for r in rows if r["kind"] == "wall" and not r.get("size") and plain(r["style"]) in SKINS]
 
 
+def toe(first):
+    return np.maximum(REACH[0] + STEP * first - 0.25, SHELF + 0.02)
+
+
+def profile(rise, first, last, straight, foot, top=None, lean=None):
+    q = np.linspace(first, last, 48)
+    t, h = REACH[0] + STEP * q, np.interp(q, np.arange(len(rise)), rise)
+    if straight:
+        t0, high = toe(first), h[-1] if top is None else top
+        return np.linspace(t0, max(t[-1], t0 + 0.15) if lean is None else t0 + lean * (high + 0.3), 48), np.linspace(-0.3, high, 48)
+    h = np.maximum(np.maximum.accumulate(h), foot)
+    h[0] = max(foot, min(h[0], LOW)) if foot else h[0]
+    return t, h
+
+
+def layout(road, dem, row, rows=()):
+    kind = SKINS[plain(row["style"])]
+    before = [o["end"] for o in skinned(rows) if o is not row and o["side"] == row["side"] and abs(o["end"] - row["start"]) < 1.5]
+    start = min(row["start"], float(road.s[max(np.searchsorted(road.s, max(before), "right") - 1, 0)])) if before else row["start"]
+    edge, away, level, rise, room = sections(road, dem, row["side"], start, row["end"])
+    if len(edge) < 4:
+        return []
+    first, last, there = spread(rise, row["style"])
+    last = np.minimum(last, room - CLEAR)
+    there = there * (last > first + 2)
+    if kind["foot"]:
+        there = there * (np.array([np.interp(b, np.arange(rise.shape[1]), r) for b, r in zip(last, rise)]) > kind["foot"] + STUB)
+    straight = bool(kind.get("straight"))
+    top = np.array([np.interp(b, np.arange(rise.shape[1]), r) for b, r in zip(last, rise)])
+    if straight:
+        first, last, top = (gaussian_filter1d(v, EVEN, mode="nearest") for v in (first, last, top))
+    else:
+        last = gaussian_filter1d(last, EVEN, mode="nearest")
+    last = np.maximum(last, first + 1)
+    lean = gaussian_filter1d(np.clip((REACH[0] + STEP * last - toe(first)) / (np.maximum(top, 0.3) + 0.3), *LEAN), 3 * EVEN, mode="nearest") if straight else np.zeros(len(last))
+    count = np.arange(len(there))
+    on = there > 0.5 * np.clip(np.minimum(count, count[::-1]) / 3.0 + 0.2, 0, 1)
+    out = []
+    for a, b in np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0])).reshape(-1, 2):
+        if b - a < min(SHORTEST, len(on)):
+            continue
+        joined = tuple(at and any(o is not row and o["side"] == row["side"] and abs(o[far] - row[near]) < 1.5 for o in skinned(rows)) for at, near, far in ((a == 0, "start", "end"), (b == len(on), "end", "start")))
+        lines = [profile(rise[i], first[i], last[i], straight, kind["foot"], max(top[i], 0.3), lean[i] if straight else None) for i in range(a, b)]
+        t, h = np.array([x[0] for x in lines]), np.array([x[1] for x in lines])
+        front = np.maximum(REACH[0] + STEP * first[a:b] - 0.24, SHELF - 0.04) if kind["foot"] else t[:, 0]
+        way = np.c_[-away[a:b, 1], away[a:b, 0]]
+        way *= np.where((way * np.gradient(edge[a:b], axis=0)).sum(1) < 0, -1.0, 1.0)[:, None]
+        out.append({"edge": edge[a:b], "away": away[a:b], "way": way, "level": level[a:b], "rise": rise[a:b], "first": first[a:b], "t": t, "h": h, "front": front, "joined": joined})
+    return out
+
+
 def shelf(road, rows, dem):
     out = []
     for row in skinned(rows):
@@ -71,12 +133,30 @@ def shelf(road, rows, dem):
             continue
         level = gaussian_filter1d(z, 2, mode="nearest")[k]
         out.append(dense_edge(np.c_[edge[k] + away[k] * SHELF, level]))
-        _, _, _, rise = sections(road, dem, row["side"], row["start"], row["end"])
-        first, _, _ = extent(rise, LOW)
-        front = np.maximum(REACH[0] + STEP * first - 0.3, SHELF + 0.1)
-        high = rise[np.arange(len(first)), np.clip(first.astype(int) - 2, 0, None)]
-        out.append(dense_edge(np.c_[edge[k] + away[k] * front[:, None], level + np.clip(high, 0, LOW)]))
-    return out
+        for part in layout(road, dem, row, rows):
+            edge, away, level, t, front = (part[n] for n in ("edge", "away", "level", "t", "front"))
+            before = front - 0.05
+            natural = np.array([np.interp(x - REACH[0], REACH - REACH[0], r) for x, r in zip(before, part["rise"])])
+            out.append(dense_edge(np.c_[edge + away * before[:, None], level + np.clip(natural, 0, LOW)]))
+            out.append(dense_edge(np.c_[edge + away * (front + BEHIND)[:, None], level - 0.1]))
+            crest = edge + away * (t[:, -1] + BEHIND)[:, None]
+            out.append(dense_edge(np.c_[crest, np.maximum(np.nan_to_num(dem.sample(*crest.T), nan=-1e9), level + part["h"][:, -1] - 0.1)]))
+            for i, sign in ((0, -1.0), (-1, 1.0)):
+                if part["joined"][i]:
+                    continue
+                reach = np.arange(front[i] + 0.2, t[i, -1] + 0.2, 0.4)
+                for shift in (0.0, BEYOND):
+                    line = edge[i] + part["way"][i] * sign * shift + away[i] * reach[:, None]
+                    out.append(np.c_[line, dem.sample(*line.T)][np.isfinite(dem.sample(*line.T))])
+    for row in rows:
+        if row["kind"] != "wall" or not row.get("size"):
+            continue
+        front = toe_gap(row)
+        edge, away, z = outward(road, row["side"])
+        k = (road.s >= row["start"]) & (road.s <= row["end"])
+        if front > 0.1 and k.sum() > 1:
+            out.append(dense_edge(np.c_[edge[k] + away[k] * front, z[k] - 0.02]))
+    return [line for line in out if len(line)]
 
 
 def sections(road, dem, side, start, end):
@@ -90,7 +170,7 @@ def sections(road, dem, side, start, end):
         bad = ~np.isfinite(rise[:, column]) | shut[:, column]
         rise[bad, column] = rise[bad, column - 1]
     rise = gaussian_filter(np.nan_to_num(rise), (2.0, 0.8), mode="nearest")
-    return edge[k], away[k], level, rise
+    return edge[k], away[k], level, rise, np.where(shut.any(axis=1), shut.argmax(axis=1), shut.shape[1] + CLEAR)
 
 
 def extent(rise, low):
@@ -116,24 +196,61 @@ def extent(rise, low):
     return first, np.maximum(last, first + 1), there * fade
 
 
+def lower(points, part, free=None):
+    edge, away, way, level, t, h, front = (part[n] for n in ("edge", "away", "way", "level", "t", "h", "front"))
+    count = len(edge)
+    reach = np.arange(0.1, t[:, -1].max() + 0.6, STEP)
+    spots = (edge[:, None] + away[:, None] * reach[None, :, None]).reshape(-1, 2)
+    low, high = spots.min(0) - 1, spots.max(0) + 1
+    near = np.flatnonzero((points[:, 0] > low[0]) & (points[:, 0] < high[0]) & (points[:, 1] > low[1]) & (points[:, 1] < high[1]))
+    if not len(near):
+        return
+    d, j = cKDTree(spots).query(points[near, :2], distance_upper_bound=0.9)
+    near, j = near[np.isfinite(d)], j[np.isfinite(d)] // len(reach)
+    best = np.full(len(near), np.inf)
+    first, last = (-0.75 if part["joined"][0] else -0.02), (0.75 if part["joined"][1] else 0.02)
+    for step in (-1, 0, 1):
+        c = np.clip(j + step, 0, count - 1)
+        off = points[near, :2] - edge[c]
+        across, along = (off * away[c]).sum(1), (off * way[c]).sum(1)
+        ok = (True if free is None else free[near]) & (across > front[c] + 0.2) & (across < t[c, -1] + 0.2) & (abs(along) < 0.75) & ((c > 0) | (along > first)) & ((c < count - 1) | (along < last))
+        f = np.clip((across - BACK - t[c, 0]) / (t[c, -1] - t[c, 0]), 0, 1) * (t.shape[1] - 1)
+        a = np.minimum(f.astype(int), t.shape[1] - 2)
+        height = h[c, a] * (1 - (f - a)) + h[c, a + 1] * (f - a)
+        best = np.minimum(best, np.where(ok, level[c] + np.maximum(height - BACK, -0.4), np.inf))
+    points[near, 2] = np.minimum(points[near, 2], best)
+
+
 def sink(road, dem, rows, points, depth=0.7):
     out = np.array(points, float)
-    d, i = cKDTree(road.centre).query(out[:, :2])
-    across = (road.left[i] - road.right[i]) / road.width[i][:, None]
-    shift = ((out[:, :2] - road.centre[i]) * across).sum(1)
-    beyond = abs(shift) - road.width[i] / 2
+    count = np.arange(len(road.s))
+    lines = [dense_edge(np.c_[edge, z, count], 0.1) for edge, z in ((road.left, road.heights[:, -1]), (road.right, road.heights[:, 0]))]
+    both = np.concatenate(lines)
+    gap, i = cKDTree(both[:, :2]).query(out[:, :2], distance_upper_bound=3.0)
+    close = gap < VERGE
+    left = i < len(lines[0])
+    i = np.where(np.isfinite(gap), i, 0)
+    brink = both[i, 2]
+    along = road.s[both[i, 3].round().astype(int)]
     for row in skinned(rows):
-        k = np.flatnonzero((road.s >= row["start"]) & (road.s <= row["end"]))
-        if len(k) < 4:
-            continue
-        _, _, _, rise = sections(road, dem, row["side"], row["start"], row["end"])
-        first, last, there = spread(rise, row["style"])
-        far, near = np.zeros(len(road.s)), np.zeros(len(road.s))
-        far[k] = (REACH[0] + STEP * last) * (there > 0.5)
-        near[k] = np.maximum(REACH[0] + STEP * first - 0.24, SHELF + 0.16)
-        inside = (d < 14) & ((shift > 0) == (row["side"] == "left")) & (beyond > near[i]) & (beyond < far[i] - 0.1)
-        out[inside, 2] -= depth
+        own = (left == (row["side"] == "left")) & (along > row["start"] - 2) & (along < row["end"] + 2)
+        for part in layout(road, dem, row, rows):
+            lower(out, part, ~close | own)
+    for side, flag in seen_rails(road.s, valley_side(road, dem), rows).items():
+        level = brink - 0.03 + np.maximum(gap - RAIL_ROOM, 0) * 3.0
+        for start, end in spans(road.s, flag, open_at=left_open(road.s, side, rows)):
+            beside = np.isfinite(gap) & (left == (side == "left")) & (along > start - 0.5) & (along < end + 0.5)
+            out[beside, 2] = np.minimum(out[beside, 2], level[beside])
+    for row in rows:
+        if row["kind"] == "wall" and row.get("size"):
+            before = np.isfinite(gap) & (left == (row["side"] == "left")) & (along > row["start"] - 0.3) & (along < row["end"] + 0.3) & (gap < toe_gap(row) + 0.01)
+            out[before, 2] = np.maximum(out[before, 2], brink[before] - 0.02)
     return out
+
+
+def toe_gap(row):
+    given = [float(x) for x in row["size"].split(";") if x]
+    return (given[1] if len(given) > 1 else 0.3) - 0.17
 
 
 def grid_mesh(points, uv, facing):
@@ -156,7 +273,7 @@ def run(path):
     return np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
 
 
-def ribbon(path, normal, wide, proud, sink=0.1):
+def ribbon(path, normal, wide, proud, sink=0.1, closed=False):
     way = np.gradient(path, axis=0)
     way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
     side = np.cross(way, normal)
@@ -172,45 +289,89 @@ def ribbon(path, normal, wide, proud, sink=0.1):
         points, uv, n, t = grid_mesh(p, uv, towards[:, None])
         n = n + 1.1 * np.repeat(normal, 2, axis=0)
         out.append((points, uv, n / np.linalg.norm(n, axis=1, keepdims=True), t))
+    if closed:
+        p = np.stack([lines[0], lines[3]], 1)
+        uv = np.stack([np.c_[u, np.full(len(u), v[0])], np.c_[u, np.full(len(u), v[1])]], 1)
+        out.append(grid_mesh(p, uv, -normal[:, None]))
+        for i, j in ((0, 1), (-1, -2)):
+            way = path[i] - path[j]
+            ring = np.array([lines[k][i] for k in (0, 1, 3, 2)])
+            out.append(grid_mesh(ring.reshape(2, 2, 3), np.zeros((2, 2, 2)), (way / max(np.linalg.norm(way), 1e-9))[None, None]))
     return join(out)
 
 
-def surface(edge, away, level, rise, first, last, there, straight, origin, rows, foot):
-    count = len(edge)
+def surface(part, origin, rows):
+    count = len(part["edge"])
     points = np.zeros((count, rows, 3))
     length = np.zeros(count)
-    x = np.arange(rise.shape[1])
     for i in range(count):
-        q = np.linspace(first[i], last[i], 48)
-        t, h = REACH[0] + STEP * q, np.interp(q, x, rise[i])
-        if straight:
-            t0 = max(REACH[0] + STEP * first[i] - 0.25, SHELF + 0.02)
-            t, h = np.linspace(t0, max(t[-1], t0 + 0.15), 48), np.linspace(-0.3, h[-1], 48)
-            h = h[0] + (h - h[0]) * there[i]
-        else:
-            h = np.maximum(np.maximum.accumulate(h), foot)
-            h = h[0] * min(there[i] * 3, 1) + (h - h[0]) * there[i]
+        t, h = part["t"][i], part["h"][i]
         arc = np.r_[0, np.cumsum(np.hypot(np.diff(t), np.diff(h)))]
         length[i] = arc[-1]
         at = np.linspace(0, arc[-1], rows)
         t, h = np.interp(at, arc, t), np.interp(at, arc, h)
-        points[i] = to_track(np.c_[edge[i] + away[i] * t[:, None], level[i] + h], origin)
+        points[i] = to_track(np.c_[part["edge"][i] + part["away"][i] * t[:, None], part["level"][i] + h], origin)
     return points, length
 
 
-def wall(road, dem, row, origin=ORIGIN, seed=0):
+def tucked(points, uv, inward, joined=(False, False), shut=False):
+    ends, marks = [], []
+    for i, j, met, sign in ((0, 1, joined[0], -1.0), (-1, -2, joined[1], 1.0)):
+        beyond = (points[i] - points[j]).mean(0) * [1, 0, 1]
+        beyond /= max(np.linalg.norm(beyond), 1e-9)
+        if shut and not met:
+            ends.append(points[i] + inward[i] * 0.05 - UP * 0.02)
+            marks.append(uv[i] + [sign * 0.05 / TILE, 0])
+        else:
+            ends.append(points[i] + beyond * (0.0 if met else BEYOND) + inward[i] * 0.8 - UP * 0.6)
+            marks.append(uv[i] + [sign * BEYOND / TILE, 0])
+    return np.concatenate([ends[0][None], points, ends[1][None]]), np.concatenate([marks[0][None], uv, marks[1][None]])
+
+
+def cheek(column, inward, floor, facing):
+    low = column.copy()
+    low[:, 1] = np.minimum(floor, column[:, 1] - 0.01)
+    points = np.concatenate([column, low])
+    uv = np.c_[(points - column[0]) @ inward, -points[:, 1]] / TILE
+    n, r = len(column), np.arange(len(column) - 1)
+    t = np.concatenate([np.c_[r, r + 1, n + r + 1], np.c_[r, n + r + 1, n + r]])
+    return points, uv, np.tile(facing / max(np.linalg.norm(facing), 1e-9), (len(points), 1)), np.concatenate([t, t[:, ::-1]])
+
+
+def cheeks(grid, inward, floor, joined):
+    out = []
+    for i, j, met in ((0, 1, joined[0]), (-1, -2, joined[1])):
+        if not met:
+            out.append(cheek(grid[i], inward[i], floor[i], (grid[i] - grid[j]).mean(0) * [1, 0, 1]))
+    return out
+
+
+def shell(skin, uv, inward, skirt, joined):
+    top = skin[:, -1] + inward * 0.45 - UP * 0.35
+    rows, marks = [skin, top[:, None]], [uv, uv[:, -1:] - [0, 0.5 / TILE]]
+    if skirt:
+        rows.insert(0, (skin[:, 0] - UP * 0.6)[:, None])
+        marks.insert(0, uv[:, :1] + [0, 0.6 / TILE])
+    return tucked(np.concatenate(rows, 1), np.concatenate(marks, 1), inward, joined, True)
+
+
+def wall(road, dem, row, origin=ORIGIN, seed=0, tuck=True, rows=()):
+    made = {}
+    for number, part in enumerate(layout(road, dem, row, rows)):
+        for name, mesh in piece(part, row, origin, seed + 37 * number, tuck).items():
+            made.setdefault(name, []).append(mesh)
+    return {k: join(v) for k, v in made.items()}
+
+
+def piece(part, row, origin, seed, tuck=True):
     kind = SKINS[plain(row["style"])]
-    edge, away, level, rise = sections(road, dem, row["side"], row["start"], row["end"])
-    if len(edge) < 4:
-        return {}
-    first, last, there = spread(rise, row["style"])
-    if not there.any():
-        return {}
+    edge, away, level = part["edge"], part["away"], part["level"]
+    there = np.ones(len(edge))
     out3 = np.c_[away[:, 0], np.zeros(len(away)), -away[:, 1]]
     spacing = 0.3 if kind["rough"] else 0.8
-    tallest = float(((last - first) * STEP * 1.6).max())
+    tallest = float((np.hypot(np.diff(part["t"], axis=1), np.diff(part["h"], axis=1)).sum(1)).max())
     rows = int(np.clip(np.ceil(tallest / spacing), 3, 40))
-    points, length = surface(edge, away, level, rise, first, last, there, kind.get("straight"), origin, rows, kind["foot"])
+    points, length = surface(part, origin, rows)
     flat = grid_mesh(points, np.zeros((*points.shape[:2], 2)), -out3[:, None])
     normal = flat[2].reshape(points.shape)
     base = points + normal * LIFT
@@ -220,21 +381,23 @@ def wall(road, dem, row, origin=ORIGIN, seed=0):
     bumps = sum(gaussian_filter(rng.standard_normal(points.shape[:2]), s, mode="nearest") * w for s, w in ((5, 6.0), (2, 2.0), (0.8, 0.8)))
     bumps = np.clip(bumps / max(bumps.std(), 1e-6) * 0.5, -1, 1)
     hold = np.clip(np.minimum(np.arange(rows), np.arange(rows)[::-1]) / 2.0, 0, 1)[None]
-    skin = base + normal * (kind["rough"] * bumps * hold * there[:, None])[..., None]
+    skin = base + normal * (kind["rough"] * bumps * hold)[..., None]
     uv = np.stack(np.broadcast_arrays(along[:, None] / TILE, -arc / TILE), -1)
-    made = {kind["look"]: [grid_mesh(skin, uv, -out3[:, None])]}
+    floor = level - 0.5
+    cover, marks = shell(skin, uv, out3, True, part["joined"])
+    made = {kind["look"]: [grid_mesh(cover, marks, -np.r_[out3[:1], out3, out3[-1:]][:, None]), *cheeks(cover[1:-1], out3, floor, part["joined"])] if tuck else [grid_mesh(skin, uv, -out3[:, None])]}
     if kind["foot"]:
-        made["footwall"] = [foot(edge, away, level, first, there, kind["foot"], along, origin)]
+        made["footwall"] = [foot(edge, away, level, part["first"], there, kind["foot"], along, origin, part["joined"], floor)]
     if kind.get("beams"):
         made["beam"] = beams(base, normal, length, along, *kind.get("grid", ()))
     if kind.get("cap"):
-        made["beam"] = [ribbon(base[:, -1], UP * np.ones((len(base), 3)), 0.34, 0.12)]
+        made["beam"] = [ribbon(base[:, -1] + out3 * COPING[2], UP * np.ones((len(base), 3)), COPING[0], COPING[1], 0.16, closed=True)]
     if netted(row["style"]):
-        made.update(netting(skin, normal, along, arc, there))
+        made.update(netting(skin, normal, along, arc, there, out3, part["joined"]))
     return {k: join(v) for k, v in made.items()}
 
 
-def netting(skin, normal, along, arc, there, proud=0.07, every=3.0):
+def netting(skin, normal, along, arc, there, inward, joined=(False, False), proud=0.07, every=3.0):
     veil = skin + normal * proud
     uv = np.stack(np.broadcast_arrays(along[:, None], -arc), -1)
     ropes = []
@@ -247,13 +410,13 @@ def netting(skin, normal, along, arc, there, proud=0.07, every=3.0):
     keep = there > 0.5
     if keep.sum() > 1:
         ropes.append(pipe(veil[keep, low] + normal[keep, low] * 0.02, 0.009, 5))
-    made = {"chain": [grid_mesh(veil, uv, normal)]}
+    made = {"chain": [grid_mesh(*tucked(veil, uv, inward, joined, True), np.r_[normal[:1], normal, normal[-1:]])]}
     if ropes:
         made["wire"] = ropes
     return made
 
 
-def foot(edge, away, level, first, there, high, along, origin):
+def foot(edge, away, level, first, there, high, along, origin, joined=(False, False), floor=None):
     back = REACH[0] + STEP * first
     front = np.maximum(back - 0.24, SHELF - 0.04)
     tall = high * np.clip(there * 3, 0, 1)
@@ -265,7 +428,9 @@ def foot(edge, away, level, first, there, high, along, origin):
     for k, towards in ((0, -out3), (1, UP - out3), (2, UP * np.ones_like(out3))):
         p = np.stack([lines[k], lines[k + 1]], 1)
         uv = np.stack([np.c_[along / TILE, np.full(len(along), 1 - v[k])], np.c_[along / TILE, np.full(len(along), 1 - v[k + 1])]], 1)
-        parts.append(grid_mesh(p, uv, towards[:, None]))
+        parts.append(grid_mesh(*tucked(p, uv, out3, joined, floor is not None), np.r_[towards[:1], towards, towards[-1:]][:, None]))
+    if floor is not None:
+        parts += cheeks(np.stack(lines, 1), out3, floor, joined)
     return join(parts)
 
 
@@ -281,18 +446,18 @@ def beams(base, normal, length, along, across=2.0, rise=1.5, wide=0.36, proud=0.
         path = base[k, low] * (1 - f) + base[k, low + 1] * f
         facing = normal[k, low] * (1 - f) + normal[k, low + 1] * f
         facing /= np.linalg.norm(facing, axis=1, keepdims=True)
-        parts.append(ribbon(path, facing, wide, proud))
+        parts.append(ribbon(path, facing, wide, proud, closed=True))
     for at in np.arange(across / 2, along[-1], across):
         i = int(np.argmin(abs(along - at)))
         if length[i] > 0.8:
-            parts.append(ribbon(base[i], normal[i], wide, proud))
+            parts.append(ribbon(base[i], normal[i], wide, proud, closed=True))
     return parts
 
 
 def gather(road, dem, rows, origin=ORIGIN):
     groups = {}
     for number, row in enumerate(skinned(rows)):
-        for name, part in wall(road, dem, row, origin, 700 + number).items():
+        for name, part in wall(road, dem, row, origin, 700 + number, rows=rows).items():
             groups.setdefault(name, []).append(part)
     return groups
 
@@ -357,12 +522,17 @@ def kenchi(stone, count=7, seed=60):
     return relief, Image.fromarray(np.clip(face, 0, 255).astype(np.uint8))
 
 
+def wired(base, lines, colour=(62, 62, 56), cover=0.6):
+    mask = np.clip(lines / (np.array([118, 112, 98]) * 0.75), 0, 1).mean(-1, keepdims=True)
+    return base * (1 - 0.3 * np.roll(mask, (3, 2), (0, 1))) * (1 - cover * mask) + np.array(colour) * cover * mask
+
+
 def pictures(folder, made):
     rock = load(folder / "lichen_rock" / "Diffuse.jpg")
     concrete = load(folder / "concrete_wall_006" / "Diffuse.jpg")
     litter = load(folder / "forest_leaves_04" / "Diffuse.jpg")
     dark = mossed(greyed(rock, 54, 0.4) * np.array([0.94, 1.0, 0.88]) + litter * 0.08, 91, 0.35)
-    face = net(dark, SIZE // 48)
+    face = wired(dark * np.array([0.96, 1.0, 1.1]), net(np.zeros((SIZE, SIZE, 3)), SIZE // 48))
     down = np.linspace(0, 1, SIZE)[:, None]
     wall = greyed(concrete, 78) * (1 + 0.07 * blotch(93, (8, 40)) + 0.05 * blotch(92, 3))[..., None]
     soot = 0.45 * ramp(blotch(89, (30, 60)) + 0.4 * blotch(90, 4), 0.2, 1.8)
@@ -371,12 +541,13 @@ def pictures(folder, made):
     wall = wall * (1 - pale) + np.array([128, 130, 122]) * pale
     green = (0.85 * ramp(blotch(96, (12, 50)) * 0.6 + blotch(88, 3) * 0.3 + 5.0 * np.abs(down - 0.45) ** 1.5, 1.0, 1.9))
     wall = wall * (1 - green) + np.array([58, 70, 40]) * (0.8 + 0.2 * blotch(87, 2))[..., None] * green
-    spray = greyed(concrete, 78) * (1 + 0.06 * blotch(98, 6) + 0.05 * blotch(99, 1.5))[..., None] * np.array([1.08, 0.96, 0.86])
-    runs = 0.4 * ramp(blotch(97, (90, 9)) + 0.5 * blotch(86, 20), 0.3, 1.9)
-    spray = spray * (1 - runs) + np.array([50, 50, 46]) * runs
-    tint = 0.45 * ramp(blotch(100, 12) + 0.4 * blotch(101, 3), 0.7, 1.9)
-    spray = spray * (1 - tint) + np.array([70, 80, 50]) * tint
-    spray = net(spray, SIZE // 40)
+    spray = greyed(concrete, 66) * (1 + 0.08 * blotch(98, 6) + 0.06 * blotch(99, 1.5))[..., None] * np.array([0.98, 1.0, 0.94])
+    runs = 0.6 * ramp(blotch(97, (90, 9)) + 0.5 * blotch(86, 20), 0.1, 1.7)
+    spray = spray * (1 - runs) + np.array([40, 42, 36]) * runs
+    tint = 0.65 * ramp(blotch(100, 12) + 0.4 * blotch(101, 3), 0.4, 1.7)
+    spray = spray * (1 - tint) + np.array([56, 70, 40]) * (0.8 + 0.2 * blotch(85, 2))[..., None] * tint
+    pale = 0.3 * ramp(blotch(102, 5) + 0.5 * blotch(103, 1.5), 1.1, 2.0)
+    spray = spray * (1 - pale) + np.array([112, 112, 104]) * pale
     lumps = np.clip(127 + 50 * blotch(98, 6) + 25 * blotch(99, 1.5), 0, 255)[..., None] * np.ones(3)
     out = {k: Image.fromarray(np.clip(v, 0, 255).astype(np.uint8)) for k, v in (("rockface", face), ("footwall", wall), ("shotcrete", spray))}
     out["rockface_nm"] = Image.open(folder / "lichen_rock" / "nor_dx.jpg").convert("RGB").resize((SIZE, SIZE), Image.LANCZOS)

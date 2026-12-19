@@ -33,6 +33,11 @@ def smooth(x, a, b):
     return t * t * (3 - 2 * t)
 
 
+def weeds(east, north):
+    east, north = np.asarray(east, float), np.asarray(north, float)
+    return smooth(noise(east, north, 1.3, 21) + 0.7 * noise(east, north, 5.0, 22), -0.3, 0.9)
+
+
 class Field:
     def __init__(self, road, dem):
         self.road, self.dem = road, dem
@@ -98,10 +103,10 @@ def paint(field, key, pixels=2048, coarse=256):
     big, mid, small, grain = (noise(east, north, m, i) for i, m in enumerate((4.5, 1.1, 0.25, 0.06)))
     gap = np.abs(off) - half
 
-    litter = smooth(-gap + 0.25 * mid + 0.12 * small, 0.62, 0.0)
+    litter = smooth(-gap + 0.10 * mid + 0.06 * small, 0.5, 0.0)
     town = smooth(s, 3448, 3470)
     litter = litter * (1 - 0.75 * town)
-    moss = (0.6 - 0.5 * town) * smooth(-gap + 0.3 * mid + 0.2 * small, 0.32, 0.0) * smooth(big, 0.2, 1.3)
+    moss = (0.6 - 0.5 * town) * smooth(-gap + 0.08 * mid + 0.05 * small, 0.24, 0.0) * (0.45 + 0.55 * smooth(big, -0.6, 1.3))
     wheel = np.exp(-(((np.abs(off) - 0.75) / 0.33) ** 2))
     middle = np.exp(-((off / 0.3) ** 2)) * smooth(mid + big * 0.5, 0.2, 1.4)
     patch_row = np.sin(s / 11.0 + 2 * np.sin(s / 37.0))
@@ -127,8 +132,10 @@ def paint(field, key, pixels=2048, coarse=256):
     verge = smooth(gap + 0.35 * mid, 3.2, 0.9)
     village = smooth(s, 3190, 3215) * smooth(gap, 40, 25)
     open_grass = smooth(big + 0.5 * mid, 0.5, 1.6) * 0.5
-    grass = np.clip(verge * smooth(mid + 0.6 * small, -1.4, 0.4) + open_grass + 0.8 * village, 0, 1) * (1 - steep)
-    dirt2 = smooth(small + 0.6 * mid, 0.7, 1.8) * (1 - steep) * (1 - grass)
+    weedy = weeds(east, north)
+    strip = smooth(gap, 0.85, 0.55)
+    grass = np.clip(verge * (0.15 + 0.85 * weedy) * smooth(mid + 0.6 * small, -1.4, 0.4) + open_grass * (1 - strip) + 0.8 * village, 0, 1) * (1 - steep)
+    dirt2 = np.maximum(smooth(small + 0.6 * mid, 0.7, 1.8), 0.55 * strip * smooth(small + 0.4 * mid, -0.8, 0.6)) * (1 - steep) * (1 - grass)
     ground_mask = np.stack([(1 - steep) * (1 - grass) * (1 - dirt2), grass, steep, dirt2], -1)
     shade = 0.5 * (1 + 0.10 * big + 0.09 * mid + 0.05 * small)
     ground = np.stack([shade * 0.84, shade * 0.98, shade * 0.78], -1)

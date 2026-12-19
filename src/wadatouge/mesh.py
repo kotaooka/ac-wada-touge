@@ -5,6 +5,11 @@ from scipy.spatial import Delaunay, cKDTree
 
 from .kn5 import LIMIT, Mesh
 
+SHOULDER = 0.55
+SAG = 0.02
+FALL = 1.4
+RISE = 2.2
+
 
 def to_track(points, origin):
     p = np.asarray(points, float)
@@ -79,6 +84,30 @@ def inside_polygon(points, polygon):
     return hit
 
 
+def banked(verge, bank, spots, reach=4.0):
+    fill, cut = np.full(len(spots), -np.inf), np.full(len(spots), np.inf)
+    gap, _ = verge.query(spots, distance_upper_bound=reach)
+    close = np.flatnonzero(np.isfinite(gap))
+    pairs = verge.sparse_distance_matrix(cKDTree(spots[close]), reach, output_type="coo_matrix")
+    beyond = np.maximum(pairs.data - SHOULDER, 0)
+    np.maximum.at(fill, close[pairs.col], bank[pairs.row] - SAG - beyond * FALL)
+    np.minimum.at(cut, close[pairs.col], bank[pairs.row] - SAG + beyond * RISE)
+    return fill, cut
+
+
+def shaped(ground, fill, cut):
+    return np.maximum(np.minimum(ground, cut), fill)
+
+
+def pinned(road, points, free=None, reach=0.004):
+    out = np.array(points, float)
+    line = np.concatenate([dense_edge(np.c_[road.left, road.heights[:, -1]], 0.005), dense_edge(np.c_[road.right, road.heights[:, 0]], 0.005)])
+    gap, i = cKDTree(line[:, :2]).query(out[:, :2], distance_upper_bound=0.05)
+    on = gap < reach if free is None else (gap < reach) & free
+    out[on, 2] = line[i[on], 2]
+    return out
+
+
 def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads=(), shelves=()):
     lo, hi = road.centre.min(0) - rings[-1][0], road.centre.max(0) + rings[-1][0]
     tree = cKDTree(road.centre)
@@ -101,7 +130,21 @@ def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads
     edges3 = np.concatenate([sides[0], sides[1], *(x[1:-1] for x in sides[2:])])
     for line in shelves:
         near, _ = cKDTree(edges3[:, :2]).query(line[:, :2])
-        edges3 = np.concatenate([edges3, line[(near > 0.2) & ~inside_road(road, line[:, :2])]])
+        edges3 = np.concatenate([edges3, line[(near > 0.1) & ~inside_road(road, line[:, :2])]])
+    verge, bank = cKDTree(np.concatenate(sides[:2])[:, :2]), np.concatenate(sides[:2])[:, 2]
+    for side in sides[:2]:
+        way = np.gradient(side[:, :2], axis=0)
+        way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+        for turn in (1.0, -1.0):
+            line = side[:, :2] + np.c_[-way[:, 1], way[:, 0]] * turn * SHOULDER
+            gap, _ = verge.query(line)
+            flat = np.isfinite(dem.sample(line[:, 0], line[:, 1])) & (gap > SHOULDER - 0.05) & ~inside_road(road, line)
+            for pad in pads:
+                if pad["z"] is not None:
+                    flat &= ~inside_polygon(line, pad["polygon"])
+            line = np.c_[line, side[:, 2] - SAG][flat]
+            near, _ = cKDTree(edges3[:, :2]).query(line[:, :2])
+            edges3 = np.concatenate([edges3, line[near > 0.2]])
     for pad in pads:
         rim = dense_edge(np.c_[np.vstack([pad["polygon"], pad["polygon"][:1]]), np.zeros(len(pad["polygon"]) + 1)])
         rim[:, 2] = dem.sample(rim[:, 0], rim[:, 1]) if pad["z"] is None else pad["z"]
@@ -114,6 +157,7 @@ def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads
     g = g[~np.isfinite(d)]
     g = g[~inside_road(road, g)]
     z = dem.sample(g[:, 0], g[:, 1])
+    z = np.where(np.isfinite(z), shaped(np.nan_to_num(z), *banked(verge, bank, g)), z)
     for pad in pads:
         if pad["z"] is None:
             continue
