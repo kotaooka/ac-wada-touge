@@ -8,15 +8,14 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
-from . import landmarks, roadside, scenery, street, summit, walls
+from . import landmarks, roadside, scenery, sideroad, street, summit, walls
 from . import paint as painting
 from .grid import ORIGIN
 from .kn5 import Material, Mesh
 from .mesh import inside_polygon, road_meshes, settle, split_by_chunk, to_track
-from .paint import Field, paint, tile_keys, tile_uv
+from .paint import EXTENT, STRIDE, Field, paint, tile_keys, tile_uv
 from .texture import dds
 
 NEAR = 45.0
@@ -69,9 +68,9 @@ def asset_textures(assets, branches):
     out = {}
     details = {
         "asphalt": ("asphalt_04", 0.2, 0.5), "asphalt_old": ("worn_asphalt", 0.5, 0.5),
-        "litter": ("forest_leaves_04", 1.0, 0.42), "moss": ("concrete_moss", 0.9, 0.4),
+        "litter": ("forest_leaves_04", 0.55, 0.42), "moss": ("concrete_moss", 0.9, 0.4),
         "grass": ("leafy_grass", 1.0, 0.45), "rock": ("mossy_rock", 0.9, 0.45), "soil": ("forest_ground_04", 1.0, 0.36),
-        "needles": ("forest_leaves_03", 0.8, 0.33),
+        "needles": ("forest_leaves_03", 0.5, 0.33),
     }
     for name, (source, keep, level) in details.items():
         out[f"{name}.dds"] = dds(detail(ph / source / "Diffuse.jpg", keep=keep, level=level))
@@ -90,22 +89,18 @@ def asset_textures(assets, branches):
     leaf = Image.new("RGBA", (2048, 2048))
     for i, n in enumerate(("leaf_a", "leaf_b", "leaf_c")):
         leaf.paste(Image.open(b / f"{n}.png"), (1024 * (i % 2), 1024 * (i // 2)))
-    rng = np.random.default_rng(5)
-    metal = gaussian_filter(rng.normal(0, 1, (256, 1024)), (2, 14), mode="wrap")
-    rust = gaussian_filter(rng.normal(0, 1, (256, 1024)), (9, 5), mode="wrap")
-    metal, rust = metal / metal.std(), np.clip(rust / rust.std() - 1.2, 0, 1)
-    drip = np.linspace(0.92, 1.06, 256)[:, None]
-    steel = (np.array([176, 168, 140]) * (drip + 0.05 * metal)[..., None]) * (1 - 0.6 * rust[..., None]) + np.array([92, 66, 44]) * 0.6 * rust[..., None]
     font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "meiryob.ttc"
-    for name, picture in {**walls.pictures(ph), **walls.signs(font), **walls.summit_pictures(font)}.items():
+    for name, picture in {**walls.pictures(ph), **walls.signs(font), **walls.road_signs(font), **walls.summit_pictures(font)}.items():
         out[f"{name}.dds"] = dds(picture)
     worn = detail(ph / "worn_asphalt" / "Diffuse.jpg", keep=0.5, level=0.5)
-    out["lot.dds"] = dds(Image.fromarray((np.asarray(worn.convert("RGB")) * [0.80, 0.79, 0.77]).astype(np.uint8)))
+    out["gravel.dds"] = dds(detail(ph / "forest_ground_04" / "Diffuse.jpg", keep=0.3, level=0.42))
+    out["lane.dds"] = dds(Image.fromarray((np.asarray(worn.convert("L"))[..., None] * [0.62, 0.62, 0.61]).astype(np.uint8)))
+    out["lot.dds"] = dds(Image.fromarray((np.asarray(worn.convert("RGB")) * [0.70, 0.71, 0.71]).astype(np.uint8)))
     out["grate.dds"] = dds(walls.steel_grate())
-    for name, colour in (("orange", (205, 84, 22)), ("steel", (128, 126, 120)), ("mirror", (150, 168, 180)), ("wire", (22, 22, 24)), ("paint_blue", (104, 140, 168)), ("paint_white", (206, 208, 204)), ("paint_green", (44, 112, 70)), ("paint_yellow", (214, 170, 24))):
+    for name, colour in (("orange", (205, 84, 22)), ("steel", (128, 126, 120)), ("mirror", (150, 168, 180)), ("wire", (22, 22, 24)), ("paint_blue", (140, 170, 188)), ("paint_white", (206, 208, 204)), ("paint_green", (44, 112, 70)), ("paint_yellow", (214, 170, 24))):
         out[f"{name}.dds"] = dds(Image.new("RGB", (16, 16), colour))
     out["chain.dds"] = dds(walls.chain(), cutout=0.35)
-    out["rail.dds"] = dds(Image.fromarray(np.clip(steel, 0, 255).astype(np.uint8)))
+    out["rail.dds"] = dds(walls.weathered_rail())
     for name, cells in (("fern", "fern_02"),):
         out[f"{name}.dds"] = dds(plant_picture(ph / cells), cutout=0.4)
     for i, name in enumerate(("cedar_full", "leaf_full")):
@@ -128,7 +123,10 @@ def _start(road, dem, cache, stamp):
 
 
 def _tile(job):
-    return remembered(_cache[0], (_cache[1], job), lambda: _draw(job))
+    road, middle = _field.road, (np.array(job[0]) + 0.5) * STRIDE
+    near = np.hypot(*(road.centre - middle).T) < EXTENT * 0.71 + 12
+    shape = np.c_[road.left[near], road.right[near], road.s[near]].round(3).tobytes()
+    return remembered(_cache[0], (_cache[1], job, shape), lambda: _draw(job))
 
 
 def _draw(job):
@@ -219,15 +217,17 @@ def ground(road, dem, points, tris, cache, rows=(), pads=()):
             "txDiffuse": f"ground_{tag}.dds", "txMask": f"ground_mask_{tag}.dds", "txDetailR": "litter.dds", "txDetailG": "grass.dds",
             "txDetailB": "rock.dds", "txDetailA": "soil.dds", "txDetailNM": "ground_nm.dds"}))
     textures = {}
-    stamp = hashlib.sha256(inspect.getsource(painting).encode() + road.left.tobytes() + road.right.tobytes()).hexdigest()
+    stamp = hashlib.sha256(inspect.getsource(painting).encode()).hexdigest()
     with ProcessPoolExecutor(min(8, os.cpu_count() or 1), initializer=_start, initargs=(road, dem, cache, stamp)) as pool:
         for made in pool.map(_tile, jobs.items()):
             textures.update(made)
     return materials, meshes, textures
 
 
-def trees(road, dem, table, seed=3, rows=(), pads=()):
+def trees(road, dem, table, seed=3, rows=(), pads=(), sides=()):
+    table = table[~sideroad.covered(sides, table, 1.0)]
     rng = np.random.default_rng(seed)
+    table = table[~street.in_house(road, rows, table[:, :2])]
     table = np.vstack([table[~summit.covered(table[:, :2], pads, 1.6)], *([summit.cherry(road)] if pads else [])])
     d, i = cKDTree(road.centre).query(table[:, :2])
     close = d < road.width[i] / 2 + 1.5
@@ -258,6 +258,11 @@ def trees(road, dem, table, seed=3, rows=(), pads=()):
     materials = [Material(n, "ksPerPixel", bark, {"txDiffuse": f"{n}.dds"}) for n in ("cedar_bark", "oak_bark")]
     materials += [Material(n, "ksTree", leaf, {"txDiffuse": f"{n}.dds"}, alpha_test=True) for n in ("cedar_leaf", "leaf")]
     return materials, meshes
+
+
+def side_roads(road, dem, rows):
+    flat = {**PLAIN, "ksAmbient": 0.17, "ksDiffuse": 0.17}
+    return [Material(n, "ksPerPixel", flat, {"txDiffuse": f"{n}.dds"}) for n in ("gravel", "lane")], sideroad.meshes(road, dem, rows)
 
 
 def rails(road, dem, rows=()):
@@ -400,7 +405,7 @@ def objects(road, rows):
             groups.setdefault(material, []).append(part)
     for material, part in street.wires(road, rows).items():
         groups.setdefault(material, []).append(part)
-    names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT"}
+    names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE", "concrete": "1WALL_KERB", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT"}
     meshes = [m for k, parts in groups.items() for m in scenery.merge(names.get(k, f"OBJ_{k}"), k, parts)]
     paint = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0.2, "ksSpecularEXP": 30}
     materials = []

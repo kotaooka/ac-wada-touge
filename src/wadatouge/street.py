@@ -5,7 +5,7 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
 from .grid import ORIGIN
-from .landmarks import box, quad, stand
+from .landmarks import box, disc, quad, stand
 from .mesh import to_track
 from .roadside import outward
 from .scenery import join, tube
@@ -51,6 +51,26 @@ def strip(path, low, high):
     return q, uv.reshape(-1, 2), normal, t
 
 
+def pipe(path, radius, sides=6):
+    path = np.asarray(path, float)
+    way = np.gradient(path, axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    side = np.cross(way, [0.0, 1.0, 0.0])
+    side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-6)
+    up = np.cross(side, way)
+    a = np.linspace(0, 2 * np.pi, sides + 1)
+    n = np.cos(a)[None, :, None] * side[:, None] + np.sin(a)[None, :, None] * up[:, None]
+    p = path[:, None] + n * radius
+    i = np.arange(p.shape[0] * p.shape[1]).reshape(p.shape[:2])
+    q = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    t = np.concatenate([np.c_[q[0], q[1], q[2]], np.c_[q[0], q[2], q[3]]])
+    flat, normal = p.reshape(-1, 3), n.reshape(-1, 3)
+    face = np.cross(flat[t[:, 1]] - flat[t[:, 0]], flat[t[:, 2]] - flat[t[:, 0]])
+    turn = (face * normal[t].mean(1)).sum(1) < 0
+    t[turn] = t[turn][:, ::-1]
+    return flat, np.tile([0.5, 0.5], (len(flat), 1)), normal, t
+
+
 def towards(part, way):
     p, uv, n, t = part
     if (n * way).sum(1).mean() < 0:
@@ -84,9 +104,10 @@ def carve(road, rows, points):
             continue
         height = numbers(row)[0]
         near = (d < 15) & (road.s[i] >= row["start"]) & (road.s[i] <= row["end"]) & ((shift > 0) == (row["side"] == "left"))
-        near &= (beyond > 0.02) & (beyond < GAP + BATTER * height + CAP)
-        limit = level + np.clip((beyond - GAP) / BATTER, 0, height) - 0.2
-        out[near, 2] = np.minimum(out[near, 2], np.maximum(limit[near], level[near] - 0.02 - 0.18 * (beyond[near] > GAP)))
+        band = GAP + BATTER * height + CAP
+        under, behind = near & (beyond > 0.1) & (beyond < band), near & (beyond >= band) & (beyond < band + 1.5)
+        out[under, 2] = np.minimum(out[under, 2], level[under] - 0.03 - 0.27 * (beyond[under] > GAP))
+        out[behind, 2] = np.minimum(out[behind, 2], level[behind] + height - 0.05)
     return out
 
 
@@ -100,14 +121,14 @@ def fence(road, side, start, end, high=1.2, base=0.0, gap=GAP, origin=ORIGIN):
     for d in np.arange(s[0], s[-1], 2.0):
         foot = np.array([np.interp(d, s, path[:, j]) for j in range(3)])
         posts.append(tube([foot + low - up * 0.3, foot + top], [0.025, 0.025], 6))
-    rails = [tube(path + e, np.full(len(path), 0.018), 5) for e in (low + up * 0.04, top)]
+    rails = [pipe(path + e, 0.018, 5) for e in (low + up * 0.04, top)]
     return {"chain": mesh, "steel": join([*posts, *rails])}
 
 
 def bridge_rail(road, side, start, end, colour, high=1.0, origin=ORIGIN):
     path, _, s = line(road, side, start, end, 0.2, origin)
     up = np.array([0.0, 1.0, 0.0])
-    parts = [tube(path + up * high * k, np.full(len(path), r), 8) for k, r in ((1.0, 0.06), (0.66, 0.035), (0.34, 0.035))]
+    parts = [pipe(path + up * high * k, r, 8) for k, r in ((1.0, 0.06), (0.66, 0.035), (0.34, 0.035))]
     for d in np.linspace(s[0], s[-1], max(int((s[-1] - s[0]) / 2.0) + 1, 2)):
         foot = np.array([np.interp(d, s, path[:, j]) for j in range(3)])
         parts.append(tube([foot - up * 0.3, foot + up * high], [0.055, 0.055], 8))
@@ -122,7 +143,7 @@ def pole(road, s, side, style="concrete", gap=0.6, origin=ORIGIN):
     steel = [box(foot + up * 7.6, facing, (1.5, 0.08, 0.08)), box(foot + up * 6.55, facing, (0.3, 0.06, 0.06))]
     if "lamp" in style:
         arm = [foot + up * 4.6, foot + up * 5.0 + facing * 0.25, foot + up * 5.2 + facing * 0.8]
-        steel.append(tube(arm, [0.022] * 3, 6))
+        steel.append(pipe(arm, 0.022))
         made["whiteboard"] = box(foot + up * 5.1 + facing * 1.05, facing, (0.6, 0.1, 0.2))
     return {**made, "steel": join(steel)}
 
@@ -140,7 +161,7 @@ def wires(road, rows, origin=ORIGIN):
             side = [f * reach * (1 if r["side"] == a["side"] else -1) for (_, f), r in zip(ends, (a, b))]
             p, q = (foot + up * high + e for (foot, _), e in zip(ends, side))
             sag = 0.018 * np.linalg.norm(q - p)
-            parts.append(tube(p * (1 - t) + q * t - up * sag * 4 * t * (1 - t), np.full(13, 0.012), 4))
+            parts.append(pipe(p * (1 - t) + q * t - up * sag * 4 * t * (1 - t), 0.012, 4))
     return {"wire": join(parts)} if parts else {}
 
 
@@ -167,10 +188,17 @@ def board(road, s, side, picture, wide=0.45, high=1.5, low=0.5, gap=0.6, face="u
     up = np.array([0.0, 1.0, 0.0])
     a, b = foot - right * wide / 2 + look * 0.04, foot + right * wide / 2 + look * 0.04
     corners = [a + up * low, b + up * low, b + up * (low + high), a + up * (low + high)]
+    if picture.startswith("diamond"):
+        middle = sum(corners) / 4
+        half = wide / np.sqrt(2)
+        corners = [middle - up * half, middle + right * half, middle + up * half, middle - right * half]
     front = quad(corners, double=False)
     if front[2][0] @ look < 0:
         front = quad([corners[k] for k in (1, 0, 3, 2)], double=False)
     back = quad([c - look * 0.02 for c in (front[0][1], front[0][0], front[0][3], front[0][2])], double=False)
+    if picture.startswith("round"):
+        middle = sum(corners) / 4
+        front, back = disc(middle, look, wide / 2), disc(middle - look * 0.02, -look, wide / 2)
     legs = [0.0] if wide < 0.7 else [-wide * 0.38, wide * 0.38]
     posts = [tube([foot + right * x - up * 0.5, foot + right * x + up * (low + high)], [0.03, 0.03], 8) for x in legs]
     return {picture: front, "steel": join([*posts, back])}
@@ -180,7 +208,7 @@ def house(road, s, side, gap, wide, deep, high, colour="woodwall", roof="roofing
     foot, facing, _ = stand(road, s, side, gap + deep / 2, origin)
     along = np.cross([0.0, 1.0, 0.0], facing)
     up = np.array([0.0, 1.0, 0.0])
-    body = box(foot - up * 1.5, along, (wide, high + 1.5, deep))
+    body = box(foot - up * 4.0, along, (wide, high + 4.0, deep))
     ridge = foot + up * (high + deep * 0.22)
     slopes, ends = [], []
     for sign in (1, -1):
@@ -190,8 +218,10 @@ def house(road, s, side, gap, wide, deep, high, colour="woodwall", roof="roofing
         tip = foot + along * sign * wide / 2
         c = [tip - facing * deep / 2 + up * high, tip + facing * deep / 2 + up * high, tip + up * (high + deep * 0.22), tip + up * (high + deep * 0.22)]
         ends.append(gable(c[0], c[1], c[2]))
-    p, uv, n, t = body
-    return {colour: join([(p, uv / 2.0, n, t), *ends]), roof: join(slopes)}
+    p, _, n, t = body
+    across = np.where(abs(n @ along)[:, None] > 0.5, (p - foot) @ facing[:, None] + deep / 2, (p - foot) @ along[:, None] + wide / 2)
+    uv = np.c_[across / 3.6, -(p[:, 1] - foot[1]) / 2.7]
+    return {colour: join([(p, uv, n, t), *ends]), roof: join(slopes)}
 
 
 def gable(a, b, c):
@@ -201,11 +231,46 @@ def gable(a, b, c):
     return join([(p, uv, np.tile(n, (3, 1)), np.array([[0, 1, 2]])), (p, uv, np.tile(-n, (3, 1)), np.array([[0, 2, 1]]))])
 
 
+def in_house(road, rows, spots, margin=1.2):
+    out = np.zeros(len(spots), bool)
+    _, j = cKDTree(road.centre).query(spots)
+    for row in rows:
+        if row["kind"] == "clearing":
+            edge, n, _ = outward(road, row["side"])
+            away = ((np.asarray(spots) - edge[j]) * n[j]).sum(1)
+            out |= (road.s[j] >= row["start"]) & (road.s[j] <= row["end"]) & (away > 0) & (away < numbers(row, 20.0)[0])
+        if row["kind"] != "house":
+            continue
+        gap, wide, deep = numbers(row, 1.5, 8.0, 5.0)[:3]
+        i = int(np.argmin(abs(road.s - row["start"])))
+        edge, n, _ = outward(road, row["side"])
+        d = np.asarray(spots) - (edge[i] + n[i] * (gap + deep / 2))
+        out |= (abs(d @ n[i]) < deep / 2 + margin) & (abs(d @ [-n[i, 1], n[i, 0]]) < wide / 2 + margin)
+    return out
+
+
+def rockfall(road, side, start, end, high=4.0, base=0.0, gap=GAP, net=True, origin=ORIGIN):
+    path, facing, s = line(road, side, start, end, gap, origin)
+    up = np.array([0.0, 1.0, 0.0])
+    made = {}
+    if net:
+        p, uv, n, t = strip(path, up * base, up * (base + high))
+        made["chain"] = join([(p, uv * TILE, n, t), (p, uv * TILE, -n, t[:, ::-1])])
+    steel = []
+    for d in np.arange(s[0], s[-1] + 0.1, 3.0):
+        foot, look = (np.array([np.interp(d, s, a[:, j]) for j in range(3)]) for a in (path, facing))
+        steel.append(box(foot - look * 0.09 + up * (base - 0.3), look, (0.14, high + 0.3, 0.14)))
+    steel += [pipe(path + up * (base + h), 0.011, 4) for h in np.arange(0.3, high + 0.01, 0.3)]
+    return {**made, "steel": join(steel)}
+
+
 def wall_parts(road, row):
     return {row["style"]: revetment(road, row["side"], row["start"], row["end"], numbers(row)[0])} if row.get("size") else {}
 
 
 def fence_parts(road, row):
+    if row["style"] in ("rockfall", "wires"):
+        return rockfall(road, row["side"], row["start"], row["end"], *numbers(row, 4.0, 0.0, GAP)[:3], net=row["style"] == "rockfall")
     return fence(road, row["side"], row["start"], row["end"], *numbers(row, 1.2, 0.0, GAP))
 
 

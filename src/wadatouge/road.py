@@ -153,7 +153,26 @@ def ease_jolts(z, step, limit=0.3, length=3.0, reach=2.0, speed=50 / 3.6):
     return np.where(weight > 0, z * (1 - weight) + smooth * weight, z)
 
 
-def extract_road(dem, line, rounds=6, across=17):
+def bridge_edge(line, edge, start, end):
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+    i, j = np.searchsorted(s, [start, end])
+    lead = 8
+    if i < lead or j + lead >= len(line):
+        raise ValueError(f"{start}-{end} m is too close to the end of the road")
+    a, b = edge[i], edge[j]
+    reach = np.hypot(*(b - a))
+    ways = [(edge[i] - edge[i - lead]), (edge[j + lead] - edge[j])]
+    p, q = (w / np.hypot(*w) * reach for w in ways)
+    t = np.linspace(0, 1, 4 * (j - i) + 1)[:, None]
+    curve = (2 * t**3 - 3 * t**2 + 1) * a + (t**3 - 2 * t**2 + t) * p + (3 * t**2 - 2 * t**3) * b + (t**3 - t**2) * q
+    along = np.r_[0, np.cumsum(np.hypot(*np.diff(curve, axis=0).T))]
+    u = np.linspace(0, along[-1], j - i + 1)
+    out = edge.copy()
+    out[i : j + 1] = np.c_[np.interp(u, along, curve[:, 0]), np.interp(u, along, curve[:, 1])]
+    return out
+
+
+def extract_road(dem, line, rounds=6, across=17, fixes=()):
     line = smooth_line(resample(np.asarray(line, float), STEP), 4)
     offsets = np.arange(-REACH, REACH + FINE / 2, FINE)
     for r in range(rounds):
@@ -175,8 +194,15 @@ def extract_road(dem, line, rounds=6, across=17):
     b = gaussian_filter1d(median_filter(fill(b, good), 7, mode="nearest"), 1.5, mode="nearest")
     n = left_normal(line)
     left, right = line + n * a[:, None], line + n * b[:, None]
+    before = left + right
+    for side, start, end in fixes:
+        if side == "left":
+            left = bridge_edge(line, left, start, end)
+        else:
+            right = bridge_edge(line, right, start, end)
+    line = line + (left + right - before) / 2
     f = np.linspace(0, 1, across)
-    inset = 0.15 / np.maximum(a - b, 1)
+    inset = 0.15 / np.maximum(np.hypot(*(left - right).T), 1)
     g = inset[:, None] + (1 - 2 * inset[:, None]) * f
     e = right[:, :1] * (1 - g) + left[:, :1] * g
     m = right[:, 1:] * (1 - g) + left[:, 1:] * g

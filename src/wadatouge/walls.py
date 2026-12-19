@@ -15,9 +15,32 @@ def blotch(seed, scale):
     return f / f.std()
 
 
-def mossed(base, seed, amount, colour=(62, 74, 34)):
-    k = np.clip(blotch(seed, (40, 18)) * 0.5 + blotch(seed + 1, 5) * 0.22 + amount, 0, 0.85)[..., None]
-    return base * (1 - k) + np.array(colour) * (0.75 + 0.5 * base.mean(-1, keepdims=True) / 128) * k
+def ramp(x, low, high):
+    t = np.clip((x - low) / (high - low), 0, 1)
+    return (t * t * (3 - 2 * t))[..., None]
+
+
+def mossed(base, seed, amount, colour=(58, 62, 40), where=None):
+    k = blotch(seed, (40, 18)) * 0.5 + blotch(seed + 1, 5) * 0.3 + blotch(seed + 2, 1.5) * 0.15 + amount
+    if where is not None:
+        k = k + where
+    k = 0.8 * ramp(k, 0.35, 1.3)
+    light = np.clip(base.mean(-1, keepdims=True) / max(base.mean(), 1), 0.4, 1.5)
+    return base * (1 - k) + np.array(colour) * (0.55 + 0.45 * light) * k
+
+
+def grimed(base, seed, amount=0.55, lichen=0.5):
+    runs = blotch(seed, (110, 5)) * 0.6 + blotch(seed + 1, (45, 22)) * 0.6 + blotch(seed + 2, 2) * 0.12
+    dark = amount * ramp(runs, -0.4, 1.5)
+    out = base * (1 - dark) + np.array([40, 40, 36]) * dark
+    spots = blotch(seed + 3, 2.2) * 0.7 + blotch(seed + 4, 30) * 0.5
+    pale = lichen * ramp(spots, 1.25, 1.7)
+    return out * (1 - pale) + np.array([138, 140, 130]) * pale
+
+
+def greyed(base, level, keep=0.2):
+    grey = base.mean(-1, keepdims=True)
+    return (grey + (base - grey) * keep) / base.mean() * level * np.array([1.01, 1.0, 0.96])
 
 
 def net(base, pitch=SIZE // 24):
@@ -37,9 +60,8 @@ def pictures(folder):
     rock = load(folder / "lichen_rock" / "Diffuse.jpg")
     litter = load(folder / "forest_leaves_04" / "Diffuse.jpg")
     stone = load(folder / "mossy_stone_wall" / "Diffuse.jpg")
-    streak = np.clip(blotch(3, (90, 6)) * 0.12, -0.25, 0.25)[..., None]
-    grey = concrete / concrete.mean() * 112 * (1 - np.abs(streak))
-    mortar = mossed(grey * 1.08, 11, 0.02, (70, 74, 52))
+    grey = grimed(greyed(concrete, 92), 3)
+    mortar = mossed(grimed(greyed(concrete, 84), 13, 0.65, 0.3), 11, -0.1)
     beam = np.zeros((SIZE, SIZE), bool)
     wide = SIZE // 9
     beam[:wide] = beam[:, :wide] = beam[SIZE // 2 : SIZE // 2 + wide] = beam[:, SIZE // 2 : SIZE // 2 + wide] = True
@@ -47,14 +69,50 @@ def pictures(folder):
     shade = np.clip(np.roll(beam, (26, 14), (0, 1)).astype(np.float32) - beam, 0, 1)
     inner = net(litter * 0.5 + rock * 0.45) * (1 - 0.5 * gaussian_filter(shade, 6, mode="wrap")[..., None])
     made = {
-        "blocks": mossed(blocks(), 61, 0.0),
-        "masonry": mossed(stone * 0.95, 21, 0.22),
-        "concrete": mossed(grey, 31, 0.12),
+        "blocks": mossed(grimed(blocks(), 63, 0.5, 0.75), 61, -0.1, where=joints()),
+        "masonry": mossed(grimed(greyed(stone, 66, 0.4), 23, 0.35, 0.5), 21, 0.1),
+        "concrete": mossed(grey, 31, -0.05),
         "mortar": mortar,
         "net": net(mossed(rock * 0.55 + grey * 0.5, 41, 0.1)),
         "frame": mossed(grey, 51, 0.1) * soft + inner * (1 - soft),
     }
     return {k: Image.fromarray(np.clip(v, 0, 255).astype(np.uint8)) for k, v in made.items()}
+
+
+def rusted(base, seed, amount):
+    shape = base.shape[:2]
+    rng = np.random.default_rng(seed)
+    f = gaussian_filter(rng.standard_normal(shape), (26, 5), mode="wrap")
+    g = gaussian_filter(rng.standard_normal(shape), 2, mode="wrap")
+    k = amount * ramp(f / f.std() + 0.5 * g / g.std(), 0.7, 2.0)
+    return base * (1 - k) + np.array([98, 62, 40]) * k
+
+
+def weathered_rail(seed=5, shape=(256, 1024)):
+    rng = np.random.default_rng(seed)
+
+    def cloud(scale):
+        f = gaussian_filter(rng.standard_normal(shape), scale, mode="wrap")
+        return f / f.std()
+
+    down = np.linspace(0, 1, shape[0])[:, None]
+    base = np.array([168, 168, 160]) * (1 + 0.04 * cloud((2, 14)) - 0.1 * down)[..., None]
+    drip = 0.6 * ramp(cloud((60, 2.5)) + 0.6 * cloud((8, 20)) + 0.8 * down, 0.5, 2.3)
+    out = base * (1 - drip) + np.array([66, 68, 58]) * drip
+    algae = 0.65 * ramp(cloud((6, 24)) * 0.7 + cloud(2) * 0.3 + 1.4 * down, 1.3, 2.4)
+    out = out * (1 - algae) + np.array([72, 80, 52]) * algae
+    return Image.fromarray(np.clip(rusted(out, seed + 1, 0.45), 0, 255).astype(np.uint8))
+
+
+def with_window(base):
+    image = picture(base)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((150, 140, 362, 320), fill=(120, 118, 110))
+    for x in (160, 260):
+        draw.rectangle((x, 150, x + 92, 310), fill=(38, 46, 52))
+        draw.polygon([(x + 10, 310), (x + 60, 150), (x + 80, 150), (x + 30, 310)], fill=(52, 62, 68))
+    draw.rectangle((140, 124, 372, 138), fill=(70, 66, 60))
+    return image
 
 
 def blocks():
@@ -66,7 +124,13 @@ def blocks():
     shade = np.random.default_rng(71).uniform(0.78, 1.12, (across, across))[iu % across, iv % across]
     lift = 0.35 + 0.65 * np.clip(near / 0.09, 0, 1)
     face = shade * lift * (1 + 0.06 * blotch(72, 3) + 0.06 * blotch(73, 14))
-    return np.array([104, 102, 95]) * face[..., None]
+    return np.array([80, 79, 74]) * face[..., None]
+
+
+def joints():
+    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE * 6
+    near = np.minimum.reduce([(x + y) % 1, 1 - (x + y) % 1, (x - y) % 1, 1 - (x - y) % 1])
+    return 0.9 * np.clip(1 - near / 0.1, 0, 1)
 
 
 def chain(size=256, pitch=32):
@@ -76,6 +140,54 @@ def chain(size=256, pitch=32):
         draw.line([(c, 0), (c + size * 2, size * 2)], fill=(120, 124, 122, 255), width=5)
         draw.line([(c, size * 2), (c + size * 2, 0)], fill=(120, 124, 122, 255), width=5)
     return image.resize((size, size), Image.BOX)
+
+
+def aged(image, seed):
+    a = np.asarray(image.convert("RGB").resize((256, 256), Image.LANCZOS)).astype(float)
+    a = a * 0.86 + a.mean(-1, keepdims=True) * 0.1
+    runs = np.clip(grain(seed, (256, 256), (1, 1, 1), (40, 3), 0.1), 0.55, 1.03)
+    return picture(rusted(a * runs, seed + 2, 0.4))
+
+
+def road_signs(font):
+    yellow, black, white, blue = (226, 178, 30), (26, 26, 26), (224, 224, 216), (30, 74, 140)
+
+    def blank(colour, size=(512, 512)):
+        image = Image.new("RGB", size, colour)
+        return image, ImageDraw.Draw(image)
+
+    def words(lines, back, ink, size=(512, 512)):
+        image, draw = blank(back, size)
+        high = size[1] / len(lines)
+        for i, text in enumerate(lines):
+            fit = ImageFont.truetype(font, int(min(high * 0.78, size[0] * 0.92 / max(len(text), 1))))
+            draw.text((size[0] / 2, high * (i + 0.5)), text, font=fit, fill=ink, anchor="mm")
+        draw.rectangle((4, 4, size[0] - 5, size[1] - 5), outline=ink, width=6)
+        return image
+
+    def upright(path):
+        image, draw = blank(yellow, (724, 724))
+        draw.polygon([(362, 14), (710, 362), (362, 710), (14, 362)], outline=black, width=12)
+        draw.line(path, fill=black, width=52, joint="curve")
+        (x, y), (u, v) = path[-1], path[-2]
+        d = np.array([x - u, y - v]) / np.hypot(x - u, y - v)
+        side = np.array([-d[1], d[0]])
+        tip = np.array([x, y], float)
+        draw.polygon([tuple(tip + d * 90), tuple(tip + side * 72), tuple(tip - side * 72)], fill=black)
+        return image.rotate(-45, expand=False, fillcolor=yellow).crop((106, 106, 618, 618))
+
+    bend = [(380, 560), (380, 420), (300, 340), (270, 310)]
+    made = {
+        "narrow": words(["注意", "幅員狭小", "2t車以上", "通行困難"], white, (176, 30, 34)),
+        "warning": words(list("落石注意"), yellow, black),
+        "slip": words(["スリップ", "注意"], white, (176, 30, 34)),
+        "whitetext": words(["林道", "通行注意"], white, black),
+        "bluetext": words(["陣馬街道"], blue, white),
+        "diamond_left": upright(bend),
+        "diamond_right": upright([(724 - x, y) for x, y in bend]),
+        "round_red": blank((184, 36, 40))[0],
+    }
+    return {k: aged(v, 90 + 5 * i) for i, (k, v) in enumerate(made.items())}
 
 
 def signs(font):
@@ -177,7 +289,12 @@ def summit_pictures(font):
     boards[:, ::40] *= 0.4
     tin = grain(67, (512, 512), (126, 130, 130), (50, 3), 0.07)
     tin *= (0.78 + 0.3 * np.sin(np.arange(512) / 512 * 2 * np.pi * 24))[None, :, None]
-    plaster = grain(68, (512, 512), (186, 180, 166), (40, 20), 0.05)
+    tin = rusted(tin, 81, 0.75)
+    plaster = grain(68, (512, 512), (178, 172, 158), (40, 20), 0.05)
+    runs = grain(69, (512, 512), (1, 1, 1), (60, 3), 0.11)
+    plaster *= np.clip(1 + (runs - 1) * 0.5, 0.75, 1.02)
+    boards = boards * 0.85 + boards.mean(-1, keepdims=True) * 0.25 * np.clip(grain(70, (512, 512), (1, 1, 1), (50, 4), 0.3), 0, 2)
+    homes = {"whitehouse": with_window(plaster), "woodhouse": with_window(boards * 1.25)}
     plain = Image.new("RGB", (64, 64), (222, 222, 216))
     board = picture(grain(61, (128, 1024), (206, 172, 40), (10, 30), 0.06))
     draw = ImageDraw.Draw(board)
@@ -203,4 +320,4 @@ def summit_pictures(font):
     info, notice = info.resize((512, 512)), notice.resize((512, 512))
     return {"wood": picture(planks), "roofing": picture(roof), "granite": picture(granite), "bluewall": picture(blue), "redroof": picture(red), "teawindow": window,
             "teasign": tea, "nobori": flag, "stele": stele, "stump": picture(stump), "toiletdoor": door, "manhole": lid, "whiteboard": plain, "woodwall": picture(boards), "greywall": picture(tin), "whitewall": picture(plaster),
-            "passboard": board, "roadinfo": info, "notice": notice}
+            **homes, "passboard": board, "roadinfo": info, "notice": notice}

@@ -8,7 +8,7 @@ from .mesh import to_track
 from .roadside import outward
 from .scenery import join, tube
 
-KINDS = ("wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house")
+KINDS = ("wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "edge", "clearing")
 
 
 def load(path):
@@ -17,6 +17,10 @@ def load(path):
     for row in rows:
         row["start"], row["end"] = float(row["start"]), float(row["end"])
     return rows
+
+
+def edge_fixes(rows):
+    return [(r["side"], r["start"], r["end"]) for r in rows if r["kind"] == "edge"]
 
 
 def wall_style(rows, s, left):

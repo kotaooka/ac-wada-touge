@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from wadatouge.grid import Raster
-from wadatouge.road import calm_surface, ease_jolts, extract_road
+from wadatouge.road import bridge_edge, calm_surface, ease_jolts, extract_road
 
 CELL = 0.25
 
@@ -106,3 +106,15 @@ def test_a_lone_hump_is_eased_and_the_rest_is_left_alone():
     assert jolt.max() < 0.2
     assert np.array_equal(eased[s < 120], z[s < 120]) and np.array_equal(eased[s > 180], z[s > 180])
     assert np.abs(eased - slope).max() < 0.09
+
+
+def test_a_yard_beside_the_road_is_cut_off_where_told():
+    dem, line, *_ = synthetic(5.0, 0.0)
+    plain = extract_road(dem, line)
+    i, j = 80, 120
+    swollen = plain.left.copy()
+    way = (plain.left - plain.right) / plain.width[:, None]
+    swollen[i:j] += way[i:j] * 3 * np.sin(np.linspace(0, np.pi, j - i))[:, None]
+    mended = bridge_edge(plain.centre, swollen, plain.s[i] - 2, plain.s[j] + 2)
+    assert np.hypot(*(mended - plain.left).T).max() < 0.3
+    assert np.hypot(*(swollen - plain.left).T).max() > 2.5

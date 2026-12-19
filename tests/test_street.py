@@ -20,10 +20,13 @@ def everything(road):
     return {
         "wall": {"blocks": street.revetment(road, "left", 40, 80, 3.0, ZERO)},
         "fence": street.fence(road, "right", 40, 80, origin=ZERO),
+        "rockfall": street.rockfall(road, "left", 85, 110, 4.0, 1.0, origin=ZERO),
         "railing": street.bridge_rail(road, "right", 90, 100, "blue", origin=ZERO),
         "pole": street.pole(road, 60, "left", "wood lamp", origin=ZERO),
         "drum": street.drum(road, 60, "right", origin=ZERO),
         "board": street.board(road, 60, "right", "notice", 1.5, 1.0, 0.8, 1.4, origin=ZERO),
+        "diamond": street.board(road, 70, "right", "diamond_left", 0.5, 0.6, 1.8, 0.8, origin=ZERO),
+        "round": street.board(road, 80, "left", "round_red", 0.6, 0.6, 1.8, 0.8, "down", origin=ZERO),
         "house": street.house(road, 120, "left", 1.5, 8, 5, 3, origin=ZERO),
     }
 
@@ -58,8 +61,8 @@ def test_a_wall_is_as_high_as_written_and_the_ground_stays_behind_it(road):
     gaps = np.array([0.2, 0.5, 0.9, 1.3, 4.0])
     hill = np.c_[road.left[i] + way * gaps[:, None], np.full(5, road.heights[i].mean() + 5)]
     cut = street.carve(road, [row], hill)
-    face = road.heights[i].mean() + np.clip((gaps - street.GAP) / street.BATTER, 0, 3)
-    assert (cut[:4, 2] <= face[:4] + 0.05).all() and cut[4, 2] == hill[4, 2]
+    level = road.heights[i].mean()
+    assert (cut[:4, 2] < level).all() and cut[4, 2] == hill[4, 2]
     assert np.array_equal(street.carve(road, [row | {"side": "right"}], hill), hill)
 
 
@@ -69,3 +72,10 @@ def test_wires_join_near_poles_only(road):
     reach = np.hypot(road.centre[:, None, 0] - p[:, 0], road.centre[:, None, 1] + p[:, 2]).argmin(0)
     assert road.s[reach].min() > 15 and road.s[reach].max() < 65
     assert street.wires(road, rows[2:], ZERO) == {}
+
+
+def test_trees_inside_a_house_are_found(road):
+    row = {"kind": "house", "start": 120, "end": 120, "side": "left", "size": "1.5;8;5;3"}
+    i = np.argmin(abs(road.s - 120))
+    way = (road.left[i] - road.right[i]) / road.width[i]
+    assert street.in_house(road, [row], [road.left[i] + way * 4, road.right[i] - way * 4]).tolist() == [True, False]
