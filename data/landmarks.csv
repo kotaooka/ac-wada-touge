@@ -1,0 +1,24 @@
+kind,start,end,side,style,certainty,evidence
+wall,150,235,left,masonry,確認,BE-PAL 2022-01-23 archives/200883「最後の左ヘアピン」／Mapillary 358781882445732 (tmogi21a CC BY-SA)
+wall,285,322,right,mortar,目視,動画 psLmf1pOa80 560-564 秒を目で見た
+wall,565,765,left,frame,確認,BE-PAL 同「右ヘアピン」／動画 464-496 秒を目で見た
+wall,785,855,left,net,目視,動画 440-456 秒を目で見た
+wall,880,1012,left,masonry,目視,動画 400-432 秒を目で見た
+wall,1215,1270,right,concrete,目視,動画 348-356 秒を目で見た
+wall,1400,1455,right,net,目視,動画 316-324 秒を目で見た
+wall,1640,1710,left,net,目視,動画 272-280 秒を目で見た
+wall,1845,1930,left,masonry,推定位置,動画 240-252 秒を目で見た。位置は前後 50 m ほどずれうる
+wall,2055,2215,left,concrete,推定位置,動画 196-220 秒を目で見た。位置は前後 50 m ほどずれうる
+wall,2350,2430,left,net,推定位置,動画 164-180 秒を目で見た。位置は前後 50 m ほどずれうる
+wall,2870,2905,left,masonry,推定位置,動画 92-96 秒を目で見た。位置は前後 50 m ほどずれうる
+wall,3110,3140,left,concrete,推定位置,動画 56-60 秒を目で見た。位置は前後 50 m ほどずれうる
+wall,3180,3230,left,masonry,推定位置,動画 40-52 秒を目で見た。位置は前後 50 m ほどずれうる
+wall,3270,3325,left,masonry,推定位置,動画 20-28 秒を目で見た。位置は前後 50 m ほどずれうる
+mirror,206,206,left,orange,確認,動画 578-580 秒を目で見た／Mapillary 358781882445732 付近
+mirror,1477,1477,right,orange,目視,動画 312 秒を目で見た
+mirror,1871,1871,right,orange,推定位置,動画 248 秒を目で見た
+mirror,2240,2240,right,orange,推定位置,動画 192 秒を目で見た
+mirror,2425,2425,right,orange,推定位置,動画 164 秒を目で見た
+gate,3400,3400,both,banner,推定位置,BE-PAL 同「例の地獄のゲート」。ふもとにあることだけ確認
+grate,2700,2700,both,steel,推定位置,BE-PAL 同「グレーチング」。実在は確認、位置は不明
+sign,1700,1700,right,trail,推定位置,BE-PAL 同「距離標示」に和田峠まで 1.7 km とある

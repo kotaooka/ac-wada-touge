@@ -11,8 +11,8 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
+from . import landmarks, roadside, scenery, walls
 from . import paint as painting
-from . import roadside, scenery
 from .grid import ORIGIN
 from .kn5 import Material, Mesh
 from .mesh import road_meshes, split_by_chunk, to_track
@@ -95,7 +95,12 @@ def asset_textures(assets, branches):
     rust = gaussian_filter(rng.normal(0, 1, (256, 1024)), (9, 5), mode="wrap")
     metal, rust = metal / metal.std(), np.clip(rust / rust.std() - 1.2, 0, 1)
     drip = np.linspace(0.92, 1.06, 256)[:, None]
-    steel = (np.array([168, 166, 158]) * (drip + 0.05 * metal)[..., None]) * (1 - 0.4 * rust[..., None]) + np.array([92, 66, 44]) * 0.4 * rust[..., None]
+    steel = (np.array([176, 168, 140]) * (drip + 0.05 * metal)[..., None]) * (1 - 0.6 * rust[..., None]) + np.array([92, 66, 44]) * 0.6 * rust[..., None]
+    for name, picture in {**walls.pictures(ph), **walls.signs("C:/Windows/Fonts/meiryob.ttc")}.items():
+        out[f"{name}.dds"] = dds(picture)
+    out["grate.dds"] = dds(walls.steel_grate())
+    for name, colour in (("orange", (205, 84, 22)), ("steel", (128, 126, 120)), ("wood", (112, 70, 44)), ("mirror", (150, 168, 180))):
+        out[f"{name}.dds"] = dds(Image.new("RGB", (16, 16), colour))
     out["rail.dds"] = dds(Image.fromarray(np.clip(steel, 0, 255).astype(np.uint8)))
     for name, cells in (("fern", "fern_02"),):
         out[f"{name}.dds"] = dds(plant_picture(ph / cells), cutout=0.4)
@@ -140,7 +145,7 @@ def field_tangent(road):
     return t / np.linalg.norm(t, axis=1, keepdims=True)
 
 
-def ground(road, dem, points, tris, cache):
+def ground(road, dem, points, tris, cache, rows=()):
     materials, meshes, jobs = [], [], {}
     origin = ORIGIN
     for mesh in road_meshes(road, origin, length=100):
@@ -157,12 +162,22 @@ def ground(road, dem, points, tris, cache):
     cut = track[tris]
     face = np.cross(cut[:, 1] - cut[:, 0], cut[:, 2] - cut[:, 0])
     face /= np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-9)
-    cliff = near & (face[:, 1] < 0.56) & (d < road.width[i] / 2 + 14)
-    for chunk, used, local in split_by_chunk(points, tris[cliff], (road.s[i[cliff]] // 100).astype(int)):
-        _, j = cKDTree(road.centre).query(points[used][:, :2])
-        along = road.s[j] + ((points[used][:, :2] - road.centre[j]) * field_tangent(road)[j]).sum(1)
-        uv = np.c_[along / 3.0, -points[used][:, 2] / 3.0]
-        meshes.append(Mesh(f"1GROUND_CLIFF_{chunk:02d}_{len(meshes):03d}", track[used], uv, local, "cliff", normal=whole[used]))
+    middle = points[:, :2][tris].mean(1)
+    offset = middle - road.centre[i]
+    lean = field_tangent(road)[i]
+    style = landmarks.wall_style(rows, road.s[i], lean[:, 0] * offset[:, 1] - lean[:, 1] * offset[:, 0] > 0)
+    beyond = d - road.width[i] / 2
+    rise = points[:, 2][tris].mean(1) - road.heights[i].mean(1)
+    built = near & (style != "cliff") & (face[:, 1] < 0.8) & (beyond < 9) & (rise > -0.1) & (rise < 7)
+    style[~built] = "cliff"
+    cliff = built | (near & (face[:, 1] < 0.56) & (beyond < 14))
+    for kind in np.unique(style[cliff]):
+        chosen = cliff & (style == kind)
+        for chunk, used, local in split_by_chunk(points, tris[chosen], (road.s[i[chosen]] // 100).astype(int)):
+            _, j = cKDTree(road.centre).query(points[used][:, :2])
+            along = road.s[j] + ((points[used][:, :2] - road.centre[j]) * field_tangent(road)[j]).sum(1)
+            uv = np.c_[along / walls.METRES, -points[used][:, 2] / walls.METRES]
+            meshes.append(Mesh(f"1GROUND_{kind.upper()}_{chunk:02d}_{len(meshes):03d}", track[used], uv, local, str(kind), normal=whole[used]))
     near &= ~cliff
     far = ~near & ~cliff
     for key, used, local in by_tile(points, tris[near], tile_keys(points[tris[near]].mean(1))):
@@ -172,6 +187,8 @@ def ground(road, dem, points, tris, cache):
     for _, used, local in split_by_chunk(points, tris[far], (road.s[i[far]] // 300).astype(int)):
         meshes.append(Mesh(f"FAR_{len(meshes):03d}", track[used], track[used][:, [0, 2]] / 6, local, "far", normal=whole[used]))
     materials.append(Material("cliff", "ksPerPixelNM", {**PLAIN, "ksAmbient": 0.24, "ksDiffuse": 0.24}, {"txDiffuse": "cliff.dds", "txNormal": "cliff_nm.dds"}))
+    stone = {**PLAIN, "ksAmbient": 0.27, "ksDiffuse": 0.27}
+    materials += [Material(k, "ksPerPixel", stone, {"txDiffuse": f"{k}.dds"}) for k in ("masonry", "concrete", "mortar", "net", "frame")]
     materials.append(Material("far", "ksPerPixel", {**PLAIN, "ksAmbient": 0.16, "ksDiffuse": 0.14}, {"txDiffuse": "needles.dds"}))
     for key, on_road in jobs.items():
         tag = f"{key[0]}_{key[1]}"
@@ -333,6 +350,34 @@ def undergrowth(road, dem, assets, seed=21, per_metre=0.33):
     meshes = [m for (kind, c), parts in groups.items() for m in scenery.merge(f"PLANT_{kind}_{c}", kind, parts, lod_out=70.0)]
     leaf = {**PLAIN, "ksAmbient": 0.32, "ksDiffuse": 0.24, "ksSpecular": 0, "ksAlphaRef": 0.4}
     return [Material(k, "ksTree", leaf, {"txDiffuse": f"{k}.dds"}, alpha_test=True) for k in kinds], meshes
+
+
+def objects(road, rows):
+    groups = {}
+    for row in rows:
+        if row["kind"] == "mirror":
+            made = landmarks.mirror(road, row["start"], row["side"])
+        elif row["kind"] == "gate":
+            made = landmarks.gate(road, row["start"])
+        elif row["kind"] == "sign":
+            made = landmarks.trail_sign(road, row["start"], row["side"])
+        elif row["kind"] == "grate":
+            made = {"grate": landmarks.grate(road, row["start"])}
+        else:
+            continue
+        for material, part in made.items():
+            groups.setdefault(material, []).append(part)
+    names = {"grate": "1GRATE", "orange": "1WALL_POLE", "steel": "1WALL_GATE"}
+    meshes = [m for k, parts in groups.items() for m in scenery.merge(names.get(k, f"OBJ_{k}"), k, parts)]
+    paint = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0.2, "ksSpecularEXP": 30}
+    materials = []
+    for k in groups:
+        if k == "mirror":
+            values = {**paint, "ksSpecular": 0.6, "ksSpecularEXP": 200, "fresnelC": 0.75, "fresnelEXP": 1, "fresnelMaxLevel": 0.9, "isAdditive": 0}
+            materials.append(Material(k, "ksPerPixelReflection", values, {"txDiffuse": "mirror.dds"}))
+        else:
+            materials.append(Material(k, "ksPerPixel", paint, {"txDiffuse": f"{k}.dds"}))
+    return materials, meshes
 
 
 EXTENSION = """[ABOUT]

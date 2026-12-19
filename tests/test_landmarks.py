@@ -1,0 +1,47 @@
+import numpy as np
+import pytest
+from test_road import synthetic
+
+from wadatouge.landmarks import KINDS, grate, load, mirror, wall_style
+from wadatouge.road import extract_road
+
+
+@pytest.fixture(scope="module")
+def road():
+    dem, line, *_ = synthetic(4.0, 0.0)
+    return extract_road(dem, line)
+
+
+def test_every_landmark_says_how_it_is_known():
+    rows = load("data/landmarks.csv")
+    assert len(rows) > 20
+    for row in rows:
+        assert row["kind"] in KINDS and row["evidence"] and row["certainty"] in ("確認", "目視", "推定位置")
+        assert 0 <= row["start"] <= row["end"] <= 3560
+
+
+def test_wall_style_depends_on_place_and_side():
+    rows = [{"kind": "wall", "start": 10, "end": 20, "side": "left", "style": "net"}]
+    s, left = np.array([15, 15, 25]), np.array([True, False, True])
+    assert wall_style(rows, s, left).tolist() == ["net", "cliff", "cliff"]
+
+
+def test_mirror_stands_off_the_road(road):
+    parts = mirror(road, 100, "left", origin=(0.0, 0.0))
+    p = np.concatenate([q[0] for q in parts.values()])
+    low = p[p[:, 1] < road.heights.max() + 1]
+    gap = [np.hypot(road.centre[:, 0] - x, road.centre[:, 1] + z).min() for x, _, z in low]
+    i = np.argmin(abs(road.s - 100))
+    assert min(gap) > road.width[i] / 2
+
+
+def test_grate_covers_the_road_without_a_bump(road):
+    p = grate(road, 100, origin=(0.0, 0.0))[0]
+    i = np.argmin(abs(road.s - 100))
+    f = np.linspace(0, 1, 41)
+    near = slice(i - 2, i + 3)
+    xy, z = road.position(f)[near].reshape(-1, 2), road.surface(f)[near].ravel()
+    plane = np.linalg.lstsq(np.c_[xy, np.ones(len(xy))], z, rcond=None)[0]
+    above = p[:, 1] - np.c_[p[:, 0], -p[:, 2], np.ones(len(p))] @ plane
+    assert np.abs(above).max() < 0.02
+    assert np.ptp(np.hypot(p[:, 0] - p[0, 0], p[:, 2] - p[0, 2])) > 0.9 * road.width[i]
