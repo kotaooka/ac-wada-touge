@@ -9,6 +9,7 @@ from .scenery import cylinder, join, tube
 from .signs import UP, sheet
 from .street import pipe
 from .summit import (
+    GATE_AT,
     HOUSE,
     MONUMENT,
     OUTLINE,
@@ -246,6 +247,10 @@ def climb():
     return np.c_[-1.6 - 0.1 * (y - 14.2), y, rise]
 
 
+def open_ground(road):
+    return world(road, np.array([(-9, -3.6), (6, -4.6), (16, -6.0), (42, -3.0), (42, 24), (12, 19), (-3, 13), (-9, 6)]))
+
+
 def stairs_clear(road):
     way, side = climb()[:, :2], np.array([1.5, 0.0])
     return world(road, np.vstack([way + side, way[::-1] - side]))
@@ -336,7 +341,18 @@ def surroundings(road, origin=ORIGIN):
     corners = [tip + right * a * 0.36 + UP * b * 0.36 for a, b in ((0, -1), (1, 0), (0, 1), (-1, 0))]
     uv = [(0.5, 1), (1, 0.5), (0.5, 0), (0, 0.5)]
     mark = {"rindo": quad(corners, uv=uv, double=False), "steel": [tube([foot - UP * 0.4, foot + UP * 2.3], [0.03, 0.03], 8), box(foot + UP * 1.28, right, (0.5, 0.14, 0.02))]}
+    i = int(np.argmin(abs(road.s + GATE_AT)))
+    way = road.centre[i + 8] - road.centre[i]
+    way = way / np.hypot(*way)
+    across, cones = np.array([-way[1], way[0]]), []
+    feet = to_track(np.c_[[road.centre[i] + way * 0.9 + across * x for x in (-2.3, 2.3)], [road.heights[i].mean()] * 2], origin)
+    for p in feet:
+        cones += [box(p, [1, 0, 0], (0.38, 0.035, 0.38)), tube([p + UP * 0.03, p + UP * 0.7], [0.135, 0.025], 14)]
+    cuts = np.linspace(0, 1, 13)[:, None]
+    bar = feet[0] * (1 - cuts) + feet[1] * cuts + UP * 0.66
+    rods = [tube([p, q], [0.02, 0.02], 7) for p, q in pairwise(bar)]
     return collect(
+        {"cone_red": cones, "paint_yellow": rods[::2], "wire": rods[1::2]},
         hiking_map(road, origin),
         fingerpost(road, (-4.3, 13.3), (0.25, -1.0), (("way_jinba", 1, 1.62, 0.35), ("way_traverse", -1, 1.3, 0.25)), "way_wada", origin),
         big_board(road, (16.4, 0.5), (1.0, -0.35), "parkfee", 2.0, 1.0, 0.95, origin, "wood", "v_eaves"),

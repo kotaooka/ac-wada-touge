@@ -84,6 +84,11 @@ def remembered(folder, key, make):
     return value
 
 
+def deeper(image):
+    a = np.asarray(image, float) * [0.64, 0.76, 0.66, 1.0]
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
+
+
 def asset_textures(assets, branches):
     ph = Path(assets)
     out = {}
@@ -126,9 +131,10 @@ def asset_textures(assets, branches):
     for i, name in enumerate(("cedar_full", "leaf_full")):
         source = b / f"{name}.png"
         if source.exists():
-            out[f"{name}.dds"] = dds(Image.open(source).convert("RGBA").resize((512, 1024), Image.LANCZOS), cutout=0.4)
+            whole = Image.open(source).convert("RGBA").resize((512, 1024), Image.LANCZOS)
+            out[f"{name}.dds"] = dds(deeper(whole) if name == "leaf_full" else whole, cutout=0.4)
     out["cedar_leaf.dds"] = dds(cedar, cutout=0.45)
-    out["leaf.dds"] = dds(leaf, cutout=0.45)
+    out["leaf.dds"] = dds(deeper(leaf), cutout=0.45)
     for made in (walls.pictures(ph), walls.signs(font), walls.road_signs(font), walls.summit_pictures(font), facades.pictures(font), trailside.pictures(font), signs.pictures(font), pass_signs.pictures(font), roadworks.pictures(font), passart.pictures(font), towndetail.pictures(font)):
         for name, picture in made.items():
             if f"{name}.dds" in out:
@@ -395,7 +401,7 @@ def undergrowth(road, dem, assets, seed=21, per_metre=1.1, pads=(), rows=()):
         spot = edge[i] + out[i] * away[:, None]
         z = dem.sample(*spot.T)
         clear = cKDTree(road.centre).query(spot)
-        good = np.isfinite(z) & (clear[0] > road.width[clear[1]] / 2 + 0.3) & ~summit.covered(spot, pads, 0.4) & ~signs.hidden(road, rows, spot, 4.0, 0.9)
+        good = np.isfinite(z) & (clear[0] > road.width[clear[1]] / 2 + 0.3) & ~summit.covered(spot, [*pads, {"polygon": passhouse.open_ground(road)}] if pads else pads, 0.4) & ~signs.hidden(road, rows, spot, 4.0, 0.9)
         where = to_track(np.c_[spot, np.nan_to_num(z) - 0.04], ORIGIN)
         for k in np.flatnonzero(good):
             kind = "fern" if rng.random() < 0.3 else "leaf"

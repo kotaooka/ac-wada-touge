@@ -8,7 +8,7 @@ from .lettering import lines, load, noise, step, weathered, write
 from .shopfronts import INK, RED, blank, column
 from .walls import grain, picture, rusted
 
-BLUE = (30, 84, 144)
+BLUE = (38, 80, 124)
 CREAM = (220, 212, 194)
 NAVY = (44, 56, 128)
 
@@ -47,7 +47,7 @@ def rock(seed, shape, colour, moss=0.0):
 def monument_pictures(font):
     shape = high, wide = 1024, 512
     y, x = np.mgrid[0:high, 0:wide] / np.array([high, wide])[:, None, None]
-    face = np.ones((*shape, 3)) * np.array([104, 84, 84.0])
+    face = np.ones((*shape, 3)) * np.array([98, 86, 80.0])
     edge = 0.05 * noise(801, shape, (60, 6)) + 0.018 * noise(802, shape, (14, 2))
     left = 0.3 - 0.12 * np.clip(y - 0.35, 0, 1)
     right = 0.5 + 0.08 * np.clip(y - 0.3, 0, 1) + 0.28 * np.exp(-(((y - 0.8) / 0.07) ** 2))
@@ -68,12 +68,12 @@ def monument_pictures(font):
     letters = Image.new("L", (512, 1024), 0)
     column(ImageDraw.Draw(letters), font, "大乗妙典石経塔", 262, 300, 950, 104, 255, "chisel")
     made["sutra"] = carved(picture(lichen(rock(820, (1024, 512), (126, 126, 116), 0.15), 827)), letters, 0.55)
-    made["granite"] = picture(lichen(rock(840, (512, 512), (112, 106, 94), 0.4), 848, 0.45))
-    made["plinth"] = picture(lichen(rock(850, (512, 512), (118, 100, 88), 0.25), 858, 0.55, (178, 172, 146)))
-    made["cobble"] = picture(rock(860, (512, 512), (116, 118, 116), 0.12))
+    made["granite"] = picture(lichen(rock(840, (512, 512), (84, 80, 70), 0.55), 848, 0.45))
+    made["plinth"] = picture(lichen(rock(850, (512, 512), (96, 84, 74), 0.35), 858, 0.55, (178, 172, 146)))
+    made["cobble"] = picture(rock(860, (512, 512), (84, 85, 82), 0.35))
     v, u = np.mgrid[0:256, 0:256]
     cord = 0.72 + 0.28 * np.abs(np.sin((v + u * 2) / 256 * 2 * np.pi * 4))
-    made["rope"] = picture(grain(870, (256, 256), (164, 132, 84), (2, 8), 0.16) * cord[..., None])
+    made["rope"] = picture(grain(870, (256, 256), (134, 110, 74), (2, 8), 0.16) * cord[..., None])
     image, draw = blank((128, 512), (58, 44, 34))
     draw.polygon([(64, 24), (32, 70), (54, 70), (54, 110), (74, 110), (74, 70), (96, 70)], fill=(206, 168, 44))
     draw.rectangle((24, 130, 104, 400), fill=(212, 208, 194))
