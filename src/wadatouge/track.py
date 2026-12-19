@@ -16,13 +16,13 @@ PITS = 4
 LAYOUTS = {
     "downhill": {
         "title": "Wada Pass - Downhill",
-        "text": "和田峠（標高 約 690 m）から陣馬高原下へ下る。",
-        "start": 34.0, "finish": 3455.0, "pit": 28.0, "spacing": 6.5, "sign": 1,
+        "text": "和田峠（標高 約 690 m）からふもとのゲートへ下る。",
+        "start": 34.0, "finish": 3190.0, "pit": 28.0, "spacing": 6.5, "sign": 1,
     },
     "uphill": {
         "title": "Wada Pass - Uphill",
-        "text": "陣馬高原下から和田峠（標高 約 690 m）へ上る。",
-        "start": 3455.0, "finish": 34.0, "pit": 3463.0, "spacing": 8.0, "sign": -1,
+        "text": "ふもとのゲートから和田峠（標高 約 690 m）へ上る。",
+        "start": 3190.0, "finish": 34.0, "pit": 3197.0, "spacing": 7.0, "sign": -1,
     },
 }
 CREDITS = (

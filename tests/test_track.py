@@ -5,6 +5,7 @@ import pytest
 from test_road import synthetic
 
 from wadatouge.kn5 import read_kn5
+from wadatouge.landmarks import load
 from wadatouge.road import extract_road
 from wadatouge.track import LAYOUTS, TRACK_ID, install, layout_nodes, write_track
 
@@ -73,3 +74,11 @@ def test_install_refuses_to_overwrite_unless_asked(tmp_path, monkeypatch):
     assert (old / "old.txt").exists()
     install(src, game, replace=True)
     assert (old / "new.txt").exists() and not (old / "old.txt").exists()
+
+
+def test_timed_section_starts_and_ends_at_the_gate():
+    gate = next(r for r in load("data/landmarks.csv") if r["kind"] == "gate")
+    up, down = LAYOUTS["uphill"], LAYOUTS["downhill"]
+    assert up["start"] == down["finish"] == gate["start"]
+    assert up["finish"] == down["start"]
+    assert 5 <= up["pit"] - up["start"] <= 10
