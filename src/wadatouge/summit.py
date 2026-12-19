@@ -102,8 +102,20 @@ def pads(road):
     return [{"name": n, "polygon": world(road, p), "z": level + up} for n, p, up in shapes]
 
 
+def rounded(polygon, times=2):
+    p = np.asarray(polygon, float)
+    for _ in range(times):
+        q = np.roll(p, -1, axis=0)
+        p = np.stack([p * 0.75 + q * 0.25, p * 0.25 + q * 0.75], 1).reshape(-1, 2)
+    return p
+
+
 def gravel(road):
-    return [world(road, p) for p in (LOT, *YARDS)]
+    return [world(road, rounded(p)) for p in (LOT, *YARDS)]
+
+
+def rims(road):
+    return [{"name": "gravel", "polygon": p, "z": None} for p in gravel(road)]
 
 
 def cherry(road):
@@ -283,7 +295,9 @@ def pass_gate(road, origin=ORIGIN):
     f = 1 if towards @ spot.y > 0 else -1
     half = GATE_WIDE / 2
     steel = [tube([spot.at(x, 0, -0.5), spot.at(x, 0, GATE_HIGH)], [0.075, 0.075], 12) for x in (-half, half)]
-    steel += [tube([spot.at(-half, 0, z), spot.at(half, 0, z)], [0.035, 0.035], 8) for z in (GATE_HIGH - 0.5, GATE_HIGH - 0.12)]
+    steel += [spot.box(x, 0, GATE_HIGH - 0.72, 0.5, 0.04, 0.04) for x in (-half + 0.25, half - 0.25)]
+    steel += [spot.box(x, 0, GATE_HIGH - 0.2, 0.5, 0.04, 0.04) for x in (-half + 0.25, half - 0.25)]
+    steel += [tube([spot.at(x, 0, GATE_HIGH), spot.at(x, 0, GATE_HIGH + 0.02)], [0.085, 0.085], 12) for x in (-half, half)]
     for side in (-1, 1):
         inner, outer = side * 0.05, side * (half - 0.1)
         mid, wide = (inner + outer) / 2, abs(outer - inner)
@@ -297,7 +311,8 @@ def pass_gate(road, origin=ORIGIN):
     steel += [tube([spot.at(-side * (half + 1.0 + d), 0, -0.6), spot.at(-side * (half + 1.0 + d), 0, 2.2)], [0.025, 0.025], 8) for d in (-0.3, 0.3)]
     return {
         "steel": join(steel),
-        "passboard2": join([bowed(spot.board(0, d * 0.05, GATE_HIGH - 0.6, 5.0, 0.55, d)) for d in (1, -1)]),
+        "passboard2": join([spot.board(0, d * 0.022, GATE_HIGH - 0.76, GATE_WIDE - 0.5, 0.62, d) for d in (1, -1)]),
+        "wood": spot.box(0, 0, GATE_HIGH - 0.765, GATE_WIDE - 0.48, 0.04, 0.63),
         "roadinfo2": spot.board(-side * 1.5, f * 0.05, 0.08, 0.6, 1.2, f),
         "reserve": spot.board(-side * (half + 1.0), f * 0.05, 1.45, 0.8, 0.75, f),
         "whiteboard": join([spot.board(x, f * 0.045, 0.78, 0.42, 0.3, f) for x in (side * 0.5, side * 1.4)]),

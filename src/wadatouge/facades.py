@@ -28,6 +28,12 @@ def seams(colour, count, seed, rust=0.0):
     return rusted(a, seed + 7, rust) if rust else a
 
 
+def stripes(first, second, count, seed):
+    band = (np.arange(N) * count // N % 2)[None, :, None]
+    a = np.where(band, np.array(second, float), np.array(first, float)) * np.clip(grain(seed, (N, N), (1, 1, 1), (40, 6), 0.08), 0.75, 1.2)
+    return rusted(a, seed + 7, 0.12)
+
+
 def tiles(colour, seed, across=8, down=8):
     y, x = np.mgrid[0:N, 0:N] / N
     u, v = (x * across) % 1, (y * down) % 1
@@ -130,7 +136,7 @@ def pictures(font):
         "v_portwood": planks((150, 104, 62), 14, 484, wear=0.1),
         "v_redwood": planks((72, 40, 34), 8, 486, wear=0.07),
         "v_tin_peach": ribs((164, 126, 98), 24, 488, 0.35, 0.16),
-        "v_awning": ribs((72, 146, 150), 6, 490, 0.1, 0.3),
+        "v_awning": stripes((62, 138, 142), (198, 202, 192), 8, 490),
         "v_bridge": rusted(grain(492, (N, N), (150, 178, 178), (30, 8), 0.06), 493, 0.16),
         "v_redbox": grain(494, (64, 64), (146, 62, 62), 6, 0.06),
         "v_green": rusted(grain(496, (N, N), (126, 150, 104), (40, 10), 0.12), 497, 0.15),

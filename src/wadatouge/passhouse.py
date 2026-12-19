@@ -1,6 +1,7 @@
 from itertools import pairwise
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 from .grid import ORIGIN
 from .landmarks import box, quad
@@ -217,18 +218,9 @@ def toilet(road, origin=ORIGIN):
         made["v_tin_brown"] += [spot.box(x + e * 0.41, f * (radius - 0.06), 0.12, 0.06, 0.2, 1.92) for e in (-1, 1)]
         made["v_tin_brown"].append(spot.box(x, f * (radius - 0.06), 1.98, 0.88, 0.2, 0.07))
     made["wcdoor_a"] = [spot.board(-0.92 * hand, f * (radius + 0.015), 0.16, 0.76, 1.82, f)]
-    made["wc_inside"] = [spot.board(0.92 * hand, f * (radius + 0.015), 0.14, 0.76, 1.84, f)]
-    hinge = spot.at(1.32 * hand, f * (radius + 0.05))
-    swing = spot.x * hand * 0.9 + out * 0.42
-    swing /= np.linalg.norm(swing)
-    tip = hinge + swing * 0.78
-    leaf = np.cross(swing, UP)
-    leaf = leaf if leaf @ out > 0 else -leaf
-    a, b = (hinge, tip) if np.cross(UP, leaf) @ (tip - hinge) > 0 else (tip, hinge)
-    made["wcdoor_b"] = [sheet(a + leaf * 0.025, b + leaf * 0.025, 0.16, 1.98, leaf), sheet(b - leaf * 0.025, a - leaf * 0.025, 0.16, 1.98, -leaf)]
-    made["v_tin_brown"].append(box((hinge + tip) / 2 + UP * 0.16, swing, (0.78, 1.82, 0.04)))
+    made["wcdoor_b"] = [spot.board(0.92 * hand, f * (radius + 0.015), 0.14, 0.76, 1.84, f)]
     basin = spot.at(0, f * 1.12)
-    made["wc_stump"] = [tube([basin, basin + UP * 0.74], [0.24, 0.22], 14), tube([tip + out * 0.1, tip + out * 0.02 + UP], [0.03, 0.02], 7)]
+    made["wc_stump"] = [tube([basin, basin + UP * 0.74], [0.24, 0.22], 14)]
     made["cobble"] = [tube([basin + UP * 0.74, basin + UP * 0.8, basin + UP * 0.801, basin + UP * 0.72], [0.22, 0.2, 0.16, 0.02], 14), stone(spot.at(-0.1, f * 1.9, 0.02), (0.6, 0.12, 0.4), 60, 0.6, 0.05)]
     made["paint_white"] = [pipe(np.array([basin + UP * 0.95 - out * 0.02, basin + UP * 2.5 - out * 0.1, basin + UP * 2.58 - out * 0.5]), 0.017, 8), spot.box(0.1, f * 1.2, 0.8, 0.09, 0.07, 0.12)]
     made["wood"] = [box(basin + UP * 1.2 + out * 0.02, spot.x, (0.46, 0.04, 0.04))]
@@ -241,10 +233,13 @@ def toilet(road, origin=ORIGIN):
     return collect(made)
 
 
+STAIR_FOOT, STAIR_TURN, STAIR_LONG, STAIR_RISE = (-3.0, 15.0), 30.0, 24.0, 10.2
+
+
 def climb():
-    y = np.linspace(14.2, 37.0, 60)
-    rise = np.interp(y, (14, 16, 18, 20, 23, 26, 29, 32, 35, 38), (0.0, 0.6, 1.6, 2.5, 3.0, 3.4, 3.8, 4.3, 5.0, 5.9))
-    return np.c_[-1.6 - 0.1 * (y - 14.2), y, rise]
+    t = np.linspace(0.0, STAIR_LONG, 60)
+    turn = np.radians(STAIR_TURN)
+    return np.c_[STAIR_FOOT[0] + t * np.sin(turn), STAIR_FOOT[1] + t * np.cos(turn), t / STAIR_LONG * STAIR_RISE]
 
 
 def open_ground(road):
@@ -256,18 +251,34 @@ def stairs_clear(road):
     return world(road, np.vstack([way + side, way[::-1] - side]))
 
 
-def trail(road, origin=ORIGIN):
-    level = frame(road)[3]
-    steps, rails = [], []
-    for k, (x, y, z) in enumerate(climb()):
-        place = Place(road, (x, y), (1, 0.1), origin, level + z)
-        deep = 1.3 if 12 < k < 50 else 0.5
-        steps += [place.box(0, 0, -0.02, 1.45, 0.42, 0.06), place.box(0, 0, -deep, 1.4, 0.08, deep)]
-        if k > 24 and k % 5 == 0:
-            rails.append(place.at(0.8, 0, 0))
-    metal = [tube([p - UP * 0.8, p + UP * 0.9], [0.02, 0.02], 7) for p in rails]
-    metal += [tube([p + UP * h, q + UP * h], [0.018, 0.018], 7) for p, q in pairwise(rails) for h in (0.45, 0.9)]
-    return {"stairwood": join(steps), "steel": join(metal)}
+def ascent(road, dem):
+    path = climb()
+    if dem is None:
+        return path[:, :2], frame(road)[3] + path[:, 2]
+    t = np.linspace(0, 1, 240)
+    way = path[0, :2] * (1 - t[:, None]) + path[-1, :2] * t[:, None]
+    spots = world(road, way)
+    ground = dem.sample(spots[:, 0], spots[:, 1])
+    ground = np.where(np.isfinite(ground), ground, frame(road)[3])
+    ground = gaussian_filter1d(np.maximum.accumulate(ground), 14, mode="nearest")
+    return way, np.maximum.accumulate(ground) + np.linspace(0, 0.02, len(t))
+
+
+def trail(road, origin=ORIGIN, dem=None, rise=0.18, wide=1.5):
+    way, ground = ascent(road, dem)
+    along = np.r_[0, np.cumsum(np.hypot(*np.diff(way, axis=0).T))]
+    tops = np.arange(ground[0] + rise, ground[-1], rise)
+    front = np.interp(tops - rise, ground, along)
+    ahead = way[-1] - way[0]
+    wood = []
+    for k, (top, start) in enumerate(zip(tops, front)):
+        deep = (front[k + 1] - start if k + 1 < len(front) else 0.45) + 0.04
+        x, y = (np.interp(start, along, way[:, i]) for i in (0, 1))
+        place = Place(road, (x, y), (ahead[1], -ahead[0]), origin, top)
+        wood.append(place.box(0, deep / 2, -0.045, wide, deep, 0.045))
+        wood.append(place.box(0, 0.02, -rise - 0.03, wide - 0.06, 0.03, rise))
+        wood += [place.box(e * (wide / 2 - 0.05), deep / 2, -0.75, 0.09, deep, 0.71) for e in (-1, 1)]
+    return {"stairwood": join(wood)}
 
 
 def stand(road, at, look, origin):
@@ -355,9 +366,9 @@ def surroundings(road, origin=ORIGIN):
         {"cone_red": cones, "paint_yellow": rods[::2], "wire": rods[1::2]},
         hiking_map(road, origin),
         fingerpost(road, (-4.3, 13.3), (0.25, -1.0), (("way_jinba", 1, 1.62, 0.35), ("way_traverse", -1, 1.3, 0.25)), "way_wada", origin),
-        big_board(road, (16.4, 0.5), (1.0, -0.35), "parkfee", 2.0, 1.0, 0.95, origin, "wood", "v_eaves"),
+        big_board(road, (16.4, 0.5), (-0.2, -1.0), "parkfee", 2.0, 1.0, 0.95, origin, "wood", "v_eaves"),
         natural_park(road, (31.2, 17.0), (-0.75, -1.0), origin),
-        big_board(road, (20.5, 18.9), (-0.1, -1.0), "lotboard", 2.2, 1.05, 0.8, origin, "steel", None, 0.06),
+        big_board(road, (15.0, 18.0), (0.3, -1.0), "lotboard", 2.2, 1.05, 0.8, origin, "steel", None, 0.06),
         mark,
     )
 

@@ -61,3 +61,20 @@ def test_seen_rails_override_the_guess_from_the_ground():
     assert np.flatnonzero(out["left"]).tolist() == list(range(10, 21))
     assert np.flatnonzero(~out["right"]).tolist() == list(range(40, 61))
     assert guess["right"].all()
+
+
+def test_rail_posts_stand_in_the_kerb_where_there_is_one(flat_road):
+    from wadatouge import hardware
+    from wadatouge.roadside import KERB, KERB_OUT, rail_line
+
+    road, _ = flat_road
+    rows = [{"kind": "kerb", "side": "left", "start": 60, "end": 100}]
+    path, _, base = rail_line(road, "left", 30, 130, (0.0, 0.0), rows)
+    i = np.argmin(np.hypot(road.centre[:, 0][None] - path[:, :1], road.centre[:, 1][None] + path[:, 2:]), axis=1)
+    away = np.hypot(road.centre[i, 0] - path[:, 0], road.centre[i, 1] + path[:, 2]) - road.width[i] / 2
+    inside = (road.s[i] > 62) & (road.s[i] < 98)
+    post = away[inside] + hardware.POST_BACK
+    assert (post - hardware.POST_RADIUS > KERB_OUT - KERB[2, 0]).all() and (post + hardware.POST_RADIUS < KERB_OUT - KERB[3, 0]).all()
+    assert (away[inside] - hardware.BEAM_DEEP > KERB_OUT).all()
+    assert base[inside].min() == pytest.approx(KERB[2, 1]) and base[road.s[i] < 55].max() == 0
+    assert abs(np.diff(away)).max() < 0.1

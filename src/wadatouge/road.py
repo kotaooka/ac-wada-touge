@@ -266,3 +266,18 @@ def extract_road(dem, line, rounds=6, across=17, fixes=(), drawn=None):
         z[:, j] = fill(z[:, j], ok)
     z = ease_jolts(calm_surface(gaussian_filter1d(z, 1.0, axis=1, mode="nearest"), STEP), STEP)
     return Road(line, left, right, z, missing.any(1) | ~good, along=along)
+
+
+def level(road, spots, reach=9.0, ramp=1.5):
+    along = road.s
+    step = np.gradient(along)
+    for start, end, grade in spots:
+        fall = -np.gradient(road.heights.mean(axis=1), along)
+        inside = np.clip(np.minimum(along - start, end - along) / ramp + 1, 0, 1)
+        inside = inside * inside * (3 - 2 * inside)
+        beside = np.clip(np.minimum(along - start + reach, end + reach - along) / ramp, 0, 1) * (1 - inside)
+        change = inside * (grade - fall)
+        change -= beside * (change * step).sum() / (beside * step).sum()
+        road.heights -= np.cumsum(change * step)[:, None]
+    return road
+

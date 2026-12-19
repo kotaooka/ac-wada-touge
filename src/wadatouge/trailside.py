@@ -1,8 +1,9 @@
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from .grid import ORIGIN
 from .landmarks import box, quad, stand
+from .lettering import load
 from .mesh import to_track
 from .roadside import guardrail
 from .scenery import join, tube
@@ -26,8 +27,9 @@ def sheet(centre, right, wide, high, look):
     return front
 
 
-def short_rail(road, side, start, end, origin=ORIGIN):
-    return {"rail": join(list(guardrail(road, None, side, start, end, origin, spacing=2.0).values()))}
+def short_rail(road, side, start, end, kerb=0.0, origin=ORIGIN):
+    rows = [{"kind": "kerb", "side": side, "start": start - 1.0, "end": end + 1.0}] if kerb else ()
+    return {"rail": join(list(guardrail(road, None, side, start, end, origin, spacing=2.0, rows=rows).values()))}
 
 
 def skew_grate(road, s, skew=1.5, wide=0.3, origin=ORIGIN):
@@ -153,7 +155,7 @@ def pictures(font):
         image = Image.new("RGB", size, back)
         draw = ImageDraw.Draw(image)
         for text, y, high, ink in lines:
-            fit = ImageFont.truetype(font, int(min(high, size[0] * 0.9 / len(text))))
+            fit = load(str(font), "goth_b", int(min(high, size[0] * 0.9 / len(text))))
             draw.text((size[0] / 2, y), text, font=fit, fill=ink, anchor="mm")
         if edge:
             draw.rectangle((4, 4, size[0] - 5, size[1] - 5), outline=edge, width=8)
@@ -176,7 +178,7 @@ def pictures(font):
     draw = ImageDraw.Draw(plate)
     draw.rectangle((0, 256, 192, 512), fill=(36, 78, 140))
     for y, colour in ((128, ink), (384, white)):
-        draw.text((96, y), "47", font=ImageFont.truetype(font, 120), fill=colour, anchor="mm")
+        draw.text((96, y), "47", font=load(str(font), "digit", 110), fill=colour, anchor="mm", stroke_width=3, stroke_fill=colour)
     draw.line((0, 256, 192, 256), fill=(90, 90, 86), width=8)
     return {
         "trailmap": chart.resize((512, 512)),

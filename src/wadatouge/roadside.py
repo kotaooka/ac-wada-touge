@@ -1,16 +1,16 @@
 import numpy as np
 from scipy.ndimage import binary_closing, gaussian_filter1d
 
+from . import hardware
 from .grid import ORIGIN
 from .mesh import to_track
-from .scenery import join, tube
+from .scenery import join
 
-RAIL_TOP = 0.78
+RAIL_TOP = hardware.BEAM_TOP
 RAIL_OUT = 0.35
-WAVE = np.array([
-    [0.000, 0.780], [0.035, 0.765], [0.080, 0.715], [0.080, 0.680], [0.030, 0.625],
-    [0.030, 0.585], [0.080, 0.530], [0.080, 0.495], [0.035, 0.445], [0.000, 0.430],
-])
+KERB_OUT = 0.08
+KERB_TOP = 0.18
+KERB_SHIFT = RAIL_OUT + KERB_OUT - 0.16
 
 
 def outward(road, side):
@@ -83,29 +83,33 @@ def sweep(path, inward, profile, tile):
     return join([front, back])
 
 
-def guardrail(road, dem, side, start, end, origin=ORIGIN, spacing=4.0):
+def on_kerb(s, side, rows, fade=5.0):
+    out = np.zeros(len(s))
+    for row in rows:
+        if row["kind"] == "kerb" and row["side"] == side:
+            t = np.clip(1 - np.maximum(row["start"] - s, s - row["end"]) / fade, 0, 1)
+            out = np.maximum(out, t * t * (3 - 2 * t))
+    return out
+
+
+def rail_line(road, side, start, end, origin=ORIGIN, rows=()):
     edge, n, z = outward(road, side)
     k = (road.s >= start) & (road.s <= end)
-    line = gaussian_filter1d(edge[k] + n[k] * (RAIL_OUT + 0.08), 4, axis=0, mode="nearest")
+    seat = on_kerb(road.s[k], side, rows)
+    reach = RAIL_OUT + KERB_OUT - KERB_SHIFT * seat
+    line = gaussian_filter1d(edge[k] + n[k] * (RAIL_OUT + KERB_OUT), 4, axis=0, mode="nearest") - n[k] * (KERB_SHIFT * seat)[:, None]
+    line += n[k] * np.maximum(reach - 0.02 - ((line - edge[k]) * n[k]).sum(1), 0)[:, None]
     level = gaussian_filter1d(z[k], 4, mode="nearest")
-    path = to_track(np.c_[line, level], origin)[::2]
-    facing = np.c_[-n[k][:, 0], np.zeros(k.sum()), n[k][:, 1]][::2]
-    beam = sweep(path, facing, WAVE, 4.0)
-    length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
-    posts = []
-    for d in np.arange(1.0, length[-1] - 0.5, spacing):
-        foot = np.array([np.interp(d, length, path[:, j]) for j in range(3)])
-        back = np.array([np.interp(d, length, facing[:, j]) for j in range(3)])
-        foot = foot - back * 0.07
-        posts.append(tube([foot - [0, 0.9, 0], foot + [0, RAIL_TOP + 0.02, 0]], [0.057, 0.057], 8, (1.0, 1.0)))
-        posts.append(tube([foot + [0, RAIL_TOP + 0.02, 0], foot + [0, RAIL_TOP + 0.045, 0]], [0.057, 0.002], 8, (1.0, 1.0)))
-    for end_index, sign in ((0, -1), (-1, 1)):
-        direction = path[end_index] - path[end_index - sign]
-        direction /= np.linalg.norm(direction)
-        turn = [path[end_index] + direction * 0.18 * np.sin(a) - facing[end_index] * 0.14 * (1 - np.cos(a)) for a in np.linspace(0, np.pi, 7)]
-        normal = [facing[end_index] * np.cos(a) + direction * np.sin(a) for a in np.linspace(0, np.pi, 7)]
-        posts.append(sweep(np.array(turn), np.array(normal), WAVE * [0.6, 1], 4.0))
-    return {"rail": beam, "rail_post": join(posts)}
+    return to_track(np.c_[line, level], origin)[::2], np.c_[-n[k][:, 0], np.zeros(k.sum()), n[k][:, 1]][::2], seat[::2] * KERB_TOP
+
+
+def rail_parts(road, side, start, end, origin=ORIGIN, spacing=2.0, rows=()):
+    path, facing, base = rail_line(road, side, start, end, origin, rows)
+    return hardware.rail(path, facing, spacing, base=base)
+
+
+def guardrail(road, dem, side, start, end, origin=ORIGIN, spacing=2.0, rows=()):
+    return {name: join(parts) for name, parts in rail_parts(road, side, start, end, origin, spacing, rows).items()}
 
 
 KERB = np.array([[0.0, -0.4], [0.0, 0.16], [-0.02, 0.18], [-0.28, 0.18], [-0.30, 0.16], [-0.30, -0.6]])
@@ -114,6 +118,6 @@ KERB = np.array([[0.0, -0.4], [0.0, 0.16], [-0.02, 0.18], [-0.28, 0.18], [-0.30,
 def kerb(road, side, start, end, origin=ORIGIN):
     edge, n, z = outward(road, side)
     k = (road.s >= start) & (road.s <= end)
-    path = to_track(np.c_[edge[k] + n[k] * 0.08, z[k]], origin)
+    path = to_track(np.c_[edge[k] + n[k] * KERB_OUT, z[k]], origin)
     facing = np.c_[-n[k][:, 0], np.zeros(k.sum()), n[k][:, 1]]
-    return sweep(path, facing, KERB, 3.0)
+    return sweep(path, facing, KERB, 2 * np.hypot(*np.diff(KERB, axis=0).T).sum())

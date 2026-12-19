@@ -3,12 +3,13 @@ import csv
 import numpy as np
 from scipy.spatial import cKDTree
 
+from . import hardware
 from .grid import ORIGIN
 from .mesh import to_track
 from .roadside import outward
 from .scenery import join, tube
 
-KINDS = ("wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "edge", "clearing", "shoulder", "trailside", "junction")
+KINDS = ("wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "level", "edge", "clearing", "shoulder", "trailside", "junction")
 
 
 def load(path):
@@ -19,16 +20,24 @@ def load(path):
     return rows
 
 
+def level_spots(rows):
+    return [(row["start"], row["end"], float(row["size"] or 4) / 100) for row in rows if row["kind"] == "level"]
+
+
 def edge_fixes(rows):
     return [(r["side"], r["start"], r["end"], r["style"] == "straight") for r in rows if r["kind"] == "edge"]
 
 
-def wall_style(rows, s, left):
+LOW_WALLS = ("lattice", "masonry", "blocks")
+
+
+def wall_style(rows, s, left, banks=False):
     out = np.full(len(s), "cliff", dtype="<U12")
     for row in rows:
         if row["kind"] == "wall":
             side = left if row["side"] == "left" else ~left
-            out[(s >= row["start"]) & (s <= row["end"]) & side] = row["style"]
+            style = row["style"].removesuffix("+net")
+            out[(s >= row["start"]) & (s <= row["end"]) & side] = "cliff" if banks and style in LOW_WALLS and not row.get("size") else style
     return out
 
 
@@ -79,32 +88,11 @@ def disc(centre, facing, radius, count=28, bulge=0.0):
 
 def mirror(road, s, side, origin=ORIGIN, gap=0.75, plate=""):
     foot, facing, _ = stand(road, s, side, gap, origin)
-    top = foot + [0, 2.95, 0]
-    head = foot + [0, 2.35, 0] + facing * 0.12
-    tilt = facing - [0, 0.14, 0]
-    tilt /= np.linalg.norm(tilt)
-    pole = tube([foot - [0, 0.8, 0], top], [0.038, 0.038], 10)
-    shell = disc(head - tilt * 0.015, -tilt, 0.43)
-    ring = disc(head, tilt, 0.43)
-    glass = disc(head + tilt * 0.012, tilt, 0.39, bulge=0.04)
-    across = np.cross([0, 1, 0], tilt)
-    across /= np.linalg.norm(across)
-    rise = np.cross(tilt, across)
-    a = np.linspace(-0.25, np.pi + 0.25, 25)
-    out = np.cos(a)[:, None] * across + np.sin(a)[:, None] * rise
-    reach = 0.17 * np.clip(np.sin((a + 0.25) / (np.pi + 0.5) * np.pi), 0, 1)[:, None] ** 0.6 * tilt
-    rim = head + out * 0.435
-    k = np.arange(24)
-    t = np.concatenate([np.c_[k, k + 1, k + 26], np.c_[k, k + 26, k + 25]])
-    p, uv = np.concatenate([rim, rim + reach]), np.full((50, 2), 0.5)
-    n = np.tile(out, (2, 1))
-    if (np.cross(p[t[12, 1]] - p[t[12, 0]], p[t[12, 2]] - p[t[12, 0]]) @ out[12]) < 0:
-        t = t[:, ::-1]
-    made = {"orange": join([pole, shell, ring, (p, uv, n, t), (p, uv, -n, t[:, ::-1])]), "mirror": glass}
-    if plate:
-        right = np.cross([0, 1, 0], facing)
-        corner = [foot + facing * 0.05 + right * x * 0.085 + [0, y, 0] for x, y in ((-1, 1.05), (1, 1.05), (1, 1.7), (-1, 1.7))]
-        made[f"mirror_{plate}"] = quad(corner)
+    made = hardware.curve_mirror(foot, facing)
+    right = np.cross([0, 1, 0], facing)
+    low, high, wide, name = (1.05, 1.7, 0.085, f"mirror_{plate}") if plate else (1.5, 1.62, 0.04, "paint_white")
+    corner = [foot + facing * 0.052 + right * x * wide + [0, y, 0] for x, y in ((-1, low), (1, low), (1, high), (-1, high))]
+    made[name] = quad(corner)
     return made
 
 

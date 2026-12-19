@@ -98,11 +98,11 @@ def gates(font):
 
     image, draw = blank((384, 1024), (206, 202, 186))
     for text, x in (("注", 110), ("意", 276)):
-        write(draw, font, text, (x, 96), 108, RED, "heavy")
+        write(draw, font, text, (x, 96), 104, (196, 52, 50), "maru_h")
     for text, x, stop in (("上野原方面へは幅員が", 306, 950), ("狭く２ｔ車以上の通行", 222, 950), ("が困難です", 138, 570)):
-        column(draw, font, text, x, 190, stop, 74, INK, "road")
-    column(draw, font, "警視庁 高尾警察署", 78, 370, 950, 40, (52, 72, 128), "heavy")
-    column(draw, font, "東京都 南多摩西部建設事務所", 34, 340, 960, 36, (52, 72, 128), "heavy")
+        column(draw, font, text, x, 190, stop, 70, (48, 50, 52), "maru_m")
+    column(draw, font, "警視庁 高尾警察署", 78, 370, 950, 38, (60, 80, 136), "maru_m")
+    column(draw, font, "東京都 南多摩西部建設事務所", 34, 340, 960, 34, (60, 80, 136), "maru_m")
     draw.rectangle((4, 4, 379, 1019), outline=(150, 104, 54), width=14)
     made["sign_narrow"] = weathered(image, 712, rust=0.1, edge=0.4, specks=0.04, stain=0.15)
 
@@ -327,10 +327,12 @@ class Fixed:
         return np.tile(self.foot, (len(points), 1))
 
 
-def ditch_cones(road, origin):
+def ditch_cones(road, origin, ground=None):
     made = []
     for s, gap in ((3286.2, 0.5), (3287.4, 0.7)):
         foot, *_ = at_road(road, s, "left", gap, origin)
+        if ground is not None:
+            foot[1] = max(foot[1], float(ground.level(np.array([[foot[0] + origin[0], origin[1] - foot[2]]]) - CORNER)[0]) - 0.04)
         made.append(cone(Fixed(foot + UP * 0.16), 0, 0))
         made.append({"v_stone": tube([foot - UP * 0.1, foot + UP * 0.05, foot + UP * 0.16, foot + UP * 0.18], [0.2, 0.24, 0.17, 0.01], 9)})
     return made
@@ -380,7 +382,7 @@ def gather(road, dem, origin):
         posted(road, 3191.6, "left", "sign_kiosk", 0.4, 1.1, 0.7, 1.9, origin), posted(road, 3192.4, "left", "shoulder", 0.42, 1.6, 0.15, 1.25, origin, lean=-3.0),
         posted(road, 3199.4, "left", "sign_nopark", 0.42, 1.35, 0.25, 1.5, origin, lean=1.5), posted(road, 3201.4, "left", "sign_patrol", 0.5, 1.5, 0.25, 1.7, origin),
     ]
-    made += [*barrier_corner(road, origin), *ditch_cones(road, origin), steps(road, origin), deck(g), balcony(g)]
+    made += [*barrier_corner(road, origin), *ditch_cones(road, origin, g), steps(road, origin), deck(g), balcony(g)]
     foot, *_ = at_road(road, 3273.0, "right", 0.3, origin)
     made.append(cone(Fixed(foot), 0, 0))
     foot, look, right, _ = at_road(road, 3357.4, "left", 0.4, origin)

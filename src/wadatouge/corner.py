@@ -9,8 +9,6 @@ BRIDGE = (((61.6, 59.65), (67.6, 56.95)), ((60.4, 55.45), (66.4, 52.85)))
 HEDGE_WALL = (((88.2, 48.9), (90.6, 49.7), (93.2, 51.1)), 1.1), (((93.2, 51.1), (96.2, 52.9), (98.6, 54.4)), 1.7)
 BROWN_WALL = ((79.0, 45.6), (80.8, 45.75), (84.3, 47.25), (87.9, 48.75))
 TERRACE = {"a": (102.1, 56.6), "b": (106.1, 59.2)}
-STOP_TEXT = ((71.1, 45.1), (0.65, 0.76), 1.35, 4.0)
-STOP_LINE = ((72.3, 48.5), (74.6, 46.5), 0.3)
 
 
 def facing(foot, degrees):
@@ -204,47 +202,11 @@ def roofed_fence(ground, points, base=0.8, high=0.95):
     return merged(*made, {"v_redwood": join(brown), "v_tin_dark": join(roof)})
 
 
-def paint(ground, at, way, wide, long, rows=10, cols=4):
-    way = np.asarray(way) / np.hypot(*way)
-    side = np.array([way[1], -way[0]])
-    t, u = np.linspace(0, 1, rows), np.linspace(-0.5, 0.5, cols)
-    grid = np.asarray(at) + (t[:, None, None] - 0.5) * long * way + u[None, :, None] * wide * side
-    p = ground.put(grid, 0.05)
-    made = []
-    for i in range(rows - 1):
-        for j in range(cols - 1):
-            c = [p[i, j], p[i, j + 1], p[i + 1, j + 1], p[i + 1, j]]
-            uv = [((j + a) / (cols - 1), 1 - (i + b) / (rows - 1)) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
-            if np.cross(c[1] - c[0], c[2] - c[0])[1] < 0:
-                c, uv = c[::-1], uv[::-1]
-            made.append(quad(c, uv=uv, double=False))
-    return {"v_tomare": join(made)}
-
-
-def stop_line(ground, a, b, wide):
-    q = np.linspace(a, b, 8)
-    way = (q[-1] - q[0]) / np.hypot(*(q[-1] - q[0]))
-    side = np.array([-way[1], way[0]]) * wide / 2
-    l, r = ground.put(q + side, 0.05), ground.put(q - side, 0.05)
-    made = []
-    for k in range(7):
-        c = [l[k], l[k + 1], r[k + 1], r[k]]
-        if np.cross(c[1] - c[0], c[2] - c[0])[1] < 0:
-            c = c[::-1]
-        made.append(quad(c, uv=[(p[0] / 2, p[2] / 2) for p in c], double=False))
-    return {"v_line": join(made)}
-
-
 def shop_front(ground):
     along = look(24.6)
-    out = look(-65.4)
     chest = ground.put([(82.7, 53.2)])[0]
     stump = ground.put([(81.5, 52.75)])[0]
-    made = {"v_oldwood": [box(chest, along, (1.75, 0.62, 0.6)), tube([stump, stump + UP * 0.48, stump + UP * 0.481], [0.3, 0.29, 0.01], 16)], "paint_white": [], "v_hole": []}
-    for x, y in ((83.92, 53.75), (84.42, 53.98)):
-        foot = ground.put([(x, y)])[0]
-        made["paint_white"] += [tube([foot, foot + UP * 0.7], [0.21, 0.25], 4), tube([foot + UP * 0.7, foot + UP * 0.92, foot + UP * 0.96], [0.27, 0.2, 0.06], 4)]
-        made["v_hole"] += [box(foot + out * 0.2 + along * e * 0.09 + UP * 0.76, along, (0.12, 0.12, 0.03)) for e in (-1, 1)]
+    made = {"v_oldwood": [box(chest, along, (1.75, 0.62, 0.6)), tube([stump, stump + UP * 0.48, stump + UP * 0.481], [0.3, 0.29, 0.01], 16)]}
     return {k: join(v) for k, v in made.items()}
 
 
@@ -334,11 +296,7 @@ def stamp_table(ground):
 
 def gather(road, dem, origin):
     g = Ground(road, dem, origin)
-    made = [parapet(g, *pair) for pair in BRIDGE]
-    made.append(built_plate(g, *BRIDGE[1]))
-    made += [wall(g, "v_stone", points, high, 0.5) for points, high in HEDGE_WALL]
-    made.append(roofed_fence(g, BROWN_WALL))
-    made += [paint(g, *STOP_TEXT), stop_line(g, *STOP_LINE)]
+    made = []
     made += [street_sign(g, 70.75, 49.35, 5.0), ahead_sign(g, 71.75, 48.5, -5.0), waypost(g, 71.3, 48.95, 0.0), yield_sign(g, 72.15, 48.1, -110.0)]
     made += [banner(g, 70.5, 50.0, 20.0, "v_flag"), banner(g, 88.15, 49.45, 125.0, "v_nobori", 0.45, 1.9)]
     made += [postbox(g, 68.35, 44.85, -41.0), notice(g, 69.95, 46.35, -41.0), seat(g, 89.75, 49.95, 115.0, 1.9, "v_oldwood", "v_oldwood", "v_red")]

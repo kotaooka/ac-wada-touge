@@ -79,7 +79,7 @@ def inside_polygon(points, polygon):
     return hit
 
 
-def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads=()):
+def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads=(), shelves=()):
     lo, hi = road.centre.min(0) - rings[-1][0], road.centre.max(0) + rings[-1][0]
     tree = cKDTree(road.centre)
     clouds = []
@@ -99,6 +99,9 @@ def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0)), pads
         dense_edge(np.c_[road.position([0, 1])[-1], road.heights[-1, [0, -1]]]),
     ]
     edges3 = np.concatenate([sides[0], sides[1], *(x[1:-1] for x in sides[2:])])
+    for line in shelves:
+        near, _ = cKDTree(edges3[:, :2]).query(line[:, :2])
+        edges3 = np.concatenate([edges3, line[(near > 0.2) & ~inside_road(road, line[:, :2])]])
     for pad in pads:
         rim = dense_edge(np.c_[np.vstack([pad["polygon"], pad["polygon"][:1]]), np.zeros(len(pad["polygon"]) + 1)])
         rim[:, 2] = dem.sample(rim[:, 0], rim[:, 1]) if pad["z"] is None else pad["z"]

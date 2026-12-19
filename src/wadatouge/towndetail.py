@@ -2,30 +2,122 @@ from itertools import pairwise
 
 import numpy as np
 
-from .facades import planks, squared
+from .facades import N, squared
 from .landmarks import box, quad
 from .lettering import lines, noise, step, weathered, write
 from .scenery import join, tube
 from .shopfronts import BLUE, INK, NAVY, RED, WHITE, blank, cloth, column
+from .solids import beam
+from .street import pipe
 from .summit import stone
-from .village import HOUSES, UP, collect, flat
-from .walls import grain, picture
+from .village import HOUSES, THICK, UP, collect, flat, outline, roof_height
+from .walls import grain, picture, rusted
 
 
-def plywood():
-    a = planks((152, 130, 104), 5, 701, wear=0.08) * np.clip(grain(702, (512, 512), (1, 1, 1), (70, 3), 0.1), 0.7, 1.25)
-    y, x = np.mgrid[0:512, 0:512]
-    rng = np.random.default_rng(703)
-    for _ in range(150):
-        cx, cy = rng.uniform(0, 512, 2)
-        d = np.hypot(x - cx, (y - cy) / 1.4)
-        a *= (1 - 0.6 * np.clip(1 - d / rng.uniform(2.5, 5), 0, 1))[..., None]
-    low = (np.clip((y - 330) / 180, 0, 1) * step(noise(704, (512, 512), (30, 12)), -0.8, 1.2))[..., None] * 0.55
-    return picture(a * (1 - low) + np.array([86, 80, 66]) * low)
+def plywood(size=(1024, 512), sheets=5.5):
+    w, h = size
+    y, x = np.mgrid[0:h, 0:w].astype(float)
+    wide = w / sheets
+    index = (x // wide).astype(int)
+    count = int(np.ceil(sheets))
+    rng = np.random.default_rng(701)
+    lean = rng.uniform(-3, 3, count)[index] * (x % wide) / wide
+    field = noise(702, (h, w), (70, 9)) * 2.2 + noise(703, (h, w), (25, 5)) * 0.5 + rng.uniform(0, 40, count)[index] + lean
+    rings = 0.5 + 0.5 * np.sin(field * 7.0)
+    tone = rng.uniform(0.86, 1.08, count)[index] * (0.78 + 0.22 * rings**0.6)
+    warm = rng.uniform(-0.03, 0.08, count)[index]
+    a = np.array([162, 150, 132.0]) * tone[..., None] * np.stack([1 + warm, np.ones_like(warm), 1 - warm], -1)
+    for _ in range(46):
+        cx, cy, r = rng.uniform(0, w), rng.uniform(0, h), rng.uniform(3, 7)
+        d = np.hypot(x - cx, (y - cy) / 1.6) / r
+        a *= (1 - 0.55 * np.clip(1.3 - d, 0, 1) + 0.2 * np.clip(1 - abs(d - 1.6), 0, 1) * (d > 1.3))[..., None]
+    line = 0.56 + 0.07 * noise(704, (w,), 40) + 0.05 * noise(705, (w,), 4)
+    damp = step(y / h, line[None], line[None] + 0.2) * 0.5 + step(noise(706, (h, w), (60, 3)), 0.6, 2.2) * 0.25
+    a = a * (1 - damp[..., None]) + np.array([84, 80, 70.0]) * damp[..., None]
+    a *= np.where(x % wide < 2.5, 0.45, 1.0)[..., None] * (0.8 + 0.2 * step(y, 0, h * 0.07))[..., None]
+    return picture(a * np.clip(grain(707, (h, w), (1, 1, 1), (30, 2), 0.06), 0.8, 1.2))
+
+
+def glazing(size, across, rows, frame, seed, sky=((128, 142, 150), (50, 58, 60)), frosted=0, pale=(150, 156, 148), solid=0, stile=11, rail=5):
+    w, h = size
+    rng = np.random.default_rng(seed)
+    a = np.array(frame, float) * np.clip(grain(seed + 1, (h, w), (1, 1, 1), (3, 30), 0.1), 0.7, 1.25)
+    glass = np.zeros((h, w), bool)
+    y, x = np.mgrid[0:h, 0:w].astype(float)
+    shine = 1 + 0.16 * step(np.sin((x + y * 0.7) / w * 2 * np.pi * 2.5 + rng.uniform(0, 6)), 0.75, 1.0)
+    edges = np.linspace(stile * 1.3, h - stile * 1.3, rows + 1)
+    for i in range(across):
+        x0, x1 = int(i * w / across + stile), int((i + 1) * w / across - stile)
+        for j in range(rows):
+            y0, y1 = int(edges[j] + rail / 2), int(edges[j + 1] - rail / 2)
+            part = (slice(y0, y1), slice(x0, x1))
+            if j >= rows - solid:
+                continue
+            if j >= rows - solid - frosted:
+                a[part] = np.array(pale, float) * rng.uniform(0.88, 1.06) * (1 + 0.03 * noise(seed + 9 + i * 7 + j, (y1 - y0, x1 - x0), 12))[..., None]
+                continue
+            t = (y[part] / h)[..., None]
+            a[part] = (np.array(sky[0], float) * (1 - t) + np.array(sky[1], float) * t) * rng.uniform(0.86, 1.1) * shine[part][..., None]
+            glass[part] = True
+    return a, glass
+
+
+def window(*args, **more):
+    return picture(glazing(*args, **more)[0])
+
+
+def curtained(size=(1024, 512), across=5, rows=4, seed=724):
+    w, h = size
+    a, glass = glazing(size, across, rows, (76, 60, 48), seed, sky=((58, 62, 60), (30, 32, 30)))
+    rng = np.random.default_rng(seed + 20)
+    y, x = np.mgrid[0:h, 0:w].astype(float)
+    fold = 0.86 + 0.14 * np.sin(x / 9.0 + 2.0 * noise(seed + 21, (h, w), (80, 14)))
+    drape = np.array([204, 202, 192.0]) * fold[..., None] * (0.9 + 0.1 * step(y / h, 0.0, 0.5))[..., None]
+    lace = y / h < 0.2 + 0.03 * np.abs(np.sin(x / w * np.pi * across * 4))
+    drape[lace] = drape[lace] * 0.5 + np.array([226, 224, 216.0]) * 0.5
+    leaf = (x * across // w).astype(int)
+    left, right = rng.uniform(0.0, 0.2, across), rng.uniform(0.8, 1.0, across)
+    left[0], right[-1], right[1] = 0.45, 0.35, 1.0
+    inside = (x * across / w) % 1
+    drawn = (inside > left[leaf]) & (inside < right[leaf]) | lace
+    drawn &= ~((leaf == 1) & (inside < 0.5) & (y / h > 0.7))
+    cover = glass & drawn
+    a[cover] = drape[cover]
+    return picture(a)
+
+
+def patched_tin(count=26, sheets=((182, 146, 128), (156, 98, 62), (118, 82, 60), (170, 124, 96))):
+    x = np.arange(N)
+    wave = 0.9 + 0.16 * np.sin(x / N * 2 * np.pi * count)
+    each = np.array(sheets, float)[x * len(sheets) // N]
+    a = each[None] * wave[None, :, None] * np.clip(grain(731, (N, N), (1, 1, 1), (40, 4), 0.09), 0.7, 1.3)
+    blot = step(noise(732, (N, N), (30, 12)) + 0.5 * noise(733, (N, N), 3), 0.2, 1.8)[..., None] * 0.55
+    a = a * (1 - blot) + np.array([122, 70, 42.0]) * wave[None, :, None] * blot
+    a[:, x * len(sheets) % N < 5] *= 0.62
+    a[N // 2 : N // 2 + 5] *= 0.7
+    return picture(rusted(a, 734, 0.3))
+
+
+def formwork(size=(1024, 512), panels=6.33, top=0.74):
+    w, h = size
+    y, x = np.mgrid[0:h, 0:w].astype(float)
+    wide = w / panels
+    index = (x // wide).astype(int)
+    rng = np.random.default_rng(741)
+    a = np.array([170, 170, 162.0]) * (rng.uniform(0.92, 1.05, int(np.ceil(panels)))[index] * (1 + 0.035 * noise(742, (h, w), (40, 12)) + 0.02 * noise(743, (h, w), 2)))[..., None]
+    a *= np.where((x % wide < 3) | (abs(y - h * top * 0.5) < 1.5), 0.72, 1.0)[..., None]
+    for row in (0.2, 0.55):
+        d = np.hypot((x % wide) - wide / 2, y - h * top * row) / 5
+        a *= (1 - 0.4 * np.clip(1.2 - d, 0, 1))[..., None]
+    drip = step(noise(744, (h, w), (50, 4)), 0.9, 2.4) * 0.22 + step(y / h, top - 0.16, top) * 0.16
+    a = a * (1 - drip[..., None]) + np.array([104, 104, 96.0]) * drip[..., None]
+    a[y > h * top] *= 0.8
+    return picture(a)
 
 
 def pictures(font):
-    made = {"v_innply": plywood()}
+    made = {"v_innply": plywood(), "v_glass_inn5": window((1024, 512), 5, 5, (84, 62, 48), 721, frosted=1), "v_glass_inn4": window((1024, 512), 4, 5, (84, 62, 48), 722, frosted=1),
+            "v_glass_frost": window((1024, 256), 6, 1, (66, 52, 42), 723, frosted=1, pale=(146, 152, 142), stile=9), "v_glass_curtain": curtained(), "v_tin_patch": patched_tin(), "v_formwork": formwork()}
     image, draw = blank((128, 512), (34, 84, 158))
     column(draw, font, "終点到着後に", 92, 14, 330, 46, WHITE, "heavy")
     column(draw, font, "車内点検実施", 38, 150, 490, 46, WHITE, "heavy")
@@ -57,7 +149,7 @@ def pictures(font):
     made["v_localmap"] = weathered(image, 712, rust=0, edge=0.15, specks=0.03)
     image, draw = blank((256, 1024), (206, 208, 206))
     draw.rectangle((0, 0, 255, 330), fill=(236, 206, 44))
-    write(draw, font, "西東京バス", (128, 36), 34, RED, "heavy", "mm", 190)
+    write(draw, font, "路線バス", (128, 36), 34, RED, "heavy", "mm", 190)
     draw.rectangle((0, 66, 255, 142), fill=BLUE)
     write(draw, font, "陣馬高原下", (128, 104), 48, WHITE, "heavy", "mm", 236)
     draw.rounded_rectangle((86, 164, 170, 190), 8, fill=RED)
@@ -105,7 +197,7 @@ def valance(ground):
         drop = 0.1 + 0.1 * np.sin(np.pi * t)
         for i, j in pairwise(range(7)):
             c = [[edge[i][0], level - drop[i], edge[i][2]], [edge[j][0], level - drop[j], edge[j][2]], [edge[j][0], level + 0.04, edge[j][2]], [edge[i][0], level + 0.04, edge[i][2]]]
-            parts.append(quad(c, uv=[(t[i], 1), (t[j], 1), (t[j], 0), (t[i], 0)]))
+            parts.append(quad(c, uv=[((k + t[i]) / 8, 1), ((k + t[j]) / 8, 1), ((k + t[j]) / 8, 0), ((k + t[i]) / 8, 0)]))
     arms = [tube([foot * [0, 1, 0] + ground.put([p])[0] * [1, 0, 1] + UP * 2.2, foot * [0, 1, 0] + ground.put([p + back * deep])[0] * [1, 0, 1] + UP * 1.5], [0.016, 0.016], 6) for p in (a + way * 0.25, b - way * 0.25)]
     return {"v_awning": join(parts), "v_oldwood_up": join(arms)}
 
@@ -154,19 +246,88 @@ def warnings(ground):
     return [*made, banner(ground, *spot, np.degrees(np.arctan2(facing[1], facing[0])), "v_bond", 0.42, 1.6)]
 
 
-def bus_panel(ground):
-    a, _, way, back = sides("toilet")
-    foot, look, right = placed(ground, *(a - way * 0.55 - back * 0.45), -way)
-    frame = [box(foot + right * e * 0.25 - UP * 0.2, right, (0.05, 2.62, 0.09)) for e in (-1, 1)]
-    frame += [box(foot + UP * h, right, (0.5, 0.06, 0.09)) for h in (0.06, 2.36)]
-    return plate(foot + look * 0.02, look, right, "v_buspanel", 0.45, 2.2, 0.14) | {"steel": join([*frame, box(foot + UP * 0.14, right, (0.46, 2.2, 0.04))])}
+def local(ground, name):
+    house = HOUSES[name]
+    a, b, _, d = outline(house)
+    long, deep = np.hypot(*(b - a)), house["deep"]
+    along, back = flat((b - a) / long), flat((d - a) / deep)
+    corner = ground.put(((a + b) / 2 - (d - a) / deep * 0.4)[None])[0] - along * long / 2 + back * 0.4
+
+    def at(x, y, z):
+        return corner + along * x + back * y + UP * z
+
+    def under(y):
+        return float(roof_height(house, y)) - THICK
+
+    return at, under, along, back, long, deep
+
+
+def inn_trim(ground):
+    at, under, along, back, long, deep = local(ground, "inn")
+    out, over = HOUSES["inn"]["out"], 0.35
+    wood = []
+    for x in np.linspace(0.12, long - 0.12, 14):
+        for y0, y1 in ((0.0, out + 0.05), (deep, deep - out - 0.05)):
+            wood.append(beam([at(x, y0, under(y0) - 0.1), at(x, y1, under(y1) - 0.1)], along, 0.06, 0.09))
+    for y in (0.9, deep / 2, deep - 0.9):
+        for x0, x1 in ((0.0, over + 0.03), (long, long - over - 0.03)):
+            wood.append(beam([at(x0, y, under(y) - 0.17), at(x1, y, under(y) - 0.17)], back, 0.1, 0.14))
+    edge = long - over
+    wood.append(box(at(edge, out, 3.18), along, (0.13, 1.52, 0.13)))
+    wood.append(box(at(long / 2, out - 0.03, 3.17), along, (long - 2 * over + 0.1, 0.07, 0.1)))
+    wood.append(box(at(edge + 0.03, out + 1.76, 3.17), back, (3.56, 0.07, 0.1)))
+    y0, y1, reach = out - 0.15, out + 3.75, 0.5
+    hood = quad([at(edge + reach, y0, 4.78), at(edge + reach, y1, 4.78), at(edge, y1, 4.97), at(edge, y0, 4.97)], uv=[(0, 0.25), (1.95, 0.25), (1.95, 0), (0, 0)])
+    wood.append(box(at(edge + reach, (y0 + y1) / 2, 4.72), back, (y1 - y0, 0.06, 0.04)))
+    wood += [beam([at(edge, y, 4.71), at(edge + reach, y, 4.71)], back, 0.05, 0.06) for y in np.linspace(y0 + 0.05, y1 - 0.05, 5)]
+    return {"v_eaves": join(wood), "v_tin_brown": hood}
+
+
+def shelter_frame(ground):
+    at, under, along, _, long, deep = local(ground, "shelter")
+    low = HOUSES["shelter"]["high"][0]
+    old = [box(at(long / 2, 0.08, low - THICK - 0.28), along, (long, 0.28, 0.1)), box(at(long / 2, deep - 0.3, under(deep - 0.3) - 0.24), along, (long, 0.14, 0.1))]
+    old += [beam([at(x, 0.12, under(0.12) - 0.1), at(x, deep - 0.05, under(deep - 0.05) - 0.1)], along, 0.07, 0.1) for x in np.linspace(0.2, long - 0.2, 7)]
+    old += [box(at(x, deep - 0.3, 2.2), along, (0.13, under(deep - 0.3) - 2.3, 0.13)) for x in (0.2, long - 0.2)]
+    gutter = pipe(np.array([at(-0.05, -0.06, low - 0.17), at(long + 0.05, -0.06, low - 0.2)]), 0.05, 6)
+    return {"v_oldwood": join(old), "v_tin_brown": gutter}
+
+
+def east_front(ground):
+    at, _, along, _, long, _ = local(ground, "inn east")
+    out = HOUSES["inn east"]["out"]
+    hood = quad([at(0.4, out - 0.28, 2.5), at(long - 0.4, out - 0.28, 2.5), at(long - 0.4, out, 2.64), at(0.4, out, 2.64)], uv=[(0, 0.15), (2.2, 0.15), (2.2, 0), (0, 0)])
+    return {"v_eaves": box(at(long / 2, out - 0.04, 2.22), along, (long - 0.75, 0.24, 0.1)), "v_tin_brown": hood, "v_base": box(at(long / 2, out - 0.24, -0.1), along, (long - 0.8, 0.22, 0.44))}
+
+
+def toilet_front(ground):
+    at, under, along, back, long, deep = local(ground, "toilet")
+    house = HOUSES["toilet"]
+    out, over = house["out"], house["over"]
+    frames = []
+    for start, wide, low, high in [h[1:5] for h in house["holes"] if h[5] == "v_hole"]:
+        middle = out + start + wide / 2
+        frames += [box(at(over - 0.05, middle, z), back, (wide + 0.1, 0.05, 0.06)) for z in (low - 0.05, low + high)]
+        frames += [box(at(over - 0.05, out + y, low), back, (0.05, high, 0.06)) for y in (start - 0.025, start + wide + 0.025)]
+    posts, screens = [], []
+    for y, wall in ((0.14, out), (deep - 0.14, deep - out)):
+        top = under(y) - 0.02
+        for x in (over, long - over):
+            posts.append(box(at(x, y, -0.3), along, (0.13, top + 0.3, 0.13)))
+            posts.append(beam([at(x, y, top - 0.16), at(x, wall, top - 0.16)], along, 0.1, 0.14))
+        posts.append(box(at(long / 2, y, top - 0.16), along, (long - 2 * over, 0.14, 0.1)))
+        screens.append(box(at(long / 2 + 0.25, y, 0.3), along, (long - 2 * over - 0.63, 1.7, 0.04)))
+    left = out + deep - 2 * out - 0.25
+    white = [box(at(over - 0.07, left, 2.0), back, (0.12, 0.17, 0.1)), box(at(over - 0.02, left, 1.4), back, (0.2, 0.2, 0.02)), box(at(over + 0.3, out - 0.07, 2.0), along, (0.12, 0.17, 0.1))]
+    white.append(box(at(over - 0.02, out + 0.95, 1.5), back, (0.3, 0.26, 0.02), 0.25))
+    return {"v_newwood": join(frames), "v_cabin": join(posts), "v_redwood": join(screens), "paint_white": join(white)}
 
 
 def gather(road, dem, origin):
     from .corner import Ground
     ground = Ground(road, dem, origin)
     parts = {}
-    for group in (valance(ground), last_bus(ground), lean_to(ground), *heap(ground), *warnings(ground), bus_panel(ground)):
+    for group in (valance(ground), last_bus(ground), lean_to(ground), *heap(ground), *warnings(ground), inn_trim(ground), shelter_frame(ground), east_front(ground), toilet_front(ground)):
         for name, part in group.items():
             collect(parts, name, part)
     return parts

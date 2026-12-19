@@ -107,18 +107,19 @@ def paint(field, key, pixels=2048, coarse=256):
     patch_row = np.sin(s / 11.0 + 2 * np.sin(s / 37.0))
     patch = smooth(patch_row, 0.90, 0.905) * (off > -0.2 * half) * trusted
     cracks = crack_lines(s, off, east, north) * trusted
-    tone = 0.43 + 0.018 * big + 0.016 * mid + 0.014 * small + 0.014 * grain + 0.022 * wheel - 0.05 * patch
+    tone = 0.43 + 0.018 * big + 0.016 * mid + 0.014 * small + 0.014 * grain - 0.024 * wheel - 0.05 * patch
     tone = (tone + 0.06 * town) * (1 - 0.35 * cracks)
     stain = smooth(noise(east, north, 1.5, 14) + 0.6 * small, 1.2, 2.2)
     tone = tone * (1 - 0.18 * stain)
-    damp = smooth(noise(east, north, 3.2, 16) + 0.35 * mid, 1.1, 1.5) * smooth(-gap, 0.1, 0.8)
-    tone = tone * (1 - 0.2 * damp)
+    damp = smooth(noise(east, north, 3.2, 16) + 0.35 * mid, 0.5, 1.3) * smooth(-gap, 0.1, 0.9)
+    tone = tone * (1 - 0.22 * damp) * (1 - 0.1 * smooth(-gap + 0.2 * mid, 0.7, 0.1))
     road = np.stack([tone * 1.01, tone * 1.0, tone * 0.98], -1)
     dirt = np.clip(litter * 0.75 + middle * 0.12, 0, 1)[..., None]
     road = road * (1 - dirt) + np.array([0.34, 0.31, 0.26]) * (0.85 + 0.12 * mid[..., None]) * dirt
     road = road * (1 - 0.6 * moss[..., None]) + np.array([0.27, 0.33, 0.16]) * 0.6 * moss[..., None]
+    old = smooth(noise(east, north, 7.0, 17) + 0.3 * mid, 0.1, 0.9) * (1 - patch)
     road_mask = np.stack([
-        (1 - litter) * (1 - 0.35 * patch) * (1 - moss), 0.35 * patch * (1 - litter),
+        (1 - litter) * (1 - old) * (1 - moss), old * (1 - litter) * (1 - moss),
         litter * (1 - moss * 0.6) + middle * 0.12, moss,
     ], -1)
 

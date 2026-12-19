@@ -4,18 +4,19 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
-from . import scenery
+from . import bridges, props, scenery
 from .grid import ORIGIN
 from .landmarks import box, quad
 from .mesh import dense_edge, inside_polygon, inside_road, to_track
-from .road import resample, smooth_line
 from .scenery import join, tube
-from .street import lamp, pipe
+from .solids import beam, facing, loft
+from .street import lamp, lens, pipe
 
 CORNER = np.array([-58400.0, -37200.0])
 UP = np.array([0.0, 1.0, 0.0])
 METRES = 2.0
 THICK = 0.12
+RECESS = 0.09
 
 LEFT_EDGE = (
     (35.0, 63.1), (37.0, 62.8), (41.0, 62.6), (43.5, 62.4), (47.0, 61.9), (52.0, 60.9), (57.0, 60.5), (61.0, 59.5), (65.0, 57.6), (68.0, 56.3),
@@ -28,15 +29,9 @@ RIGHT_EDGE = (
     (74.0, 47.8), (77.0, 46.6), (80.3, 46.6), (83.8, 48.1), (87.5, 49.7), (92.9, 52.2), (98.1, 55.2), (101.5, 57.2), (104.8, 59.5),
     (108.3, 61.6), (111.6, 63.8), (115.0, 66.0), (118.2, 68.5), (122.6, 72.5), (127.1, 76.5), (133.1, 81.9), (139.0, 87.4), (141.5, 89.7),
 )
-LINES = (
-    (0.13, tuple(p for p in LEFT_EDGE if 69 < p[0] < 97), 0.22),
-    (0.13, tuple(p for p in RIGHT_EDGE if p[0] > 80), -0.22),
-    (0.13, tuple(p for p in LEFT_EDGE if p[0] > 130), 0.22),
-)
-DASHES = (((98.6, 60.4), (101.0, 62.1)), ((106.8, 66.3), (109.2, 68.1)), ((114.9, 72.1), (117.1, 73.8)))
 YARDS = (
-    ("v_gravel", ((96.6, 57.4), (95.5, 60.2), (95.4, 68.2), (98.5, 73.0), (103.5, 76.2), (106.9, 76.7), (110.5, 73.2), (110.6, 67.0))),
-    ("v_asphalt", ((110.6, 67.0), (110.5, 73.2), (106.9, 76.7), (114.9, 81.4), (112.8, 90.0), (117.0, 91.0), (117.0, 85.6), (120.3, 80.4), (126.0, 84.3), (123.4, 89.0), (134.5, 98.5), (139.6, 94.6), (133.2, 87.0), (122.0, 76.4))),
+    ("v_gravel", ((96.6, 57.4), (95.5, 60.2), (95.4, 68.2), (98.5, 73.0), (103.5, 76.2), (106.9, 76.7), (104.0, 69.8), (101.2, 62.2))),
+    ("v_slab", ((110.6, 67.0), (101.2, 62.2), (104.0, 69.8), (106.9, 76.7), (114.9, 81.4), (112.8, 90.0), (117.0, 91.0), (117.0, 85.6), (120.3, 80.4), (126.0, 84.3), (123.4, 89.0), (134.5, 98.5), (139.6, 94.6), (133.2, 87.0), (122.0, 76.4))),
     ("v_asphalt", ((70.4, 51.2), (68.9, 45.8), (66.0, 41.2), (64.2, 37.8), (66.6, 36.4), (72.2, 41.0), (78.5, 45.3), (81.0, 47.6))),
     ("v_slab", ((69.6, 55.0), (71.4, 56.8), (73.9, 55.0), (78.4, 53.2), (87.6, 57.8), (90.2, 58.6), (94.8, 60.6), (96.4, 58.3), (90.5, 54.6), (79.0, 50.0), (73.0, 52.0))),
     ("v_slab", ((98.8, 54.4), (102.4, 55.6), (107.0, 58.3), (111.6, 61.6), (116.1, 64.3), (119.0, 65.8), (118.8, 69.2), (110.0, 63.1), (101.5, 57.6))),
@@ -46,8 +41,8 @@ YARDS = (
 PLAZA_SPOTS = ((105.7, 67.6, 327.36), (102.2, 70.3, 327.45), (111.4, 71.6, 327.16), (107.6, 74.2, 327.16))
 PLAZA_EXIT = (97.5, 58.0)
 HOUSES = {
-    "gatehouse": {"a": (21.0, 60.0), "b": (10.8, 63.3), "deep": 5.6, "high": (3.9, 4.7), "walls": "v_black", "roof": "v_kawara_grey"},
-    "long wall": {"a": (37.6, 59.5), "b": (21.8, 60.1), "deep": 3.0, "high": (3.8, 4.35), "ridge": 0.4, "out": 0.45, "walls": "v_black", "roof": "v_kawara_grey"},
+    "gatehouse": {"a": (20.83, 59.48), "b": (10.63, 62.78), "deep": 5.0, "high": (2.6, 3.4), "seat": 1.2, "plinth": False, "walls": "v_black", "roof": "v_kawara_grey"},
+    "long wall": {"a": (37.6, 58.9), "b": (21.8, 59.5), "deep": 2.2, "high": (2.0, 2.5), "ridge": 0.4, "out": 0.45, "seat": 1.2, "plinth": False, "walls": "v_black", "roof": "v_kawara_grey"},
     "farm": {"a": (31.2, 37.0), "b": (31.2, 55.2), "deep": 12.0, "high": (4.6, 8.0), "walls": "v_whitewall", "roof": "v_tin_grey",
              "holes": (("end_b", 1.5, 2.6, 3.0, 1.2, "v_glass_alu"), ("end_b", 7.0, 2.6, 3.0, 1.2, "v_glass_alu"))},
     "farm wing": {"a": (34.6, 48.7), "b": (34.6, 54.3), "deep": 4.3, "high": (3.3, 4.6), "ridge": 1.0, "walls": "v_whitewall", "roof": "v_tin_white"},
@@ -94,20 +89,20 @@ HOUSES = {
     "blue": {"a": (87.6, 43.2), "b": (78.3, 36.9), "deep": 10.0, "high": (5.5, 8.3), "walls": "v_whitewall", "roof": "v_tin_blue",
              "holes": (("front", 1.0, 3.0, 3.4, 1.4, "v_glass_alu"), ("front", 6.0, 3.0, 3.4, 1.4, "v_glass_alu"), ("front", 1.5, 3.4, 0.4, 1.9, "v_glass_alu"))},
     "blue wing": {"a": (97.8, 35.5), "b": (90.8, 44.3), "deep": 3.2, "high": (2.8, 3.6), "ridge": 1.0, "walls": "v_whitewall", "roof": "v_tin_navy"},
-    "shelter": {"a": (106.2, 59.1), "b": (101.9, 56.4), "deep": 4.9, "high": (2.55, 3.15), "ridge": 0.62, "walls": None, "roof": "v_tin_peach"},
+    "shelter": {"a": (106.2, 59.1), "b": (101.9, 56.4), "deep": 4.9, "high": (2.4, 3.15), "ridge": 1.0, "walls": None, "roof": "v_tin_patch"},
     "inn": {"a": (110.9, 62.4), "b": (106.3, 59.1), "deep": 5.2, "high": (5.15, 6.1), "out": 0.5, "walls": "v_stucco", "roof": "v_tin_white",
-            "holes": (("front", 0.2, 4.3, 3.3, 1.45, "v_glass_wood"), ("end_b", 0.1, 3.8, 3.3, 1.45, "v_glass_wood"), ("front", 0.15, 5.3, 0.1, 2.0, "v_innply"), ("end_b", 0.1, 4.0, 0.1, 2.3, "v_ply"))},
+            "holes": (("front", 0.3, 4.6, 3.25, 1.4, "v_glass_inn5"), ("end_b", 0.06, 3.4, 3.25, 1.4, "v_glass_inn4"), ("front", 0.0, 4.96, 0.0, 2.25, "v_innply"), ("end_b", 0.1, 4.0, 0.1, 2.3, "v_ply"))},
     "inn awning": {"a": (110.8, 62.5), "b": (106.2, 59.2), "deep": 0.8, "high": (2.2, 2.4), "ridge": 1.0, "walls": None, "roof": "v_awning"},
     "inn east": {"a": (115.4, 65.3), "b": (111.1, 62.5), "deep": 5.2, "high": (4.05, 5.15), "ridge": 0.55, "out": 0.4, "walls": "v_oldwood_up", "roof": "v_tin_pink",
-                 "holes": (("front", 0.1, 4.1, 2.5, 0.95, "v_glass_wood"), ("front", 0.2, 2.4, 0.35, 1.7, "v_glass_low"), ("front", 2.9, 1.2, 0.1, 2.0, "v_darkwood"))},
+                 "holes": (("front", 0.1, 4.2, 3.0, 0.85, "v_glass_frost"), ("front", 0.1, 4.2, 0.35, 1.8, "v_glass_curtain"))},
     "inn low": {"a": (118.2, 66.6), "b": (115.5, 65.2), "deep": 4.6, "high": (3.3, 3.7), "out": 0.2, "walls": "v_oldwood", "roof": "v_tin_pink",
                 "holes": (("end_a", 0.5, 2.2, 0.6, 1.6, "v_glass_low"), ("front", 0.42, 0.42, 1.3, 0.62, "v_child"), ("front", 1.0, 1.25, 0.35, 1.45, "v_glass_low"))},
     "inn lean-to": {"a": (120.2, 63.2), "b": (118.3, 66.7), "deep": 1.9, "high": (2.7, 3.2), "ridge": 1.0, "walls": None, "roof": "v_tin_brown"},
     "shed": {"a": (114.8, 57.4), "b": (110.6, 54.3), "deep": 4.4, "high": (3.1, 3.3), "walls": "v_oldwood_up", "roof": "v_tin_blue"},
     "pink": {"a": (128.5, 57.5), "b": (119.3, 51.3), "deep": 7.0, "high": (3.0, 4.35), "walls": "v_stucco", "roof": "v_tin_pink",
              "holes": (("front", 1.0, 3.4, 0.4, 1.9, "v_glass_alu"), ("front", 6.0, 2.8, 0.4, 1.9, "v_glass_alu"))},
-    "toilet": {"a": (114.8, 81.4), "b": (112.9, 84.8), "deep": 9.0, "high": (2.45, 3.95), "out": 1.15, "over": 0.45, "walls": "v_cabin", "roof": "v_tin_dark",
-               "holes": (("end_a", 0.0, 6.7, -0.5, 1.75, "v_base"), ("end_a", 0.35, 1.45, 2.3, 0.28, "v_hole"), ("end_a", 2.0, 1.6, 2.3, 0.28, "v_hole"), ("back", 0.5, 0.9, 0.0, 2.0, "v_newwood"), ("front", 0.5, 0.9, 0.0, 2.0, "v_newwood"))},
+    "toilet": {"a": (114.8, 81.4), "b": (112.9, 84.8), "deep": 9.0, "high": (2.6, 4.3), "out": 1.65, "over": 0.45, "walls": "v_cabin", "roof": "v_tin_dark", "spout": "eave",
+               "holes": (("end_a", 0.0, 5.7, -0.5, 1.9, "v_formwork"), ("end_a", 0.4, 1.7, 2.72, 0.28, "v_hole"), ("end_a", 2.25, 1.5, 2.72, 0.28, "v_hole"), ("back", 0.5, 0.9, 0.0, 2.0, "v_newwood"), ("front", 0.5, 0.9, 0.0, 2.0, "v_newwood"))},
     "ports": {"a": (126.0, 84.3), "b": (122.9, 89.0), "deep": 6.8, "high": (2.75, 3.75), "out": 0.35, "walls": "v_portwood", "roof": "v_tin_dark",
               "holes": (("end_a", 0.15, 2.85, -0.1, 2.35, "v_shutter_cream"), ("end_a", 3.08, 2.85, -0.1, 2.35, "v_shutter_cream"), ("front", 0.35, 1.0, 1.55, 0.52, "v_paid"), ("front", 2.0, 0.85, 1.15, 0.68, "v_poster"), ("front", 4.0, 0.78, 0.0, 1.95, "v_tin_brown"),
                         ("back", 0.1, 1.0, -0.1, 2.3, "v_shutter_cream"), ("back", 1.35, 0.5, 1.15, 0.65, "v_poster"))},
@@ -116,13 +111,9 @@ HOUSES = {
     "sky": {"a": (74.6, 70.6), "b": (84.7, 70.6), "deep": 6.5, "high": (2.7, 3.35), "walls": "v_whitewall", "roof": "v_tin_sky", "holes": (("front", 1.0, 2.4, 0.6, 1.5, "v_glass_alu"), ("front", 5.0, 2.4, 0.6, 1.5, "v_glass_alu"))},
 }
 STONES = (
-    ("v_stone", ((41.2, 57.9), (41.0, 58.9), (37.6, 59.25)), 1.5, 0.4),
-    ("v_stone", ((72.2, 40.6), (78.6, 45.2)), 0.75, 0.4),
-    ("v_base", ((66.4, 35.6), (72.0, 40.2)), 1.1, 0.16),
-    ("v_stone", ((123.6, 71.7), (127.6, 75.2), (133.6, 80.6), (139.0, 85.6)), 0.95, 0.4),
     ("v_stone", ((88.3, 56.5), (89.0, 56.0), (90.3, 56.6)), 0.4, 0.5),
 )
-FENCES = (((123.7, 71.6), (127.7, 75.1), (133.7, 80.5), (139.1, 85.5)),)
+FENCES = ()
 HEDGES = (
     (((38.2, 58.4), (40.8, 57.9)), 2.6), (((46.0, 57.2), (52.0, 56.2), (59.0, 54.6)), 2.0), (((61.5, 53.6), (65.5, 52.2)), 2.8),
     (((54.5, 61.8), (60.5, 62.3)), 1.5), (((63.0, 60.3), (66.5, 58.8)), 2.6), (((79.5, 44.6), (84.0, 46.3), (89.5, 48.4), (97.0, 52.6)), 1.9),
@@ -141,7 +132,7 @@ BOARDS = (
     ("v_guide", 90.0, 55.9, -30.0, 1.25, 1.25, 2.3, 1), ("v_warning", 96.3, 60.3, -30.0, 0.5, 1.75, 0.35, 1), ("v_map_black", 95.9, 62.6, -32.0, 1.25, 1.1, 0.95, 2),
     ("v_map_wood", 95.4, 64.6, -32.0, 1.65, 1.2, 0.95, 2), ("v_nopark", 96.4, 69.6, -42.0, 1.75, 0.95, 1.0, 2), ("v_soba_tall", 90.9, 56.8, -62.0, 0.75, 1.5, 0.35, 0),
     ("v_busback", 102.9, 77.0, -55.0, 0.8, 1.7, 0.5, 2),
-    ("v_wc", 113.3, 79.95, -60.0, 0.34, 0.22, 1.65, 0), ("diamond_right", 121.3, 70.2, 135.0, 0.55, 0.55, 2.2, 0),
+    ("v_wc", 112.87, 80.84, -60.0, 0.34, 0.22, 1.65, 0), ("diamond_right", 121.3, 70.2, 135.0, 0.55, 0.55, 2.2, 0),
 )
 SOFT = ("v_hole", "v_line", "v_redpave", "leaf", "wire", "chain")
 
@@ -250,6 +241,8 @@ def building(ground, house):
     long, deep = np.hypot(*(b - a)), house["deep"]
     along, back = flat((b - a) / long), flat((d - a) / deep)
     foot = ground.put(((a + b) / 2 - (d - a) / deep * 0.4)[None])[0]
+    if "seat" in house:
+        foot[1] = ground.put(((a + b) / 2 + (d - a) / deep * house["seat"])[None])[0][1]
     corner = foot - along * long / 2 + back * 0.4
     base = min(ground.put(shape)[:, 1].min(), foot[1]) - 0.6 - foot[1]
     out, over = house.get("out", 0.5), house.get("over", 0.35)
@@ -279,31 +272,93 @@ def building(ground, house):
     if house["walls"] is None:
         return parts
     x0, x1, y0, y1 = over, long - over, out, deep - out
-    for y in (y0, y1):
-        c = [at(x0, y, base), at(x1, y, base), at(x1, y, top(y) - THICK), at(x0, y, top(y) - THICK)]
-        collect(parts, house["walls"], patch(c, along, -UP, at(x0, y, 0)))
     steps = [y0, *[y for y in rows[1:-1] if y0 < y < y1], y1]
-    for x in (x0, x1):
-        for p, q in itertools.pairwise(steps):
-            c = [at(x, p, base), at(x, q, base), at(x, q, top(q) - THICK), at(x, p, top(p) - THICK)]
-            collect(parts, house["walls"], patch(c, back, -UP, at(x, y0, 0)))
-    for side, start, wide, low, high, name in house.get("holes", ()):
-        origin, way, face = {
-            "front": (at(x0, y0, 0), along, -back), "back": (at(x0, y1, 0), along, back),
-            "end_a": (at(x0, y0, 0), back, -along), "end_b": (at(x1, y0, 0), back, along),
-        }[side]
-        p = origin + way * start + face * 0.035 + UP * low
-        c = [p, p + way * wide, p + way * wide + UP * high, p + UP * high]
-        if np.cross(c[1] - c[0], c[2] - c[0]) @ face < 0:
-            c = [c[1], c[0], c[3], c[2]]
-        collect(parts, name, quad(c, double=False))
-        if name.startswith(("v_glass", "v_lattice", "v_door")):
-            middle = p + way * wide / 2 + face * 0.02
-            for lift in (-0.07, high):
-                collect(parts, "v_eaves", box(middle + UP * lift, way, (wide + 0.14, 0.07, 0.07)))
-            for x in (-0.035, wide + 0.035):
-                collect(parts, "v_eaves", box(p + way * x + face * 0.02, way, (0.07, high, 0.07)))
+    ends = [(y - y0, top(y) - THICK) for y in steps]
+    sides = {
+        "front": (at(x0, y0, 0), along, -back, [(0.0, top(y0) - THICK), (x1 - x0, top(y0) - THICK)]),
+        "back": (at(x0, y1, 0), along, back, [(0.0, top(y1) - THICK), (x1 - x0, top(y1) - THICK)]),
+        "end_a": (at(x0, y0, 0), back, -along, ends),
+        "end_b": (at(x1, y0, 0), back, along, ends),
+    }
+    for side, (origin, way, face, crest) in sides.items():
+        holes = [h for h in house.get("holes", ()) if h[0] == side]
+        cut = [(h[1], h[1] + h[2], h[3], h[3] + h[4]) for h in holes if sunk(h, crest, base)]
+        for c in pierced(crest, base, cut):
+            p = [origin + way * u + UP * z for u, z in c]
+            collect(parts, house["walls"], facing(p, face, [(u / METRES, -z / METRES) for u, z in c]))
+        lows = [h[3] for h in holes if h[3] > -0.2]
+        plinth = min([0.32, *[low - 0.03 for low in lows]])
+        if plinth > 0.08 and house.get("plinth", True):
+            wide = crest[-1][0]
+            p = [origin + way * u + face * 0.03 + UP * z for u, z in ((-0.03, base), (wide + 0.03, base), (wide + 0.03, plinth), (-0.03, plinth))]
+            collect(parts, "v_base", facing(p, face, [(u / METRES, -z / METRES) for u, z in ((0, base), (wide, base), (wide, plinth), (0, plinth))]))
+            lip = [origin + way * u + face * e + UP * plinth for u, e in ((-0.03, 0.03), (wide + 0.03, 0.03), (wide + 0.03, 0.0), (-0.03, 0.0))]
+            collect(parts, "v_base", facing(lip, UP))
+        for _, start, wide, low, high, name in holes:
+            deepness = RECESS if sunk((side, start, wide, low, high, name), crest, base) else -0.035
+            p = origin + way * start - face * deepness + UP * low
+            c = [p, p + way * wide, p + way * wide + UP * high, p + UP * high]
+            if np.cross(c[1] - c[0], c[2] - c[0]) @ face < 0:
+                c = [c[1], c[0], c[3], c[2]]
+            collect(parts, name, quad(c, double=False))
+            if deepness > 0:
+                rim = [origin + way * u + UP * z for u, z in ((start, low), (start + wide, low), (start + wide, low + high), (start, low + high))]
+                frame = "steel" if name == "v_glass_alu" else "v_eaves"
+                for i in range(4):
+                    j = (i + 1) % 4
+                    inward = (rim[(i + 2) % 4] + rim[(i + 3) % 4]) / 2 - (rim[i] + rim[j]) / 2
+                    collect(parts, frame, facing([rim[i], rim[j], rim[j] - face * deepness, rim[i] - face * deepness], inward, [(0, 0), (1, 0), (1, 0.05), (0, 0.05)]))
+            if name.startswith(("v_glass", "v_lattice", "v_door")):
+                middle = origin + way * (start + wide / 2) + UP * low + face * 0.02
+                for lift in (-0.07, high):
+                    collect(parts, "v_eaves", box(middle + UP * lift, way, (wide + 0.14, 0.07, 0.07)))
+                for x in (-0.035, wide + 0.035):
+                    collect(parts, "v_eaves", box(origin + way * (start + x) + UP * low + face * 0.02, way, (0.07, high, 0.07)))
+    if len(rows) == 3:
+        crown = np.array([at(-0.03, ridge, top(ridge) - 0.03), at(long + 0.03, ridge, top(ridge) - 0.03)])
+        collect(parts, house["roof"], beam(crown, back, 0.3, 0.09))
+    if not house.get("flat") and out >= 0.3:
+        for y, wall, e in ((0.0, y0, -1), (deep, y1, 1)):
+            if e > 0 and len(rows) < 3:
+                continue
+            level = top(y) - THICK - 0.03
+            run = np.array([at(0.02, y, level), at(long - 0.02, y, level)]) + back * e * 0.07
+            arc = np.radians([180, 225, 270, 315, 360])
+            trough = np.stack([run + back * np.cos(a) * 0.065 + UP * np.sin(a) * 0.065 for a in arc], 1)
+            for flip in (False, True):
+                collect(parts, "v_wgutter", loft(trough, closed=False, flip=flip))
+            x = over + 0.12
+            drop = [at(x, y + e * 0.07, level - 0.06), at(x, wall - e * 0.07, level - 0.1 - 0.5 * abs(wall - y)), at(x, wall - e * 0.07, base)]
+            if house.get("spout") == "eave":
+                drop = [at(x, y + e * 0.07, level - 0.06), at(x, y + e * 0.07, base)]
+            collect(parts, "v_wgutter", pipe(np.array(drop), 0.032, 6))
     return parts
+
+
+def sunk(hole, crest, base):
+    _, start, wide, low, high, name = hole
+    if not name.startswith(("v_glass", "v_lattice", "v_door")):
+        return False
+    u, z = np.array(crest).T
+    roof = np.interp([start, start + wide], u, z).min()
+    return start > 0.04 and start + wide < u[-1] - 0.04 and low > base + 0.02 and low + high < roof - 0.04
+
+
+def pierced(crest, base, holes):
+    u, z = np.array(crest, float).T
+    marks = sorted({*u, *[e for h in holes for e in h[:2]]})
+    made = []
+    for a, b in itertools.pairwise(marks):
+        if b - a < 1e-6:
+            continue
+        spans = sorted((h[2], h[3]) for h in holes if h[0] <= a + 1e-6 and h[1] >= b - 1e-6)
+        low = base
+        for z0, z1 in spans:
+            if z0 > low + 1e-6:
+                made.append([(a, low), (b, low), (b, z0), (a, z0)])
+            low = max(low, z1)
+        made.append([(a, low), (b, low), (b, float(np.interp(b, u, z))), (a, float(np.interp(a, u, z)))])
+    return made
 
 
 def draped(points, longest=0.5):
@@ -339,40 +394,6 @@ def picket(ground, points, low=0.95, high=0.75):
     return {"paint_white": join(posts + bars)}
 
 
-def stripe(ground, points, wide, shift=0.0, name="v_line", lift=0.012):
-    q = resample(np.asarray(points, float), 0.4)
-    q = smooth_line(q, 2.5) if len(q) > 24 else q
-    way = np.gradient(q, axis=0)
-    way /= np.hypot(*way.T)[:, None]
-    side = np.c_[way[:, 1], -way[:, 0]]
-    a, b = (ground.put(q + side * (shift + e), lift) for e in (wide / 2, -wide / 2))
-    s = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))] / METRES
-    v = wide / METRES
-    made = []
-    for k in range(len(q) - 1):
-        c, uv = [a[k], a[k + 1], b[k + 1], b[k]], [(s[k], 0), (s[k + 1], 0), (s[k + 1], v), (s[k], v)]
-        if np.cross(c[1] - c[0], c[2] - c[0])[1] < 0:
-            c, uv = c[::-1], uv[::-1]
-        made.append(quad(c, uv=uv, double=False))
-    return {name: join(made)}
-
-
-def pavement(ground, rows=24, cols=8):
-    a, b = np.array([(133.0, 88.2), (139.4, 94.4)]), np.array([(133.4, 82.6), (141.2, 89.8)])
-    t, f = np.linspace(0, 1, rows)[:, None], np.linspace(0, 1, cols)
-    left, right = a[0] * (1 - t) + a[1] * t, b[0] * (1 - t) + b[1] * t
-    grid = left[:, None] * (1 - f[None, :, None]) + right[:, None] * f[None, :, None]
-    p = ground.put(grid, 0.01)
-    made = []
-    for i in range(rows - 1):
-        for j in range(cols - 1):
-            c = [p[i, j], p[i, j + 1], p[i + 1, j + 1], p[i + 1, j]]
-            if np.cross(c[1] - c[0], c[2] - c[0])[1] < 0:
-                c = c[::-1]
-            made.append(quad(c, uv=[(q[0] / METRES, q[2] / METRES) for q in c], double=False))
-    return {"v_redpave": join(made)}
-
-
 def panel(ground, name, x, y, degrees, wide, high, low, legs):
     foot, face = ground.put([(x, y)])[0], look(degrees)
     right = np.cross(UP, face)
@@ -395,43 +416,20 @@ def panel(ground, name, x, y, degrees, wide, high, low, legs):
     return {k: join(v) for k, v in parts.items()}
 
 
-def bench(ground, x, y, degrees, wide, seat, board=None):
-    foot, face = ground.put([(x, y)])[0], look(degrees)
-    right = np.cross(UP, face)
-    made = {seat: [box(foot + face * k + UP * 0.42, right, (wide, 0.035, 0.09)) for k in (-0.12, 0.0, 0.12)]}
-    if board:
-        front = quad([foot - face * 0.2 + right * x * wide / 2 + UP * y for x, y in ((-1, 0.62), (1, 0.62), (1, 0.88), (-1, 0.88))], double=False)
-        collect(made, board, front)
-        collect(made, "paint_green", box(foot - face * 0.22 + UP * 0.62, right, (wide, 0.26, 0.03)))
-    else:
-        for h in (0.6, 0.72, 0.84):
-            collect(made, seat, box(foot - face * 0.22 + UP * h, right, (wide, 0.09, 0.03)))
-    for k in (-0.4, 0.4):
-        collect(made, "steel", box(foot + right * wide * k, face, (0.36, 0.42, 0.04)))
-        collect(made, "steel", box(foot + right * wide * k - face * 0.2, right, (0.04, 0.9, 0.04)))
-    return {k: join(v) for k, v in made.items()}
-
-
-def machine(ground, x, y, degrees, name):
-    foot, face = ground.put([(x, y)])[0], look(degrees)
-    right = np.cross(UP, face)
-    body = box(foot, right, (1.0, 1.83, 0.72))
-    a, b = foot - right * 0.5 + face * 0.37, foot + right * 0.5 + face * 0.37
-    front = quad([a, b, b + UP * 1.83, a + UP * 1.83], double=False)
-    if front[2][0] @ face < 0:
-        front = quad([b, a, a + UP * 1.83, b + UP * 1.83], double=False)
-    return {name: front, "v_red" if "red" in name else "paint_white": body}
-
-
 def stop_post(ground, x, y, degrees):
     foot, face = ground.put([(x, y)])[0], look(degrees)
     right = np.cross(UP, face)
-    made = {"v_base": box(foot, right, (0.62, 0.16, 0.42)), "steel": box(foot + UP * 0.1, right, (0.4, 2.2, 0.1))}
-    a, b = foot - right * 0.19 + face * 0.06 + UP * 0.45, foot + right * 0.19 + face * 0.06 + UP * 0.45
-    front = quad([a, b, b + UP * 1.8, a + UP * 1.8], double=False)
-    if front[2][0] @ face < 0:
-        front = quad([b, a, a + UP * 1.8, b + UP * 1.8], double=False)
-    return {**made, "v_stop": front}
+    made = {"v_base": tube([foot - UP * 0.15, foot + UP * 0.2, foot + UP * 0.201], [0.39, 0.36, 0.01], 18),
+            "steel": join([tube([foot + UP * 0.2, foot + UP * 0.64], [0.045, 0.045], 10), box(foot + UP * 0.62, right, (0.44, 2.2, 0.1))])}
+    faces = []
+    for way in (face, -face):
+        side = np.cross(UP, way)
+        a, b = foot - side * 0.2 + way * 0.053 + UP * 0.64, foot + side * 0.2 + way * 0.053 + UP * 0.64
+        front = quad([a, b, b + UP * 2.16, a + UP * 2.16], double=False)
+        if front[2][0] @ way < 0:
+            front = quad([b, a, a + UP * 2.16, b + UP * 2.16], double=False)
+        faces.append(front)
+    return {**made, "v_buspanel": join(faces)}
 
 
 def poles(ground):
@@ -451,6 +449,7 @@ def poles(ground):
             curve = [foot + UP * 5.2, foot + UP * 5.7 + reach * 0.4, foot + UP * 5.9 + reach * 1.2, foot + UP * 5.85 + reach * 1.9]
             collect(made, "steel", pipe(curve, 0.035))
             collect(made, "paint_white", lamp(foot + UP * 5.85 + reach * 1.8, reach))
+            collect(made, "lamp_glow", lens(foot + UP * 5.85 + reach * 1.8, reach))
         if name == "shed":
             collect(made, "orange", tube([foot + UP * 0.4, foot + UP * 1.7], [0.18, 0.175], 12))
     t = np.linspace(0, 1, 13)[:, None]
@@ -524,15 +523,13 @@ def gather(road, dem, origin=ORIGIN):
     made = [{k: join(v) for k, v in building(g, h).items()} for h in HOUSES.values()]
     made += [wall(g, *row) for row in STONES]
     made += [picket(g, row) for row in FENCES]
-    made += [stripe(g, points, wide, shift) for wide, points, shift in LINES]
-    made += [stripe(g, points, 0.15) for points in DASHES]
-    made += [pavement(g), poles(g), shrubs(g), duct(g), stop_post(g, 113.9, 79.6, -60.0)]
+    made += [poles(g), shrubs(g), duct(g), stop_post(g, 112.79, 79.77, 29.2)]
     made += [panel(g, *row) for row in BOARDS]
-    made += [footbridge(g, *row) for row in BRIDGES]
-    made += [bench(g, 110.0, 77.9, -60.0, 1.7, "paint_white", board="v_bench_teal"), bench(g, 112.0, 79.1, -60.0, 1.9, "steel")]
-    made += [machine(g, 85.3, 54.3, -66.0, "v_machine_red"), machine(g, 86.3, 54.75, -66.0, "v_machine_red"), machine(g, 87.5, 55.3, -66.0, "v_machine_white")]
+    made += [bridges.footbridge(g, *row) for row in BRIDGES]
+    made += [props.bench(g, 109.6, 78.5, -60.0, 1.7, "paint_white", board="v_bench_teal"), props.bench(g, 111.48, 79.55, -60.0, 1.9, "steel")]
+    made += [props.machine(g, 85.3, 54.3, -66.0, "red"), props.machine(g, 86.3, 54.75, -66.0, "red", seed=1), props.machine(g, 87.56, 55.33, -66.0, "white", wide=1.16, seed=2), props.recycle(g, 83.92, 53.75, -65.4), props.recycle(g, 84.42, 53.98, -65.4)]
     made += [
-        sign_on(g, "v_sign_shop", "kitchen", 0.2, 4.3, 3.35, 1.25, 0.05), sign_on(g, "v_sign_inn", "inn", 0.5, 4.0, 2.45, 0.75, -0.4),
+        sign_on(g, "v_sign_shop", "kitchen", 0.2, 4.3, 3.35, 1.25, 0.05), sign_on(g, "v_sign_inn", "inn", 0.4, 4.86, 2.38, 0.84, -0.4),
         sign_on(g, "v_noren_shop", "shop floor", 5.0, 3.7, 1.95, 0.9, 0.9), sign_on(g, "v_noren_soba", "shop floor", 1.2, 3.7, 1.95, 0.9, 0.9),
     ]
     for house in ("canopy", "shelter", "inn lean-to"):

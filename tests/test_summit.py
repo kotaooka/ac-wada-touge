@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from test_road import synthetic
 
-from wadatouge import passhouse, summit, walls
+from wadatouge import lettering, passhouse, summit, walls
 from wadatouge.mesh import inside_road
 from wadatouge.road import extract_road
 from wadatouge.track import LAYOUTS, layout_nodes
@@ -81,8 +81,8 @@ def test_downhill_cars_start_in_the_car_park_with_a_free_way_out(roads):
 
 
 def test_every_picture_can_become_a_texture(monkeypatch):
-    plain = walls.ImageFont.load_default(10)
-    monkeypatch.setattr(walls.ImageFont, "truetype", lambda *_, **__: plain)
+    plain = lettering.ImageFont.load_default(10)
+    monkeypatch.setattr(lettering.ImageFont, "truetype", lambda *_, **__: plain)
     made = walls.summit_pictures("any")
     for name, p in made.items():
         assert all(n & (n - 1) == 0 for n in p.size), name

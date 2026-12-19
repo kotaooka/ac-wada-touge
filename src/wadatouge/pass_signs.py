@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw
 
 from .grid import ORIGIN
 from .landmarks import box
-from .lettering import lines, load, write
+from .lettering import lines, load, painted, write
 from .mesh import to_track
 from .scenery import cylinder, join, tube
 from .signs import BLUE, INK, RED, UP, WHITE, YELLOW, sheet, turned, worn
@@ -35,10 +35,10 @@ def pictures(font):
 
     made = {}
     image, draw = blank((512, 256), WHITE)
-    across(draw, "和田峠駐車場料金", (256, 28), 42, (128, 112, 92))
+    across(draw, "和田峠駐車場料金", (256, 28), 40, (128, 112, 92), 440, "goth_b")
     for i, (text, price) in enumerate((("マイクロ・中型", "1,500円"), ("普　通　車", "800円"), ("オートバイ", "500円"), ("自　転　車", "200円"))):
-        write(draw, font, text, (18, 78 + 50 * i), 38, INK, "print", "lm")
-        write(draw, font, price, (496, 78 + 50 * i), 42, INK, "print", "rm")
+        write(draw, font, text, (18, 78 + 50 * i), 40, INK, "goth_b", "lm", 250)
+        write(draw, font, price, (496, 78 + 50 * i), 44, INK, "goth_b", "rm", None, 0.12)
     draw.rectangle((0, 0, 511, 255), outline=(150, 152, 150), width=6)
     made["fee"] = worn(image, 700, 0.35)
 
@@ -56,44 +56,44 @@ def pictures(font):
     draw.rectangle((446, 410, 506, 496), fill=(58, 96, 160))
     draw.rectangle((30, 262, 420, 500), fill=(206, 210, 212))
     for i, text in enumerate(("佐野川：甲州裏街道", "「やすらぎの小径", "和田峠～", "陣馬山・生藤山」")):
-        write(draw, font, text, (36, 268 + 56 * i), 42, (60, 66, 66) if i else INK, "print", "la")
+        write(draw, font, text, (36, 268 + 56 * i), 46, (62, 78, 104), "kai_b", "la")
     small(draw, 670, 980, range(290, 470, 20), (110, 114, 118), 716)
     made["wadamap"] = worn(image, 717, 0.05)
 
     image, draw = blank((1024, 128), (48, 38, 32))
-    across(draw, "和田自治会", (820, 64), 70, (214, 214, 206), 340)
+    across(draw, "和田自治会", (820, 64), 66, (214, 214, 206), 340, "maru_b")
     made["wadaplank"] = worn(image, 718, 0.05)
 
     image, draw = blank((256, 512), (214, 218, 222))
-    across(draw, "林道情報", (128, 44), 56, RED)
-    across(draw, "この先", (128, 112), 54, INK)
+    across(draw, "林道情報", (128, 44), 58, RED, 236, "goth_b")
+    across(draw, "この先", (128, 112), 54, INK, None, "goth_b")
     for y, back, text, ink in ((172, YELLOW, "落 石", INK), (262, (226, 226, 222), "危 険", RED)):
         draw.rectangle((26, y, 230, y + 74), fill=back, outline=INK, width=5)
-        across(draw, text, (128, y + 37), 58, ink)
-    across(draw, "東京都森林事務所", (128, 386), 30, INK, 244)
+        across(draw, text, (128, y + 35), 56, ink, None, "goth_b")
+    across(draw, "東京都森林事務所", (128, 386), 32, INK, 240, "goth_b")
     draw.rectangle((0, 0, 255, 511), outline=(206, 110, 50), width=4)
     made["forestinfo"] = worn(image, 720, 0.08)
 
     image, draw = blank((256, 256), (34, 132, 92))
     for text, y, high in (("林 道", 44, 46), ("醍醐線", 104, 54), ("起 点", 160, 34), ("東京都", 206, 26)):
-        across(draw, text, (128, y), high, WHITE)
+        across(draw, text, (128, y), high, WHITE, None, "goth_b")
     made["daigo"] = worn(image, 722, 0.1)
 
     image, draw = blank((256, 256), (222, 160, 46))
-    across(draw, "ヘビ・ハチ", (128, 82), 50, RED, 232)
+    across(draw, "ヘビ・ハチ", (128, 82), 52, RED, 232, "maru_h")
     draw.text((128, 172), "注 意！", font=load(str(font), "heavy", 58), fill=(214, 214, 204), stroke_width=5, stroke_fill=RED, anchor="mm")
     made["snakes"] = worn(image, 724, 0.1)
 
     image, draw = blank((256, 256), (206, 204, 196))
     draw.rectangle((14, 14, 241, 241), outline=RED, width=14)
     draw.line((24, 24, 232, 232), fill=RED, width=10)
-    across(draw, "関係者以外", (150, 52), 28, INK)
-    across(draw, "立入禁止", (100, 208), 34, INK)
+    across(draw, "関係者以外", (150, 52), 28, INK, None, "goth_b")
+    across(draw, "立入禁止", (100, 208), 34, INK, None, "goth_b")
     made["keepout"] = worn(image, 726, 0.2)
 
     image, draw = blank((512, 512), (214, 218, 222))
     draw.rectangle((0, 0, 511, 511), outline=BLUE, width=10)
-    across(draw, "高尾鳥獣保護区・特別保護地区 区域案内図", (256, 36), 30, INK, 490)
+    across(draw, "高尾鳥獣保護区・特別保護地区 区域案内図", (256, 36), 30, (30, 52, 120), 490, "goth_b")
     small(draw, 60, 460, (64,), (110, 116, 124), 740, 6)
     image.paste(picture(grain(741, (292, 392), (160, 196, 130), (40, 40), 0.25)), (60, 84))
     draw.polygon([(110, 130), (200, 100), (330, 110), (420, 170), (430, 260), (380, 330), (290, 320), (240, 220), (130, 190)], fill=(128, 190, 176), outline=RED)
@@ -103,19 +103,19 @@ def pictures(font):
     made["wildlifemap"] = worn(image, 744, 0.05)
 
     image, draw = blank((512, 512), (186, 38, 44))
-    across(draw, "鳥獣保護区", (256, 92), 92, WHITE, 470)
-    across(draw, "東 京 都", (256, 222), 66, WHITE)
+    across(draw, "鳥獣保護区", (256, 96), 96, WHITE, 440, "goth_b")
+    across(draw, "東 京 都", (256, 222), 62, WHITE, None, "goth_b")
     draw.line((40, 296, 472, 296), fill=WHITE, width=7)
-    across(draw, "WILDLIFE PROTECTION AREA", (256, 358), 40, WHITE, 460)
-    across(draw, "TOKYO METROPOLITAN GOVERNMENT", (256, 438), 40, WHITE, 460)
+    across(draw, "WILDLIFE PROTECTION AREA", (256, 358), 44, WHITE, 440, "number")
+    across(draw, "TOKYO METROPOLITAN GOVERNMENT", (256, 438), 44, WHITE, 440, "number")
     made["wildlife"] = worn(image, 746, 0.05)
 
     image = picture(grain(748, (128, 512), (168, 166, 156), (3, 60), 0.12))
-    across(ImageDraw.Draw(image), "有 料 駐 車 場", (256, 64), 76, (40, 52, 66), 470, "brush")
+    painted(image, font, "有料駐車場", (36, 8, 476, 120), (36, 44, 58), "kai_b", 749, False, 0.05, 0.84, 0.25)
     made["paidparking"] = image
 
     image, draw = blank((256, 256), (176, 166, 132))
-    across(draw, "保 安 林 区 域", (128, 28), 30, INK, 200)
+    across(draw, "保 安 林 区 域", (128, 28), 30, (52, 50, 46), 200, "kyo")
     for k in range(9):
         wander(draw, (60 + 14 * k, 60), (40 + 20 * k, 190), 750 + k, (112, 106, 88), 2, 14)
     draw.polygon([(112, 110), (140, 118), (150, 140), (126, 132)], fill=(52, 58, 84))
@@ -125,21 +125,21 @@ def pictures(font):
     image = picture(grain(763, (512, 512), (98, 90, 84), (6, 6), 0.16))
     draw = ImageDraw.Draw(image)
     faint = (132, 56, 62)
-    across(draw, "車両通行制限", (256, 44), 46, faint, 420)
+    across(draw, "車両通行制限", (256, 44), 46, faint, 420, "maru_m")
     rules = ("　この林道は、森林経営のために作られており、", "一般道路と異なり、カーブがきつく、防護施設等", "が十分でありませんので、下記以外の者の通行を", "禁止します。", "　　　　　　　　　　記", "　1　林　業　関　係　者", "　2　地　元　関　係　者", "　3　林道沿線施設利用関係者", "ただし、つぎの注意事項を守り、通行願います。")
     for i, text in enumerate(rules):
-        write(draw, font, text, (22, 84 + 31 * i), 21, (40, 36, 36), "print", "la")
+        write(draw, font, text, (22, 84 + 31 * i), 21, (40, 36, 36), "maru_r", "la")
     for i, text in enumerate(("注　意　事　項", "　1　制限速度", "　2　制限重量", "　3　大雨、積雪時の通行禁止")):
-        write(draw, font, text, (26, 366 + 29 * i), 23, faint, "print", "la")
+        write(draw, font, text, (26, 366 + 29 * i), 23, faint, "maru_r", "la")
     made["limits"] = worn(image, 764, 0.3)
 
     image, draw = blank((256, 512), (214, 212, 202))
-    across(draw, "林道情報", (128, 66), 58, RED)
-    across(draw, "この先", (128, 146), 54, INK)
+    across(draw, "林道情報", (128, 66), 60, RED, 220, "goth_b")
+    across(draw, "この先", (128, 146), 56, INK, None, "goth_h")
     for y, text, ink in ((204, "路面凍結", (96, 92, 92)), (310, "通行注意", (204, 78, 74))):
         draw.rectangle((24, y, 232, y + 84), fill=(204, 202, 192), outline=(150, 148, 140), width=4)
-        across(draw, text, (128, y + 42), 48, ink)
-    across(draw, "神奈川県 県央地域県政総合センター", (128, 438), 26, INK, 240)
+        across(draw, text, (128, y + 40), 48, ink, 196, "goth_m")
+    across(draw, "神奈川県 県央地域県政総合センター", (128, 438), 26, INK, 240, "goth_m")
     made["roadinfo2"] = worn(image, 766, 0.15)
 
     back = grain(768, (128, 1024), (184, 136, 42), (30, 6), 0.2)
@@ -148,8 +148,8 @@ def pictures(font):
     draw = ImageDraw.Draw(image)
     x = 34
     for text, ink in (("豪雨・路面凍結・地震時は", (58, 44, 54)), ("通行止", (170, 54, 40))):
-        write(draw, font, text, (x, 64), 63, ink, "heavy", "lm")
-        x += draw.textlength(text, font=load(str(font), "heavy", 63)) + 4
+        write(draw, font, text, (x, 62), 60, ink, "goth_b", "lm", None, 0.06)
+        x += draw.textlength(text, font=load(str(font), "goth_b", 60)) + 60 * 0.06 * len(text) + 4
     made["passboard2"] = worn(image, 769, 0.8)
 
     made["logwood"] = picture(grain(776, (256, 512), (146, 124, 100), (3, 70), 0.12))

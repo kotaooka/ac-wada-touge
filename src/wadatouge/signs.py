@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw
 
 from .grid import ORIGIN
 from .landmarks import box, disc, quad, stand
-from .lettering import fitted, lines, load, stretched, weathered, write
+from .lettering import fitted, lines, load, painted, stretched, weathered, write
 from .mesh import to_track
 from .scenery import cylinder, join, tube
 from .street import GAP, line, pipe
@@ -121,7 +121,11 @@ def pictures(font):
 
     def down(draw, text, x, top, bottom, high, ink, pen="road"):
         for i, letter in enumerate(text):
-            write(draw, font, letter if letter != "ー" else "｜", (x, top + (bottom - top) * (i + 0.5) / len(text)), high, ink, pen)
+            y = top + (bottom - top) * (i + 0.5) / len(text)
+            if letter == "ー":
+                draw.line((x + high * 0.04, y - high * 0.4, x + high * 0.04, y + high * 0.4), fill=ink, width=max(int(high * 0.13), 1))
+            else:
+                write(draw, font, letter, (x, y), high, ink, pen)
 
     def small(draw, left, right, rows, ink, seed, high=7):
         lines(draw, font, left, right, rows, ink, seed, high)
@@ -144,15 +148,16 @@ def pictures(font):
     made["round_nopark"] = worn(image, 515, 0.03, 0.04, edge=0.1, specks=0.05, stain=0.12)
 
     image, draw = blank((512, 512), (208, 206, 194))
-    write(draw, font, "公園、林業関係車両", (24, 62), 54, INK, "road", "lm", 466)
-    write(draw, font, "を", (28, 152), 42, INK, "road", "lm")
-    write(draw, font, "除く", (74, 142), 62, INK, "road", "lm")
-    write(draw, font, "4月～11月", (20, 246), 88, INK, "road", "lm", 474)
-    write(draw, font, "日曜・休日", (22, 362), 84, INK, "road", "lm", 400)
-    write(draw, font, "の", (440, 378), 46, INK, "road", "lm")
-    across(draw, "9 － 11", (256, 460), 84, INK)
+    grey = (58, 60, 60)
+    write(draw, font, "公園、林業関係車両", (24, 62), 54, grey, "maru_m", "lm", 466)
+    write(draw, font, "を", (28, 152), 42, grey, "maru_m", "lm")
+    write(draw, font, "除く", (74, 142), 62, grey, "maru_m", "lm")
+    write(draw, font, "4月～11月", (256, 246), 92, grey, "maru_m", "mm", 474, 0.06)
+    write(draw, font, "日曜・休日", (22, 362), 84, grey, "maru_m", "lm", 400)
+    write(draw, font, "の", (440, 378), 46, grey, "maru_m", "lm")
+    write(draw, font, "9－11", (256, 456), 86, grey, "maru_m", "mm", None, 0.22)
     for y in (192, 304):
-        draw.line((22, y, 490, y), fill=INK, width=5)
+        draw.line((22, y, 490, y), fill=grey, width=4)
     made["plate_nopark"] = worn(image, 518, 0.12, 0.05, edge=0.45, specks=0.12)
 
     image, draw = blank((256, 512), (172, 130, 56))
@@ -160,16 +165,16 @@ def pictures(font):
     draw.line((58, 92, 180, 92), fill=(42, 34, 52), width=5)
     for x, y in ((98, 36), (90, 56), (76, 76)):
         draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=(42, 34, 52))
-    down(draw, "落石注意", 128, 100, 474, 98, (96, 38, 52), "brush")
+    painted(image, font, "落石注意", (40, 100, 216, 474), (96, 38, 52), "goth_h", 521, True, 0.03, 0.98, 0.25)
     small(draw, 24, 240, (490,), (70, 54, 50), 1)
     made["rockfall"] = worn(image, 521, 0.3, 0.2, edge=0.5, specks=0.5, stain=0.25)
 
     image, draw = blank((256, 1024), (206, 204, 192))
-    down(draw, "落石注意", 128, 20, 1004, 226, (184, 42, 40), "brush")
+    painted(image, font, "落石注意", (24, 40, 232, 990), (178, 46, 44), "maru_b", 524, True, 0.07, 1.04, 0.45, 0.86)
     made["rockfall_white"] = worn(image, 524, 0.12, 0.05, edge=0.5, specks=0.15)
 
     image, draw = blank((512, 256), (212, 212, 200))
-    across(draw, "落石注意", (256, 128), 118, INK)
+    write(draw, font, "落石注意", (256, 124), 100, (50, 52, 52), "maru_m", "mm", 452, 0.1)
     made["plate_rocks"] = worn(image, 527, 0.06, 0.05, edge=0.5, specks=0.12)
 
     for name, text, ink in (("mirror_caution", "注意", (34, 34, 52)), ("mirror_curve", "カーブ注意", (34, 62, 140))):
@@ -177,9 +182,9 @@ def pictures(font):
         if name == "mirror_caution":
             draw.polygon([(64, 36), (100, 96), (28, 96)], fill=RED)
             draw.rectangle((54, 94, 74, 140), fill=RED)
-            down(draw, text, 64, 190, 480, 104, ink)
+            down(draw, text, 64, 180, 484, 112, ink, "goth_h")
         else:
-            down(draw, text, 64, 16, 496, 92, ink)
+            down(draw, text, 64, 16, 496, 96, ink, "goth_b")
         made[name] = worn(image, 530 + len(text), 0.05, 0.05, edge=0.3)
 
     for number in NUMBERS:
@@ -187,7 +192,7 @@ def pictures(font):
         for tag, back, ink in (("w", (208, 206, 194), (62, 66, 62)), ("b", (74, 132, 196), (212, 208, 186))):
             image, draw = blank((256, 192), back)
             soft = dirt.get("soft", 0.0)
-            stretched(image, font, number, (128, 98), 92, tuple(int(a * (1 - soft) + b * soft) for a, b in zip(ink, back)), 136)
+            stretched(image, font, number, (128, 98), 92, tuple(int(a * (1 - soft) + b * soft) for a, b in zip(ink, back)), 150, "digit")
             for x in (20, 236):
                 draw.rounded_rectangle((x - 8, 14, x + 8, 19), 2, fill=(20, 24, 30))
                 draw.rounded_rectangle((x - 3, 164, x + 3, 181), 2, fill=(20, 24, 30))
@@ -234,14 +239,14 @@ def pictures(font):
     for name, (title, latin, at) in ways.items():
         image, draw = blank((512, 128), brown)
         small(draw, 190, 330, (13,), pale, 5, 5)
-        across(draw, title, (256, 46), 50, pale, 470)
-        write(draw, font, latin, (256, 84), 19, pale, "print", "mm")
+        across(draw, title, (256, 48), 44, pale, 440, "goth_b")
+        write(draw, font, latin, (256, 84), 17, pale, "goth_r", "mm")
         for x, text in at:
-            across(draw, text, (x, 108), 26, pale)
+            across(draw, text, (x, 108), 22, pale, None, "goth_b")
         made[name] = worn(image, 569, 0.1)
     for name, text in (("way_tokyo", "東京都"), ("way_wada", "和田峠")):
         image, draw = blank((128, 512), brown)
-        down(draw, text, 64, 20, 492, 104, pale)
+        down(draw, text, 64, 40, 472, 96, pale, "goth_b")
         made[name] = worn(image, 572, 0.1)
     grainy = grain(573, (512, 256), (172, 122, 76), (4, 60), 0.09)
     made["way_wood"] = picture(grainy)
@@ -290,23 +295,23 @@ def pictures(font):
     made["burning"] = worn(image, 596, 0.12, 0.05, edge=0.3)
 
     image, draw = blank((1024, 512), (176, 186, 180))
-    across(draw, "山 火 事 防 止", (512, 96), 124, (126, 58, 44), 820, pen="brush")
-    across(draw, "たばこ・たき火に注意", (512, 224), 84, (120, 132, 132), 800)
+    painted(image, font, "山火事防止", (90, 26, 934, 166), (140, 62, 48), "maru_m", 599, False, 0.05, 0.84, 0.55)
+    painted(image, font, "たばこ・たき火に注意", (112, 180, 912, 268), (118, 130, 130), "maru_r", 600, False, 0.03, 0.9, 0.6)
     draw.line([(70, 296), (250, 322), (330, 280), (470, 316), (600, 300), (640, 330), (820, 288), (960, 318)], fill=(116, 62, 46), width=12)
     across(draw, "陣馬山頂", (280, 378), 54, (74, 80, 84))
     across(draw, "八王子消防署・消防団・八王子山火事防止協議会", (512, 462), 40, (64, 68, 70), 900)
     made["wildfire_wide"] = worn(image, 599, 0.75)
 
     image, draw = blank((256, 1024), (206, 208, 202))
-    down(draw, "路肩崩壊のため", 182, 60, 660, 72, RED)
-    down(draw, "通行注意", 98, 120, 590, 72, RED)
-    down(draw, "東京都南多摩西部建設事務所", 44, 330, 760, 30, BLUE)
+    down(draw, "路肩崩壊のため", 176, 70, 650, 54, (196, 58, 52), "maru_m")
+    down(draw, "通行注意", 100, 150, 560, 54, (196, 58, 52), "maru_m")
+    down(draw, "東京都南多摩西部建設事務所", 46, 400, 780, 24, (70, 96, 150), "maru_r")
     made["shoulder"] = worn(image, 602, 0.04, 0.04, edge=0.2, specks=0.06)
 
     image, draw = blank((256, 512), (190, 146, 44))
     draw.polygon([(116, 24), (162, 96), (78, 96)], fill=(34, 32, 44))
     draw.line((78, 98, 216, 98), fill=(34, 32, 44), width=4)
-    down(draw, "落石注意", 124, 108, 474, 84, (118, 50, 58))
+    down(draw, "落石注意", 124, 108, 474, 88, (118, 50, 58), "goth_h")
     small(draw, 24, 240, (494,), (60, 48, 40), 13)
     flaked = np.asarray(image).astype(float)
     chips = grain(605, (512, 256), (1, 1, 1), (9, 9), 0.5)[..., 0] > 1.28
@@ -317,30 +322,30 @@ def pictures(font):
     image, draw = blank((256, 1024), (206, 206, 194))
     draw.ellipse((62, 60, 194, 192), fill=(112, 128, 168), outline=(186, 112, 100), width=24)
     draw.line((88, 86, 168, 166), fill=(186, 112, 100), width=16)
-    down(draw, "駐車禁止", 128, 250, 820, 100, (140, 148, 172))
+    down(draw, "駐車禁止", 128, 250, 820, 104, (140, 148, 172), "maru_m")
     down(draw, "高尾警察署", 80, 850, 990, 22, (176, 178, 178))
     made["nopark_faded"] = worn(image, 609, 0.03, 0.1, edge=0.35, specks=0.1)
 
     image, draw = blank((256, 512), (206, 162, 40))
-    down(draw, "大型車通行禁止", 146, 14, 490, 76, (206, 52, 38), "heavy")
+    down(draw, "大型車通行禁止", 146, 14, 490, 72, (206, 52, 38), "goth_h")
     for x, y in ((214, 40), (58, 300)):
         draw.pieslice((x - 18, y - 18, x + 18, y + 18), 180, 360, fill=(38, 150, 110))
-        down(draw, "東京都", x, y + 16, y + 130, 28, INK)
+        down(draw, "東京都", x, y + 16, y + 130, 26, INK, "goth_m")
     draw.rectangle((0, 0, 255, 511), outline=(44, 104, 168), width=7)
     made["large"] = worn(image, 611, 0.04, 0.04, edge=0.2, specks=0.06)
 
     image, draw = blank((512, 512), (204, 202, 190))
-    across(draw, "徐     行", (256, 62), 80, RED, pen="brush")
+    across(draw, "徐     行", (256, 62), 74, (190, 52, 48), pen="maru_b")
     for i, text in enumerate(("車両通行者へお願い", "この道路は", "ハイカーの利用が", "多いので走行には", "充分注意して下さい")):
-        write(draw, font, text, (22, 112 + 68 * i), 50, (62, 66, 66), "road", "la", 474)
-    across(draw, "東京都南多摩西部建設事務所", (270, 478), 32, (84, 84, 78))
+        write(draw, font, text, (26, 114 + 68 * i), 50, (74, 78, 78), "maru_r", "la", 466)
+    across(draw, "東京都南多摩西部建設事務所", (270, 478), 31, (84, 84, 78), None, "maru_m")
     made["slow"] = worn(image, 614, 0.04, 0.04, edge=0.2, specks=0.06)
 
     image, draw = blank((1024, 512), (30, 84, 190))
     draw.rounded_rectangle((10, 12, 1013, 499), 24, outline=WHITE, width=7)
     for text, y, wide in (("和田峠～陣馬高原下の間は", 92, 940), ("連続雨量150mmをこえると", 208, 960), ("通行止になります。", 324, 900)):
-        write(draw, font, text, (42, y), 92, WHITE, "road", "lm", wide)
-    across(draw, "東京都南多摩西部建設事務所", (620, 438), 50, WHITE, 640)
+        write(draw, font, text, (42, y), 88, WHITE, "maru_m", "lm", wide)
+    across(draw, "東京都南多摩西部建設事務所", (620, 438), 48, WHITE, 640, "maru_m")
     made["rain"] = worn(image, 617, 0.04, 0.04, edge=0.2, specks=0.06)
 
     image, draw = blank((512, 256), (116, 92, 66))
@@ -354,14 +359,14 @@ def pictures(font):
         for y in (30, 170, 330, 480):
             draw.line((0, y, 1024, y), fill=(44, 46, 50), width=7)
         if patch:
-            draw.rectangle((330, 110, 694, 280), fill=patch)
-            across(draw, "消火用水", (512, 196), 96, (186, 50, 52), 340)
+            draw.rectangle((190, 60, 834, 296), fill=patch)
+            painted(image, font, "消火用水", (206, 66, 818, 290), (186, 50, 52), "goth_h", 623, False, 0.03, 0.96, 0.3)
             rng = np.random.default_rng(623)
-            for _ in range(16 if name == "drum_a" else 4):
-                x, y, r = rng.uniform(340, 690), rng.uniform(106, 284), rng.uniform(8, 26)
+            for _ in range(20 if name == "drum_a" else 5):
+                x, y, r = rng.uniform(200, 824), rng.uniform(56, 300), rng.uniform(10, 40)
                 draw.ellipse((x - r * 1.5, y - r, x + r * 1.5, y + r), fill=(24, 25, 28))
         else:
-            across(draw, "消火用水", (512, 196), 100, (176, 178, 180), 360)
+            painted(image, font, "消火用水", (190, 60, 834, 296), (186, 188, 190), "goth_h", 624, False, 0.04, 0.96, 0.5)
         for i, text in enumerate(("八王子市消防団", "八王子消防署", "八王子山火事防止協議会")):
             write(draw, font, text, (370, 330 + 46 * i), 30, (150, 152, 152), "print", "la")
         made[name] = worn(image, 626, 0.1)

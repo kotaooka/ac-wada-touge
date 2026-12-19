@@ -1,8 +1,10 @@
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-from scipy.ndimage import gaussian_filter
+from PIL import Image, ImageDraw
+from scipy.ndimage import gaussian_filter, maximum_filter
 
+from . import ironwork
 from .lettering import fitted
+from .lettering import load as face
 from .lettering import weathered as dirty
 
 SIZE = 1024
@@ -163,7 +165,7 @@ def road_signs(font):
         image, draw = blank(back, size)
         high = size[1] / len(lines)
         for i, text in enumerate(lines):
-            fit = ImageFont.truetype(font, int(min(high * 0.78, size[0] * 0.92 / max(len(text), 1))))
+            fit = face(str(font), "maru_b", int(min(high * 0.78, size[0] * 0.92 / max(len(text), 1))))
             draw.text((size[0] / 2, high * (i + 0.5)), text, font=fit, fill=ink, anchor="mm")
         draw.rectangle((4, 4, size[0] - 5, size[1] - 5), outline=ink, width=6)
         return image
@@ -201,8 +203,8 @@ def signs(font):
     banner = dirty(banner, 611, rust=0.03, edge=0.45, specks=0.06, stain=0.12)
     trail = Image.new("RGB", (512, 128), (66, 42, 30))
     draw = ImageDraw.Draw(trail)
-    draw.text((34, 12), "和田峠・陣馬山", font=ImageFont.truetype(font, 56), fill=(238, 232, 220))
-    draw.text((34, 80), "Wada Pass 1.7km", font=ImageFont.truetype(font, 32), fill=(238, 232, 220))
+    draw.text((34, 12), "和田峠・陣馬山", font=face(str(font), "goth_b", 52), fill=(238, 232, 220))
+    draw.text((34, 84), "Wada Pass 1.7km", font=face(str(font), "goth_m", 28), fill=(238, 232, 220))
     return {"banner": banner, "trail": trail}
 
 
@@ -232,7 +234,7 @@ def centred(draw, box, text, font, fill):
 
 def summit_pictures(font):
     def size(n):
-        return ImageFont.truetype(font, n)
+        return face(str(font), "goth_b", n)
 
     planks = grain(51, (512, 512), (58, 44, 34), (2, 40), 0.1)
     planks[::64] *= 0.45
@@ -245,12 +247,7 @@ def summit_pictures(font):
     draw.rectangle((22, 20, 234, 250), fill=(92, 92, 84))
     draw.rectangle((22, 278, 234, 490), fill=(96, 86, 68))
     draw.ellipse((22, 255, 40, 273), fill=(190, 188, 180))
-    lid = picture(grain(64, (256, 256), (50, 47, 43), 3, 0.08))
-    draw = ImageDraw.Draw(lid)
-    for y in range(14, 250, 14):
-        for x in range(14 + (y // 14 % 2) * 7, 250, 14):
-            draw.rectangle((x - 4, y - 4, x + 4, y + 4), fill=(34, 32, 30))
-    draw.ellipse((3, 3, 252, 252), outline=(48, 45, 42), width=8)
+    lid = ironwork.lid()
     boards = grain(66, (512, 512), (46, 36, 29), (60, 2), 0.14)
     boards[:, ::40] *= 0.4
     tin = grain(67, (512, 512), (126, 130, 130), (50, 3), 0.07)
@@ -286,3 +283,85 @@ def summit_pictures(font):
     info, notice = info.resize((512, 512)), notice.resize((512, 512))
     return {"wood": picture(planks), "roofing": picture(roof), "stump": picture(stump), "toiletdoor": door, "manhole": lid, "whiteboard": plain, "woodwall": picture(boards), "greywall": picture(tin), "whitewall": picture(plaster),
             **homes, "passboard": board, "roadinfo": info, "notice": notice}
+
+
+def wide(path, size):
+    return np.asarray(Image.open(path).convert("RGB").resize((size, size), Image.LANCZOS)).astype(np.float32)
+
+
+def asphalt(folder, size=2048, level=0.5, keep=0.3):
+    colour = wide(folder / "asphalt_02" / "Diffuse.jpg", size) / 255
+    relief = wide(folder / "asphalt_02" / "nor_dx.jpg", size)
+    scale = size / 2048
+    shade = gaussian_filter(colour.mean(-1), 70 * scale, mode="wrap")
+    colour = colour * ((shade.mean() / shade) ** 0.9)[..., None]
+    steps = [(dy, dx) for dy in range(size // 8, size, size // 8) for dx in range(size // 8, size, size // 8)]
+    sound, flat = colour, relief
+    for _ in range(3):
+        grey = sound.mean(-1)
+        dark = gaussian_filter(grey, 2.5 * scale, mode="wrap") < 0.76 * gaussian_filter(grey, 40 * scale, mode="wrap")
+        crack = gaussian_filter(maximum_filter(dark.astype(np.float32), int(30 * scale), mode="wrap"), 6 * scale, mode="wrap")
+        crack = np.clip(crack * 1.7, 0, 1)
+        move = min(steps, key=lambda step: float((crack * np.roll(crack, step, (0, 1))).sum()))
+        k = crack[..., None]
+        sound = sound * (1 - k) + np.roll(sound, move, (0, 1)) * k
+        flat = flat * (1 - k) + np.roll(flat, move, (0, 1)) * k
+    mean = sound.mean((0, 1))
+    tint = mean / mean.mean() * keep + (1 - keep)
+
+    def tuned(a, gain=1.0):
+        return Image.fromarray((np.clip(a / mean * tint * level * gain, 0, 1) * 255).astype(np.uint8))
+
+    return {"asphalt": tuned(sound), "asphalt_old": tuned(colour, 0.96), "asphalt_nm": Image.fromarray(np.clip(flat, 0, 255).astype(np.uint8))}
+
+
+def kerb_rows(profile, high):
+    step = np.diff(np.asarray(profile, float), axis=0)
+    along = np.r_[0, np.cumsum(np.hypot(*step.T))]
+    v = (np.arange(high) + 0.5) / high * along[-1]
+    height = np.interp(v, along, np.asarray(profile, float)[:, 1])
+    part = np.clip(np.searchsorted(along, v) - 1, 0, len(step) - 1)
+    level = np.abs(step[part, 0]) > np.abs(step[part, 1])
+    front = v < along[int(np.argmax(np.abs(step[:, 0]) > np.abs(step[:, 1])))]
+    return height, gaussian_filter(level.astype(np.float32), high / 400), front
+
+
+def kerb_pictures(folder, profile, high=1024):
+    height, top, front = kerb_rows(profile, high)
+    half = high
+    wall = wide(folder / "worn_mossy_plasterwall" / "Diffuse.jpg", half)
+    cast = wide(folder / "concrete_wall_006" / "Diffuse.jpg", half)
+    base = np.concatenate([greyed(wall, 98, 0.45), greyed(cast, 94, 0.3)], 1)
+    relief = np.concatenate([wide(folder / "worn_mossy_plasterwall" / "nor_dx.jpg", half), wide(folder / "concrete_wall_006" / "nor_dx.jpg", half)], 1)
+    rng = np.random.default_rng(71)
+
+    def cloud(sigma):
+        f = gaussian_filter(rng.standard_normal((high, 2 * half)), sigma, mode=("nearest", "wrap"))
+        return f / f.std()
+
+    x = np.arange(2 * half)
+    seam = np.minimum(np.abs(((x + half // 2) % half) - half // 2), half)
+    joint = np.exp(-((seam / 2.2) ** 2))[None, :, None]
+    near = np.exp(-((seam / 26.0) ** 2))[None, :, None]
+    h, level, face = height[:, None], top[:, None], front[:, None]
+    debris = wide(folder / "dirty_concrete" / "Diffuse.jpg", 2 * half)
+    band = int(np.argmax(top > 0.5))
+    lid = np.roll(debris, band - half // 3, 0)[:high]
+    k = (level * 0.75)[..., None]
+    base = base * (1 - k) + greyed(lid, 88, 0.6) * k
+    runs = ramp(cloud((70, 5)) * 0.8 + cloud((25, 12)) * 0.4 + cloud(2) * 0.1, 0.1, 1.7) * (1 - level)[..., None]
+    base = base * (1 - 0.55 * runs) + np.array([38, 38, 34]) * 0.55 * runs
+    splash = ramp(0.16 - np.abs(h) + 0.05 * cloud(9) + 0.02 * cloud(2), 0.0, 0.14) * (1 - level)[..., None]
+    base = base * (1 - 0.5 * splash) + np.array([52, 48, 40]) * 0.5 * splash
+    foot = np.where(face, 0.06 - h, 0.12 - np.abs(h + 0.1)) * 12
+    green = 0.9 * ramp(foot + 1.7 * level + cloud((6, 60)) * 0.55 + cloud(6) * 0.35 + cloud(1.5) * 0.15, 0.55, 1.5)
+    moss = wide(folder / "concrete_moss" / "Diffuse.jpg", 2 * half)[:high] * np.array([0.62, 0.6, 0.6])
+    base = base * (1 - green) + moss * green
+    lip = np.exp(-((np.gradient(top) * high / 6) ** 2))[:, None, None]
+    worn = (1 - lip) * 0.22 * ramp(cloud((3, 40)), -0.5, 1.0)
+    base = base * (1 - worn) + np.array([150, 150, 142]) * worn
+    base = base * (1 - 0.25 * near) * (1 - 0.45 * joint)
+    calm = np.array([127.5, 127.5, 255.0])
+    soft = np.clip(green + 0.8 * joint, 0, 1) * 0.7
+    relief = relief * (1 - soft) + calm * soft
+    return {"kerb": Image.fromarray(np.clip(base, 0, 255).astype(np.uint8)), "kerb_nm": Image.fromarray(np.clip(relief, 0, 255).astype(np.uint8))}

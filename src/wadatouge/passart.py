@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from .facades import planks, ribs, squared
-from .lettering import lines, load, noise, step, weathered, write
+from .lettering import lines, noise, painted, step, weathered, write
 from .shopfronts import INK, RED, blank, column
 from .walls import grain, picture, rusted
 
@@ -84,21 +84,23 @@ def monument_pictures(font):
 
 def carved_board(font):
     shape = 256, 1024
-    wood = np.ones((*shape, 3)) * np.array([158, 102, 60.0])
-    v = np.arange(256)[:, None]
-    wood *= (1 + 0.05 * np.sin((v + 14 * noise(900, shape, (20, 160))) / 5.0) + 0.06 * noise(901, shape, (1, 30)))[..., None]
-    pale, dark, halo = (Image.new("L", (1024, 256), 0) for _ in range(3))
-    spots = [(t, 92 + 107 * k, 146 - 2 * k, 112, pale) for k, t in enumerate("陣馬山和田峠")] + [(t, 728 + 74 * k, 138, 82, dark) for k, t in enumerate("峠の茶屋")]
-    for text, at, level, size, layer in spots:
-        for target, extra in ((layer, 0), (halo, 20)):
-            ImageDraw.Draw(target).text((at, level), text, font=load(str(font), "brush", size), fill=255, anchor="mm", stroke_width=round(size * 0.015) + extra)
-    cut = np.asarray(halo.filter(ImageFilter.GaussianBlur(5)), float)[..., None] > 127
-    chisel = 0.66 + 0.2 * np.clip(np.abs(noise(902, shape, 2.4)), 0, 1)
-    wood = np.where(cut, np.array([112, 72, 44]) * chisel[..., None], wood)
-    for mask, colour in ((pale, (228, 218, 190)), (dark, (48, 38, 32))):
-        k = np.asarray(mask, float)[..., None] / 255
+    v = np.mgrid[0:256, 0:1024][0]
+    wood = np.ones((*shape, 3)) * np.array([168, 118, 70.0])
+    wood *= (1 + 0.06 * np.sin((v + 14 * noise(900, shape, (20, 160))) / 5.0) + 0.06 * noise(901, shape, (1, 30)))[..., None]
+    pale, dark = (Image.new("L", (1024, 256), 0) for _ in range(2))
+    painted(pale, font, "陣馬山和田峠", (40, 40, 640, 216), 255, "sign", 904, False, 0.04, 0.96, 0.0, 0.84)
+    painted(dark, font, "「峠の茶屋」", (640, 48, 1006, 208), 255, "sign", 905, False, 0.04, 1.0, 0.0, 0.62)
+    pits = 0.7 + 0.3 * np.clip(noise(902, shape, 1.2) + 0.5, 0, 1)
+    for mask, reach, colour in ((pale, 15, (84, 54, 36)), (dark, 9, (120, 82, 50))):
+        near = np.asarray(mask.filter(ImageFilter.MaxFilter(2 * reach + 1)).filter(ImageFilter.GaussianBlur(6)), float) / 255
+        sunk = step(near + 0.12 * noise(906 + reach, shape, 5), 0.42, 0.52)[..., None]
+        wood = wood * (1 - sunk) + np.array(colour) * pits[..., None] * sunk
+    for mask, colour, cover in ((pale, (232, 222, 196), 1.0), (dark, (40, 30, 26), 0.94)):
+        k = np.asarray(mask.filter(ImageFilter.GaussianBlur(0.7)), float)[..., None] / 255 * cover
         wood = wood * (1 - k) + np.array(colour, float) * k
-    return weathered(picture(wood), 903, rust=0.0, edge=0.12, specks=0.04, fade=0.0)
+    lit = np.asarray(pale.filter(ImageFilter.GaussianBlur(2)), float)
+    wood *= (1 + 0.1 * np.clip(np.roll(lit, 3, 0) - lit, -255, 255) / 255)[..., None]
+    return weathered(picture(wood), 903, rust=0.0, edge=0.2, specks=0.06, fade=0.04, stain=0.1)
 
 
 def bays(font):
@@ -115,8 +117,8 @@ def bays(font):
     def slips(draw, left, right, seed):
         for k, top in enumerate(range(14, 226, 30)):
             draw.rectangle((left, top, right, top + 25), fill=(222, 218, 204))
-            write(draw, font, ("おでん", "山菜そば", "きのこそば", "うどん", "甘　酒", "コーヒー", "ビール", "ラムネ")[(k + seed) % 8], (left + 6, top + 13), 17, INK, "print", "lm", right - left - 44)
-            write(draw, font, ("600円", "700円", "500円", "300円")[(k + seed) % 4], (right - 4, top + 13), 12, RED, "print", "rm")
+            write(draw, font, ("おでん", "山菜そば", "きのこそば", "うどん", "甘　酒", "コーヒー", "ビール", "ラムネ")[(k + seed) % 8], (left + 6, top + 13), 18, INK, "marker", "lm", right - left - 44)
+            write(draw, font, ("600円", "700円", "500円", "300円")[(k + seed) % 4], (right - 4, top + 13), 13, RED, "marker", "rm")
 
     made = {}
     image, draw = bay(910)
@@ -181,12 +183,12 @@ def tea_pictures(font):
 
     chalk = (232, 226, 218)
     image, draw = blank((256, 512), (184, 24, 36))
-    column(draw, font, "おでん", 128, 20, 226, 84, chalk, "heavy")
+    column(draw, font, "おでん", 128, 20, 226, 84, chalk, "fude")
     for k, letter in enumerate("コーヒー"):
         if letter == "ー":
             draw.rounded_rectangle((122, 256 + 60 * k, 134, 302 + 60 * k), 6, fill=chalk)
         else:
-            write(draw, font, letter, (128, 280 + 60 * k), 66, chalk, "heavy")
+            write(draw, font, letter, (128, 280 + 60 * k), 66, chalk, "fude")
     fold = 0.9 + 0.1 * np.sin(np.arange(256) / 256 * 2 * np.pi * 2.5)
     made["nobori"] = weathered(picture(np.asarray(image, float) * fold[None, :, None]), 920, rust=0, edge=0.1, specks=0, fade=0.06)
 
@@ -311,12 +313,12 @@ def small_boards(font):
     for name, text, latin, far in (("way_traverse", "陣場山（まき道）", "Mt.Jinba (Traverse)", "1.1km"), ("way_jinba", "陣場山", "Mt.Jinba", "0.7km")):
         image, draw = blank((512, 128), brown)
         write(draw, font, "関東ふれあいの道", (256, 14), 13, pale, "print")
-        write(draw, font, text, (256, 48), 50, pale, "print", "mm", 450)
-        write(draw, font, latin, (256, 84), 19, pale, "print")
-        write(draw, font, far, (256, 108), 26, pale, "print")
+        write(draw, font, text, (256, 48), 44, pale, "goth_b", "mm", 440)
+        write(draw, font, latin, (256, 84), 17, pale, "goth_r")
+        write(draw, font, far, (256, 108), 22, pale, "goth_b")
         made[name] = weathered(image, 969, rust=0.02, edge=0.1, specks=0.04)
     image, draw = blank((128, 512), brown)
-    column(draw, font, "環境省・東京都", 64, 14, 498, 66, pale, "print")
+    column(draw, font, "環境省・東京都", 64, 14, 498, 62, pale, "goth_b")
     made["way_ministry"] = weathered(image, 970, rust=0.02, edge=0.1, specks=0.04)
 
     image, draw = blank((256, 256), (222, 208, 70))

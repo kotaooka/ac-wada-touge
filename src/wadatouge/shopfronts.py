@@ -2,6 +2,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .lettering import fitted, lines, noise, step, weathered, write
+from .lettering import painted as brushed
 
 INK, WHITE, RED = (38, 36, 36), (226, 224, 216), (196, 44, 40)
 NAVY, BLUE = (34, 50, 110), (28, 98, 190)
@@ -55,7 +56,7 @@ def curtains(font):
     column(draw, font, "三代目", 178, 46, 140, 28, INK, "ink")
     column(draw, font, "山下屋", 150, 140, 236, 28, INK, "ink")
     for text, x in (("陣", 300), ("馬", 470), ("そ", 628), ("ば", 774)):
-        write(draw, font, text, (x, 146), 140, INK, "ink")
+        write(draw, font, text, (x, 142), 150, (30, 30, 32), "fat")
     write(draw, font, "十割そば 手打ち", (934, 110), 22, INK, "ink", "mm", 150)
     write(draw, font, "生粉打ち", (934, 160), 36, INK, "ink", "mm", 140)
     slits(draw, size, 7)
@@ -63,7 +64,7 @@ def curtains(font):
     write(draw, font, "jinbasan", (96, 104), 40, INK, "print", "mm", 150)
     write(draw, font, ".com", (58, 154), 40, INK, "print")
     for k, text in enumerate("三代目山下屋"):
-        write(draw, font, text, (238 + 100 * k, 160), 100, INK, "ink")
+        write(draw, font, text, (238 + 100 * k, 158), 104, (30, 30, 32), "fat")
     draw.rectangle((818, 182, 848, 212), outline=RED, width=4)
     merry(draw, 926, 128, 70)
     slits(draw, size, 7)
@@ -93,11 +94,11 @@ def notices(font):
     made = {}
     image, draw = blank((256, 1024), (224, 222, 214))
     for text, x in (("警", 70), ("告", 186)):
-        write(draw, font, text, (x, 82), 74, RED, "heavy")
-    column(draw, font, "この先大型車通行不能", 190, 140, 1000, 86, RED, "heavy", 84)
+        write(draw, font, text, (x, 82), 74, RED, "maru_h")
+    column(draw, font, "この先大型車通行不能", 190, 140, 1000, 84, RED, "maru_h", 84)
     draw.ellipse((54, 412, 92, 444), fill=(96, 184, 140))
     draw.rectangle((69, 438, 77, 456), fill=(96, 184, 140))
-    column(draw, font, "東京都", 72, 520, 830, 58, INK, "heavy")
+    column(draw, font, "東京都", 72, 520, 830, 54, INK, "maru_b")
     for seed in range(3):
         rng = np.random.default_rng(seed)
         points = np.cumsum(rng.normal(0, 15, (9, 2)), 0) + [70, 250 + 45 * seed]
@@ -108,7 +109,7 @@ def notices(font):
     write(draw, font, "バス折返し場につき", (260, 46), 42, NAVY, "heavy", "mm", 390)
     fitted(image, font, "駐停車禁止", (28, 84, 484, 178), (192, 92, 106))
     draw.line((26, 190, 484, 184), fill=(192, 80, 94), width=4)
-    write(draw, font, "西東京バス", (376, 220), 34, NAVY, "heavy", "mm", 180)
+    write(draw, font, "路線バス", (376, 220), 34, NAVY, "heavy", "mm", 180)
     for x, high in ((262, 250), (438, 190)):
         draw.line((x, 10, x + 2, high), fill=(214, 168, 40), width=14)
     write(draw, font, "バス折返し場につき", (260, 46), 42, NAVY, "heavy", "mm", 390)
@@ -121,7 +122,7 @@ def notices(font):
     column(draw, font, "駐車禁止", 212, 28, 270, 48, (164, 116, 154), "heavy")
     column(draw, font, "バスがバックします", 64, 46, 300, 25, (96, 134, 176), "heavy")
     column(draw, font, "ご注意下さい", 42, 240, 420, 25, (96, 134, 176), "heavy")
-    write(draw, font, "西東京バス", (150, 468), 34, (106, 140, 178), "heavy", "mm", 170)
+    write(draw, font, "路線バス", (150, 468), 34, (106, 140, 178), "heavy", "mm", 170)
     made["v_busback"] = weathered(image, 814, rust=0.12, edge=0.5, specks=0.06, stain=0.2, fade=0.12)
 
     image, draw = blank((256, 128), (224, 224, 220))
@@ -137,23 +138,23 @@ def notices(font):
     image, draw = blank((256, 1024), (74, 176, 128))
     draw.regular_polygon((128, 92, 56), 12, fill=(38, 70, 62))
     draw.ellipse((96, 60, 160, 124), fill=(74, 176, 128))
-    write(draw, font, "防", (128, 92), 40, (38, 70, 62), "heavy")
-    column(draw, font, "その電話、「", 184, 180, 520, 52, INK, "heavy")
-    column(draw, font, "振り込め詐欺", 184, 520, 860, 52, (112, 206, 160), "heavy")
-    column(draw, font, "」", 184, 850, 910, 52, INK, "heavy")
-    column(draw, font, "ではないですか？", 116, 540, 990, 48, INK, "heavy")
-    column(draw, font, "高尾警察署・高尾防犯協会", 52, 400, 960, 36, INK, "print")
+    write(draw, font, "防", (128, 92), 40, (38, 70, 62), "maru_b")
+    column(draw, font, "その電話、「", 184, 180, 520, 52, INK, "maru_b")
+    column(draw, font, "振り込め詐欺", 184, 520, 860, 52, (112, 206, 160), "maru_b")
+    column(draw, font, "」", 184, 850, 910, 52, INK, "maru_b")
+    column(draw, font, "ではないですか？", 116, 540, 990, 48, INK, "maru_b")
+    column(draw, font, "高尾警察署・高尾防犯協会", 52, 400, 960, 34, INK, "maru_m")
     made["v_phone"] = weathered(image, 816, rust=0, edge=0.2, specks=0.03, fade=0.05)
 
     image, draw = blank((256, 384), (228, 186, 34))
     draw.rectangle((0, 246, 256, 384), fill=(224, 222, 214))
     for text, x, top, bottom, high in (("子供の", 204, 14, 130, 42), ("飛び出し", 138, 60, 238, 42), ("注意！", 70, 106, 238, 46)):
-        column(draw, font, text, x, top, bottom, high, INK, "heavy")
+        column(draw, font, text, x, top, bottom, high, INK, "maru_h")
     draw.ellipse((24, 22, 84, 88), fill=(232, 226, 210), outline=INK, width=3)
     draw.chord((22, 14, 86, 72), 180, 360, fill=INK)
     draw.ellipse((176, 176, 236, 226), outline=INK, width=4)
     write(draw, font, "タクシーのご利用は", (128, 272), 24, INK, "print", "mm", 216)
-    write(draw, font, "旭交通株式会社", (128, 308), 32, INK, "heavy", "mm", 232)
+    write(draw, font, "タクシーのりば", (128, 308), 32, INK, "heavy", "mm", 232)
     write(draw, font, "乗務員募集中", (138, 356), 28, INK, "print", "mm", 190)
     made["v_child"] = weathered(image, 817, rust=0.1, edge=0.3, specks=0.05, stain=0.1)
 
@@ -164,11 +165,8 @@ def notices(font):
     made["v_extinguisher"] = weathered(image, 818, rust=0.15, edge=0.3, specks=0.02, stain=0.1, fade=0.1)
 
     image, draw = blank((512, 256), (226, 224, 214))
-    fitted(image, font, "有料駐車場", (112, 26, 440, 84), RED, "road")
-    fitted(image, font, "終日", (34, 100, 160, 154), RED, "road")
-    fitted(image, font, "￥800", (236, 100, 438, 154), RED, "road")
-    fitted(image, font, "前払", (34, 168, 160, 222), RED, "road")
-    fitted(image, font, "前の家", (244, 168, 440, 222), RED, "road")
+    for text, x, y in (("有料駐車場", 276, 56), ("終日", 98, 128), ("￥800", 338, 128), ("前払", 98, 198), ("前の家", 338, 198)):
+        write(draw, font, text, (x, y), 54, (190, 44, 44), "kyo", "mm", None, 0.2)
     made["v_paid"] = weathered(image, 819, rust=0.04, edge=0.2, specks=0.02)
 
     image, draw = blank((512, 256), (84, 50, 34))
@@ -178,13 +176,13 @@ def notices(font):
         if k == 0:
             draw.polygon([(x + 30, y + 52), (x + 70, y + 24), (x + 70, y + 42), (x + 118, y + 42), (x + 118, y + 62), (x + 70, y + 62), (x + 70, y + 80)], fill=(168, 74, 104))
         else:
-            write(draw, font, text, (x + 74, y + 54), 84, INK if k < 3 else (182, 84, 116), "heavy")
+            write(draw, font, text, (x + 74, y + 52), 78, (52, 50, 50) if k < 3 else (182, 84, 116), "kai_b")
     made["v_parking"] = weathered(image, 820, rust=0.12, edge=0.3, specks=0.05, stain=0.15, fade=0.1)
 
     image, draw = blank((512, 384), (28, 52, 84))
-    write(draw, font, "辻野養魚場", (256, 80), 84, (206, 208, 206), "ink", "mm", 460)
-    write(draw, font, "やまめ、ます釣場", (290, 186), 46, (206, 208, 206), "ink", "mm", 330)
-    write(draw, font, "直進 1km", (250, 312), 56, (206, 208, 206), "ink", "mm", 300)
+    brushed(image, font, "辻野養魚場", (44, 30, 472, 132), (206, 208, 206), "kai_b", 821, False, 0.04, 0.9, 0.2)
+    write(draw, font, "やまめ、ます釣場", (290, 186), 44, (206, 208, 206), "kai_b", "mm", 330)
+    write(draw, font, "直進 1km", (250, 312), 54, (206, 208, 206), "kai_b", "mm", 300)
     draw.polygon([(60, 150), (30, 196), (50, 196), (50, 260), (70, 260), (70, 196), (90, 196)], fill=(206, 208, 206))
     made["v_fishfarm"] = weathered(image, 821, rust=0.1, edge=0.25, specks=0.03)
     return made
@@ -193,9 +191,9 @@ def notices(font):
 def boards(font):
     made = {}
     image, draw = blank((1024, 256), (214, 212, 202))
-    write(draw, font, "陣馬そば", (190, 136), 88, (66, 64, 62), "heavy", "mm", 260)
+    write(draw, font, "陣馬そば", (200, 140), 66, (66, 64, 62), "goth_b", "mm", 240)
     for k, text in enumerate("山下屋"):
-        write(draw, font, text, (452 + 196 * k, 128), 170, (70, 68, 66), "heavy", "mm", 160)
+        write(draw, font, text, (452 + 196 * k, 122), 178, (62, 60, 58), "kai_b", "mm", 176)
     worn = np.asarray(image, float)
     k = step(noise(822, worn.shape[:2], (30, 8)), 1.0, 2.2)[..., None] * 0.5
     image = Image.fromarray((worn * (1 - k) + np.array([206, 204, 196]) * k).astype(np.uint8))
@@ -204,8 +202,7 @@ def boards(font):
     image, draw = blank((1024, 256), (206, 166, 74))
     for text, x in (("化粧品", 62), ("日用品", 130), ("果物", 200), ("菓子", 268)):
         column(draw, font, text, x, 34, 226, 50, (156, 122, 58), "heavy")
-    for k, text in enumerate("陣馬亭"):
-        write(draw, font, text, (394 + 150 * k, 130), 146, (92, 74, 50), "ink", "mm", 136)
+    brushed(image, font, "陣馬亭", (322, 48, 770, 212), (98, 76, 48), "goth_h", 824, False, 0.03, 0.92, 0.3)
     draw.polygon([(786, 236), (876, 60), (940, 236)], fill=(206, 186, 138))
     column(draw, font, "ハイカーの", 800, 30, 150, 26, (168, 132, 66), "ink")
     column(draw, font, "みやげ", 960, 40, 190, 34, (168, 132, 66), "ink")
@@ -217,8 +214,10 @@ def boards(font):
     for text, x in (("贈答品", 110), ("記念品", 328), ("引出物", 546)):
         draw.rounded_rectangle((x - 102, 16, x + 102, 92), 38, fill=(214, 212, 206))
         write(draw, font, text, (x, 54), 56, (74, 92, 124), "heavy", "mm", 160)
-    fitted(image, font, "八王子", (24, 134, 296, 214), (220, 218, 210))
-    fitted(image, font, "ハリカ", (304, 112, 636, 224), (220, 218, 210))
+    slant = Image.new("L", image.size, 0)
+    fitted(slant, font, "八王子", (30, 134, 290, 214), 255, "goth_h")
+    fitted(slant, font, "ハリカ", (310, 112, 620, 224), 255, "goth_h")
+    image.paste((220, 218, 210), (0, 0), slant.transform(slant.size, Image.Transform.AFFINE, (1, 0.24, -0.24 * 170, 0, 1, 0), Image.Resampling.BICUBIC))
     draw.rounded_rectangle((10, 238, 645, 292), 26, fill=(210, 204, 206))
     write(draw, font, "八王子郵便局 本局前", (300, 265), 40, (106, 98, 132), "road", "mm", 520)
     for k in range(3):
@@ -226,7 +225,7 @@ def boards(font):
         draw.rectangle((x, 308, x + 330, 508), fill=(214, 210, 200))
         draw.rectangle((x, 372, x + 330, 448), fill=(196, 88, 82))
         write(draw, font, ("不動産の金融", "電話の金融", "不動産金融")[k], (x + 165, 340), 42, (64, 62, 60), "heavy", "mm", 290)
-        fitted(image, font, ("セーコー", "セーコー", "大")[k], (x + 34, 384, x + (296 if k < 2 else 110), 436), (222, 212, 198))
+        fitted(image, font, ("時計", "めがね", "大")[k], (x + 34, 384, x + (296 if k < 2 else 110), 436), (222, 212, 198))
         write(draw, font, "八王子", (x + 90, 480), 42, (64, 62, 60), "heavy", "mm", 140)
     for x in (662, 846):
         draw.rectangle((x, 140, x + 176, 292), fill=(186, 192, 184))
@@ -235,7 +234,7 @@ def boards(font):
 
     image, draw = blank((256, 512), (216, 208, 192))
     draw.rectangle((158, 10, 244, 426), fill=(196, 92, 78))
-    column(draw, font, "キリンビール", 201, 18, 420, 62, (224, 214, 200), "heavy")
+    column(draw, font, "生ビール", 201, 18, 420, 62, (224, 214, 200), "heavy")
     column(draw, font, "陣馬そば", 104, 26, 420, 92, INK, "ink")
     column(draw, font, "山下屋", 34, 190, 390, 50, INK, "ink")
     draw.polygon([(6, 466), (40, 438), (246, 438), (246, 494), (40, 494)], fill=(98, 108, 142))
@@ -248,7 +247,7 @@ def boards(font):
     column(draw, font, "スタンプハイク", 66, 66, 570, 66, NAVY, "heavy")
     draw.rectangle((14, 596, 242, 690), fill=NAVY)
     write(draw, font, "開催中", (128, 643), 66, (236, 204, 20), "heavy", "mm", 190)
-    write(draw, font, "京王", (128, 728), 32, NAVY, "heavy")
+    write(draw, font, "バス", (128, 728), 32, NAVY, "heavy")
     made["v_flag"] = cloth(image, 827, 3)
 
     image, draw = blank((256, 1024), (224, 216, 206))
@@ -262,7 +261,7 @@ def boards(font):
     draw.polygon([(24, 80), (58, 20), (68, 20), (50, 80), (68, 140), (58, 140)], fill=(34, 84, 164))
     draw.regular_polygon((122, 80, 50), 6, rotation=30, fill=(34, 84, 164))
     write(draw, font, "521", (122, 80), 46, (214, 216, 214), "number")
-    write(draw, font, "陣馬街道", (312, 58), 66, (34, 84, 164), "road", "mm", 250)
+    write(draw, font, "陣馬街道", (312, 58), 64, (34, 84, 164), "maru_m", "mm", 252, 0.06)
     write(draw, font, "Jinba-kaido Ave.", (312, 118), 34, (34, 84, 164), "number", "mm", 244)
     made["v_street"] = weathered(image, 829, rust=0.02, edge=0.2, specks=0.02)
 
@@ -272,7 +271,7 @@ def boards(font):
     draw.ellipse((84, 38, 172, 126), fill=(222, 222, 218))
     draw.line((94, 48, 162, 116), fill=(206, 46, 44), width=15)
     for text, y, high in (("公園・林業関係車両", 188, 22), ("を除く", 214, 22), ("4月 ～ 11月", 244, 24), ("日曜・休日の", 274, 24), ("9 － 11", 300, 24), ("この先700m", 348, 30)):
-        write(draw, font, text, (128, y), high, (44, 108, 194), "road", "mm", 208 if high != 22 or "公" in text else 80)
+        write(draw, font, text, (128, y), high, (58, 116, 196), "maru_m", "mm", 200 if high != 22 or "公" in text else 80, 0.0 if "公" in text else 0.12)
     for y in (229, 259):
         draw.line((36, y, 220, y), fill=(44, 108, 194), width=2)
     made["v_ahead"] = weathered(image, 830, rust=0.02, edge=0.12, specks=0.01)
@@ -284,23 +283,23 @@ def boards(font):
 
     image, draw = blank((256, 448), (66, 40, 32))
     for y, texts in ((0, ("明王峠・底沢峠", "3.0km　2.5km")), (112, ("和田峠・陣場山", "3.7km　4.4km"))):
-        write(draw, font, texts[0], (128, y + 40), 30, (206, 196, 182), "road", "mm", 232)
-        write(draw, font, texts[1], (128, y + 80), 26, (206, 196, 182), "road")
-    column(draw, font, "陣馬高原下", 128, 232, 440, 34, (206, 196, 182), "road")
+        write(draw, font, texts[0], (128, y + 40), 30, (206, 196, 182), "goth_b", "mm", 232)
+        write(draw, font, texts[1], (128, y + 80), 24, (206, 196, 182), "goth_b")
+    column(draw, font, "陣馬高原下", 128, 232, 440, 34, (206, 196, 182), "goth_b")
     made["v_way"] = weathered(image, 832, rust=0, edge=0.1, specks=0.02)
 
     image, draw = blank((512, 64), (34, 152, 128))
-    for text, x in (("フジカラー", 136), ("富士フイルム", 372)):
+    for text, x in (("カラー写真", 136), ("フィルム現像", 372)):
         draw.ellipse((x - 92, 14, x + 92, 50), fill=(126, 48, 50))
         write(draw, font, text, (x, 32), 26, (196, 188, 178), "heavy", "mm", 140)
     made["v_bench_teal"] = weathered(image, 833, rust=0, edge=0.1, specks=0.02)
     image, draw = blank((512, 64), (190, 34, 36))
     for x in (136, 372):
-        write(draw, font, "コカ・コーラ", (x, 32), 34, (226, 214, 206), "heavy", "mm", 180)
+        write(draw, font, "のみもの", (x, 32), 34, (226, 214, 206), "heavy", "mm", 180)
     made["v_bench_red"] = weathered(image, 834, rust=0, edge=0.15, specks=0.02)
 
-    image, draw = blank((128, 768), (84, 168, 180))
-    column(draw, font, "昭和63年10月東京都", 64, 14, 754, 60, INK, "road")
+    image, draw = blank((128, 768), (166, 190, 198))
+    column(draw, font, "昭和63年10月東京都", 64, 30, 738, 52, (36, 40, 44), "goth_m")
     made["v_built"] = weathered(image, 835, rust=0, edge=0.25, specks=0.02)
 
     image, draw = blank((256, 384), (222, 222, 214))
@@ -391,7 +390,7 @@ def machines(font):
 
     image, draw = blank((512, 1024), (196, 24, 32))
     goods(draw, (20, 52, 404, 466), 3, 14, 3, (186, 214, 224))
-    write(draw, font, "コカ・コーラ", (212, 28), 30, (230, 224, 220), "heavy", "mm", 150)
+    write(draw, font, "のみもの", (212, 28), 30, (230, 224, 220), "heavy", "mm", 150)
     draw.rectangle((430, 110, 474, 360), fill=(90, 170, 60))
     column(draw, font, "警察官立寄所", 452, 130, 350, 32, INK, "heavy")
     draw.pieslice((-80, 690, 592, 1100), 180, 360, fill=(222, 220, 218))
@@ -430,7 +429,7 @@ def machines(font):
     draw.rectangle((6, 6, 122, 60), fill=(222, 164, 30))
     write(draw, font, "バスのりば", (64, 33), 26, INK, "heavy", "mm", 104)
     draw.rectangle((6, 64, 122, 104), fill=(34, 84, 164))
-    write(draw, font, "西東京バス", (64, 84), 24, WHITE, "heavy", "mm", 104)
+    write(draw, font, "路線バス", (64, 84), 24, WHITE, "heavy", "mm", 104)
     draw.rectangle((6, 108, 122, 200), fill=(226, 172, 30))
     write(draw, font, "陣馬高原下", (64, 154), 34, INK, "heavy", "mm", 108)
     draw.rectangle((6, 210, 122, 450), fill=(220, 220, 214))

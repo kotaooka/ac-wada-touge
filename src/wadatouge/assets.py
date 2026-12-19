@@ -11,13 +11,24 @@ TEXTURES = (
     "forest_ground_04", "forest_leaves_02", "forest_leaves_03", "forest_leaves_04", "brown_mud_leaves_01",
     "dry_decay_leaves", "leafy_grass", "grass_path_2", "gravel_floor_02",
     "japanese_stone_wall", "mossy_stone_wall", "mossy_rock", "lichen_rock", "concrete_moss", "concrete_wall_004",
-    "concrete_wall_006", "concrete_layers_02", "aerial_rocks_02",
+    "concrete_wall_006", "concrete_layers_02", "aerial_rocks_02", "dirty_concrete", "worn_mossy_plasterwall",
     "japanese_cedar_bark", "jolcham_oak_bark_01", "japanese_zelkova_bark",
+    "rock_wall_10", "rock_wall_13", "black_painted_planks", "weathered_planks",
 )
 MODELS = (
     "fir_tree_01", "fir_sapling_medium", "tree_small_02", "jacaranda_tree", "fern_02", "nettle_plant",
     "shrub_02", "shrub_03", "shrub_04", "weed_plant_02", "grass_medium_01", "rock_moss_set_01", "dry_branches_medium_01",
 )
+FONT_SOURCE = "https://raw.githubusercontent.com/google/fonts/main/ofl/"
+FONTS = (
+    ("Zen Maru Gothic", "zenmarugothic", ("ZenMaruGothic-Light.ttf", "ZenMaruGothic-Regular.ttf", "ZenMaruGothic-Medium.ttf", "ZenMaruGothic-Bold.ttf", "ZenMaruGothic-Black.ttf")),
+    ("Yuji Syuku", "yujisyuku", ("YujiSyuku-Regular.ttf",)),
+    ("Yuji Boku", "yujiboku", ("YujiBoku-Regular.ttf",)),
+    ("Klee One", "kleeone", ("KleeOne-SemiBold.ttf",)),
+    ("Potta One", "pottaone", ("PottaOne-Regular.ttf",)),
+    ("Yusei Magic", "yuseimagic", ("YuseiMagic-Regular.ttf",)),
+)
+FONT_LICENCE = "SIL Open Font License 1.1"
 MAPS = {"Diffuse": "jpg", "nor_dx": "jpg", "Rough": "jpg", "AO": "jpg"}
 
 
@@ -75,3 +86,12 @@ def fetch_all(folder, textures=TEXTURES, models=MODELS):
         plans += [pool.submit(lambda n=n: list(wanted(n, folder, "model", "1k"))) for n in models]
         jobs = [job for plan in plans for job in plan.result()]
         return list(pool.map(lambda job: fetch(*job), jobs))
+
+
+def fetch_fonts(folder, fonts=FONTS, get=download):
+    folder = Path(folder)
+    found = []
+    for _, family, files in fonts:
+        found.append(fetch(FONT_SOURCE + family + "/OFL.txt", folder / f"OFL-{family}.txt", get=get))
+        found += [fetch(FONT_SOURCE + family + "/" + name, folder / name, get=get) for name in files]
+    return found

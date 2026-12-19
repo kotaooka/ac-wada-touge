@@ -1,10 +1,11 @@
 import numpy as np
 
+from . import hardware
 from .grid import ORIGIN
 from .landmarks import box, stand
 from .mesh import to_track
 from .road import resample, smooth_line
-from .roadside import RAIL_OUT, RAIL_TOP, WAVE, outward, sweep
+from .roadside import RAIL_OUT, outward
 from .scenery import join, tube
 from .signs import UP, sheet
 from .street import pipe
@@ -41,9 +42,7 @@ def curved_rail(dem, points, middle=-59273.7, origin=ORIGIN):
     facing = np.cross(UP, way)
     if facing[-1, 0] * (middle - flat[-1, 0]) < 0:
         facing = -facing
-    beam = sweep(path, facing, WAVE, 4.0)
-    posts = [tube([path[k] - facing[k] * 0.07 - UP * 0.9, path[k] - facing[k] * 0.07 + UP * (RAIL_TOP + 0.02)], [0.057, 0.057], 8, (1.0, 1.0)) for k in range(2, len(path), 5)]
-    return join([beam, *posts])
+    return join([part for parts in hardware.rail(path, facing, ends=(False, True)).values() for part in parts])
 
 
 def frame_at(dem, spot, origin=ORIGIN):

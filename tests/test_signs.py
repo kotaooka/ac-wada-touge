@@ -93,7 +93,7 @@ def test_trees_in_front_of_a_sign_are_hidden(road):
 
 
 def test_the_pass_signs_have_pictures_and_sound_faces(road):
-    plain = {"steel", "office", "whiteboard", "paint_green", "paint_blue", "roofing", "v_red", "v_cream", "v_redbox", "v_base", "v_tin_brown", "v_eaves", "way_bus_c", "wood", "orange", "concrete", "granite", "logwood", "way_wood", "wire", "paint_white", "paint_yellow", "way_bus_d", "way_pass_d", "way_wada", "dumping_old"}
+    plain = {"steel", "office", "whiteboard", "paint_green", "paint_blue", "roofing", "v_red", "v_cream", "v_redbox", "v_base", "v_tin_brown", "v_eaves", "way_bus_c", "wood", "orange", "concrete", "granite", "logwood", "trailsoil", "way_wood", "wire", "paint_white", "paint_yellow", "way_bus_d", "way_pass_d", "way_wada", "dumping_old"}
     names = set(pass_signs.pictures(FONT) | passart.pictures(FONT)) if FONT.exists() else None
     for name, part in (pass_signs.PARTS | passhouse.PARTS).items():
         for material, (p, uv, n, t) in part(road, ZERO).items():
