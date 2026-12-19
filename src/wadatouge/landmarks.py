@@ -20,7 +20,7 @@ def load(path):
 
 
 def edge_fixes(rows):
-    return [(r["side"], r["start"], r["end"]) for r in rows if r["kind"] == "edge"]
+    return [(r["side"], r["start"], r["end"], r["style"] == "straight") for r in rows if r["kind"] == "edge"]
 
 
 def wall_style(rows, s, left):

@@ -118,3 +118,5 @@ def test_a_yard_beside_the_road_is_cut_off_where_told():
     mended = bridge_edge(plain.centre, swollen, plain.s[i] - 2, plain.s[j] + 2)
     assert np.hypot(*(mended - plain.left).T).max() < 0.3
     assert np.hypot(*(swollen - plain.left).T).max() > 2.5
+    flat = bridge_edge(plain.centre, swollen, plain.s[i], plain.s[j], straight=True)[i : j + 1]
+    assert np.allclose(np.diff(flat, n=2, axis=0), 0, atol=1e-9)

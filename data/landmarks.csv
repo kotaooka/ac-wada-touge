@@ -33,9 +33,41 @@ mirror,2240,2240,right,orange,,推定位置,動画 192 秒を目で見た
 board,2251,2251,right,notice,1.2;0.9;0.9;0.8,確認,同上。林道の分岐に白い掲示板
 wall,2350,2430,left,net,,推定位置,動画 164-180 秒を目で見た。位置は前後 50 m ほどずれうる
 mirror,2425,2425,right,orange,,推定位置,動画 164 秒を目で見た
-grate,2700,2700,both,steel,,推定位置,BE-PAL 同「グレーチング」。実在は確認、位置は不明
-rail,2805,2850,left,w-beam,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31 の 2828 m 付近。両側にガードレール。前後の長さは推定
-norail,2862,3085,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+rail,2460,2652,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+norail,2460,2554,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+wall,2490,2520,left,net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+edge,2494,2506,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と Mapillary (CC BY-SA) mura 2019-03-17。広がりは舗装ではない
+kerb,2500,2556,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+rail,2554,2567,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+fence,2565,2580,right,chain,1.8;0;1.2,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+norail,2567,2814,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+wall,2587,2607,left,blocks,1.5,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。高さと範囲は東京都の標高データの段差
+fence,2587,2607,left,wires,1.5;1.5;0.9,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+wall,2642,2664,left,net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+norail,2653,2670,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+mirror,2660,2660,right,orange,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+wall,2666,2812,left,net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+rail,2671,2697,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+edge,2681,2699,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と Mapillary (CC BY-SA) mura 2019-03-17。広がりは舗装ではない
+norail,2698,2705,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+edge,2706,2732,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と Mapillary (CC BY-SA) mura 2019-03-17。広がりは舗装ではない
+rail,2706,2838,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+kerb,2706,2754,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+edge,2809,2848,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と Mapillary (CC BY-SA) mura 2019-03-17。広がりは舗装ではない
+edge,2811,2850,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と Mapillary (CC BY-SA) mura 2019-03-17。広がりは舗装ではない
+rail,2815,2832,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31
+board,2822,2822,right,round_red/up,0.6;0.6;2.0;0.6,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+mirror,2828,2828,right,orange,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+wall,2832,2884,left,blocks,1.7,確認,Mapillary (CC BY-SA) mura 2019-03-17。高さと範囲は東京都の標高データの段差
+norail,2833,2851,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+norail,2839,2868,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+wall,2842,2868,right,concrete,1.9,確認,Mapillary (CC BY-SA) mura 2019-03-17。谷側の塀
+fence,2845,2878,left,wires,2;1.6;0.8,確認,Mapillary (CC BY-SA) mura 2019-03-17
+norail,2852,3085,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
+house,2855,2855,left,whitewall/roofing,5.6;21;5;4.2,確認,東京都のオルソ画像。施設の建物。形は簡略
+edge,2858,2884,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と Mapillary (CC BY-SA) mura 2019-03-17。広がりは舗装ではない
+edge,2858,2884,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と Mapillary (CC BY-SA) mura 2019-03-17。広がりは舗装ではない
+rail,2869,2880,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 rail,2880,2905,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 wall,2885,2913,left,blocks,3.6,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16。高さと範囲は東京都の標高データの段差
 norail,2906,2944,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
@@ -97,8 +129,8 @@ wall,3403,3446,left,blocks,3.6,確認,Mapillary (CC BY-SA) mura 2019-03-17。高
 fence,3405,3445,left,chain,1.2;3.5;1.5,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 rail,3405,3446,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
 manhole,3431,3431,both,,0.1,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
-edge,3438,3466,left,,,確認,オルソ画像。橋の所は真っすぐ
-edge,3440,3464,right,,,確認,オルソ画像。橋の所は真っすぐ
+edge,3443,3461,left,straight,,確認,オルソ画像。橋の所は真っすぐ
+edge,3443,3461,right,straight,,確認,オルソ画像。橋の所は真っすぐ
 norail,3446,3578,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
 railing,3447,3456,left,blue,1.0,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 kerb,3447,3456,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16

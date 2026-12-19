@@ -153,7 +153,7 @@ def ease_jolts(z, step, limit=0.3, length=3.0, reach=2.0, speed=50 / 3.6):
     return np.where(weight > 0, z * (1 - weight) + smooth * weight, z)
 
 
-def bridge_edge(line, edge, start, end):
+def bridge_edge(line, edge, start, end, straight=False):
     s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
     i, j = np.searchsorted(s, [start, end])
     lead = 8
@@ -161,6 +161,10 @@ def bridge_edge(line, edge, start, end):
         raise ValueError(f"{start}-{end} m is too close to the end of the road")
     a, b = edge[i], edge[j]
     reach = np.hypot(*(b - a))
+    if straight:
+        out = edge.copy()
+        out[i : j + 1] = np.linspace(a, b, j - i + 1)
+        return out
     ways = [(edge[i] - edge[i - lead]), (edge[j + lead] - edge[j])]
     p, q = (w / np.hypot(*w) * reach for w in ways)
     t = np.linspace(0, 1, 4 * (j - i) + 1)[:, None]
@@ -195,11 +199,11 @@ def extract_road(dem, line, rounds=6, across=17, fixes=()):
     n = left_normal(line)
     left, right = line + n * a[:, None], line + n * b[:, None]
     before = left + right
-    for side, start, end in fixes:
+    for side, start, end, straight in fixes:
         if side == "left":
-            left = bridge_edge(line, left, start, end)
+            left = bridge_edge(line, left, start, end, straight)
         else:
-            right = bridge_edge(line, right, start, end)
+            right = bridge_edge(line, right, start, end, straight)
     line = line + (left + right - before) / 2
     f = np.linspace(0, 1, across)
     inset = 0.15 / np.maximum(np.hypot(*(left - right).T), 1)
