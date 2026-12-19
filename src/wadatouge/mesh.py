@@ -18,7 +18,7 @@ def road_meshes(road, origin, length=50.0, name="1ROAD", material="asphalt"):
     off = (f - 0.5) * road.width[:, None]
     uv = np.stack([off / 4.0, np.repeat(s[:, None] / 4.0, k, 1)], -1)
     out = []
-    step = max(int(round(length / (s[-1] / (n - 1)))), 1)
+    step = max(round(length / (s[-1] / (n - 1))), 1)
     for c, a in enumerate(range(0, n - 1, step)):
         b = min(a + step, n - 1) + 1
         rows = b - a
@@ -39,29 +39,32 @@ def road_meshes(road, origin, length=50.0, name="1ROAD", material="asphalt"):
     return out
 
 
-def outline(road):
-    return np.concatenate([road.left, road.right[::-1]])
-
-
-def inside_road(road, points, reach=12.0):
-    tree = cKDTree(road.centre)
-    k = min(4, len(road.centre))
-    d, i = tree.query(points, k=k, distance_upper_bound=reach)
-    t = np.gradient(road.centre, axis=0)
-    t /= np.hypot(*t.T)[:, None]
-    normal = np.c_[-t[:, 1], t[:, 0]]
-    a = ((road.left - road.centre) * normal).sum(1)
-    b = ((road.right - road.centre) * normal).sum(1)
+def inside_road(road, points, reach=16.0, near=12):
+    n = len(road.centre) - 1
+    quad = np.stack([road.right[:-1], road.right[1:], road.left[1:], road.left[:-1]], 1)
+    mid = quad.mean(1)
+    d, i = cKDTree(mid).query(points, k=min(near, n), distance_upper_bound=reach)
     hit = np.zeros(len(points), bool)
-    last = len(road.centre) - 1
-    for j in range(k):
-        ok = np.isfinite(d[:, j])
-        m = i[ok, j]
-        v = points[ok] - road.centre[m]
-        side, along = (v * normal[m]).sum(1), (v * t[m]).sum(1)
-        free = ~(((m == 0) & (along < -0.01)) | ((m == last) & (along > 0.01)))
-        hit[ok] |= (side < a[m] - 1e-6) & (side > b[m] + 1e-6) & (np.abs(along) < 0.8) & free
+    for j in range(d.shape[1]):
+        k = np.nonzero(np.isfinite(d[:, j]) & ~hit)[0]
+        q, p = quad[i[k, j]], points[k]
+        for tri in ((0, 1, 2), (0, 2, 3)):
+            side = []
+            for m in range(3):
+                u, v = q[:, tri[m]], q[:, tri[(m + 1) % 3]]
+                side.append((v[:, 0] - u[:, 0]) * (p[:, 1] - u[:, 1]) - (v[:, 1] - u[:, 1]) * (p[:, 0] - u[:, 0]))
+            side = np.stack(side)
+            hit[k] |= (side > 1e-9).all(0) | (side < -1e-9).all(0)
     return hit
+
+
+def dense_edge(points, longest=0.45):
+    d = np.linalg.norm(np.diff(points[:, :2], axis=0), axis=1)
+    parts = []
+    for a, b, n in zip(points[:-1], points[1:], np.ceil(d / longest).astype(int)):
+        t = np.arange(max(n, 1))[:, None] / max(n, 1)
+        parts.append(a + (b - a) * t)
+    return np.concatenate([*parts, points[-1:]])
 
 
 def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0))):
@@ -77,21 +80,26 @@ def terrain(dem, road, rings=((12, 0.5), (35, 1.0), (90, 2.5), (290, 8.0))):
         clouds.append(g)
         inner = reach
     g = np.concatenate(clouds)
-    edges = np.concatenate([road.left, road.right])
+    sides = [
+        dense_edge(np.c_[road.left, road.heights[:, -1]]),
+        dense_edge(np.c_[road.right, road.heights[:, 0]]),
+        dense_edge(np.c_[road.position([0, 1])[0], road.heights[0, [0, -1]]]),
+        dense_edge(np.c_[road.position([0, 1])[-1], road.heights[-1, [0, -1]]]),
+    ]
+    edges3 = np.concatenate([sides[0], sides[1], *(x[1:-1] for x in sides[2:])])
+    edges3 = edges3[np.unique(np.round(edges3[:, :2], 4), axis=0, return_index=True)[1]]
+    edges = edges3[:, :2]
     d, _ = cKDTree(edges).query(g, distance_upper_bound=0.35)
     g = g[~np.isfinite(d)]
     g = g[~inside_road(road, g)]
     z = dem.sample(g[:, 0], g[:, 1])
     keep = np.isfinite(z)
     g, z = g[keep], z[keep]
-    ez = np.r_[road.heights[:, -1], road.heights[:, 0]]
     xy = np.concatenate([edges, g])
-    pts = np.c_[xy, np.r_[ez, z]]
+    pts = np.c_[xy, np.r_[edges3[:, 2], z]]
     tri = Delaunay(xy - xy.mean(0)).simplices
     cen = xy[tri].mean(1)
-    n = len(road.centre)
-    on_road = (tri < 2 * n).all(1) & inside_road(road, cen)
-    on_road |= inside_road(road, cen)
+    on_road = inside_road(road, cen)
     size = np.max([np.hypot(*(xy[tri[:, i]] - xy[tri[:, i - 1]]).T) for i in range(3)], axis=0)
     dist, _ = tree.query(cen)
     cells = np.array([c for _, c in rings])

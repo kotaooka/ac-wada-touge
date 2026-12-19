@@ -11,7 +11,7 @@ EDGE_SLOPE = 0.28
 
 def resample(line, step):
     s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
-    n = max(int(round(s[-1] / step)), 2)
+    n = max(round(s[-1] / step), 2)
     t = np.linspace(0, s[-1], n + 1)
     return np.c_[np.interp(t, s, line[:, 0]), np.interp(t, s, line[:, 1])]
 

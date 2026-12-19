@@ -1,0 +1,62 @@
+import json
+
+import numpy as np
+import pytest
+from test_road import synthetic
+
+from wadatouge.kn5 import read_kn5
+from wadatouge.road import extract_road
+from wadatouge.track import LAYOUTS, TRACK_ID, install, layout_nodes, write_track
+
+
+@pytest.fixture(scope="module")
+def road():
+    dem, line, *_ = synthetic(4.0, 0.0)
+    return extract_road(dem, line)
+
+
+SHORT = {
+    "downhill": dict(LAYOUTS["downhill"], start=40, finish=230, pit=30, spacing=6),
+    "uphill": dict(LAYOUTS["uphill"], start=240, finish=40, pit=252, spacing=6),
+}
+
+
+@pytest.mark.parametrize("name,sign", [("downhill", 1), ("uphill", -1)])
+def test_cars_spawn_above_the_road_facing_the_finish(road, name, sign):
+    nodes = {n.name: n.matrix for n in layout_nodes(road, SHORT[name], (0.0, 0.0))}
+    for key in ("AC_START_0", "AC_PIT_0", "AC_HOTLAP_START_0"):
+        m = nodes[key]
+        assert np.sign(m[2, 0]) == sign
+        assert np.linalg.det(m[:3, :3]) == pytest.approx(1, abs=1e-4)
+        i = np.argmin(np.hypot(road.centre[:, 0] - m[3, 0], road.centre[:, 1] + m[3, 2]))
+        assert 0.1 < m[3, 1] - road.heights[i].mean() < 1.5
+    finish = (nodes["AC_AB_FINISH_L"][3, 0] + nodes["AC_AB_FINISH_R"][3, 0]) / 2
+    assert sign * (finish - nodes["AC_START_0"][3, 0]) > 100
+
+
+def test_output_lists_credits_and_every_model_exists(road, tmp_path):
+    out = write_track(tmp_path, road, [], [], {}, layouts=SHORT, origin=(0.0, 0.0))
+    for name in SHORT:
+        ui = json.loads((out / "ui" / name / "ui_track.json").read_text(encoding="utf-8"))
+        assert "東京都" in ui["description"] and "OpenStreetMap" in ui["description"]
+        text = (out / f"models_{name}.ini").read_text()
+        for row in text.splitlines():
+            if row.startswith("FILE="):
+                read_kn5(out / row[5:])
+        assert (out / name / "data" / "surfaces.ini").exists()
+        assert (out / name / "map.png").exists()
+
+
+def test_install_refuses_to_overwrite_unless_asked(tmp_path):
+    src = tmp_path / "build" / TRACK_ID
+    src.mkdir(parents=True)
+    (src / "new.txt").write_text("new")
+    game = tmp_path / "game"
+    old = game / "content" / "tracks" / TRACK_ID
+    old.mkdir(parents=True)
+    (old / "old.txt").write_text("old")
+    with pytest.raises(FileExistsError):
+        install(src, game)
+    assert (old / "old.txt").exists()
+    install(src, game, replace=True)
+    assert (old / "new.txt").exists() and not (old / "old.txt").exists()

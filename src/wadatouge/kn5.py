@@ -115,8 +115,7 @@ def write_kn5(path, model):
             f.write(_text(m.name) + _text(m.shader))
             f.write(struct.pack("<BBi", m.blend, int(m.alpha_test), m.depth))
             f.write(struct.pack("<i", len(m.values)))
-            for k, v in m.values.items():
-                f.write(_text(k) + struct.pack("<10f", float(v), *[0.0] * 9))
+            f.writelines(_text(k) + struct.pack("<10f", float(v), *[0.0] * 9) for k, v in m.values.items())
             f.write(struct.pack("<i", len(m.textures)))
             for slot, name in m.textures.items():
                 f.write(_text(slot) + struct.pack("<i", SLOTS[slot]) + _text(name))

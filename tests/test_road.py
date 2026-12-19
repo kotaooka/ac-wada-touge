@@ -43,7 +43,7 @@ def test_centre_moves_from_a_wrong_start_line_onto_the_road():
 
 
 def test_surface_height_matches_the_true_plane():
-    dem, line, crossfall, grade = synthetic(4.0, offset=1.0)
+    dem, line, _crossfall, grade = synthetic(4.0, offset=1.0)
     road = extract_road(dem, line)
     z = road.surface(np.array([0.5]))[40:-40, 0]
     true = grade * road.centre[40:-40, 0]

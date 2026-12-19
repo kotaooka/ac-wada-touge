@@ -1,9 +1,8 @@
 import numpy as np
+from test_road import synthetic
 
 from wadatouge.mesh import road_meshes, split_by_chunk, terrain
 from wadatouge.road import extract_road
-
-from test_road import synthetic
 
 
 def heights_below(points, tris, xz):
@@ -61,3 +60,31 @@ def test_chunks_stay_under_the_vertex_limit_and_keep_every_triangle():
     parts = split_by_chunk(pts, tris, np.zeros(len(tris), int))
     assert sum(len(t) for _, _, t in parts) == len(tris)
     assert max(len(i) for _, i, _ in parts) <= 65535
+
+
+def layby_road():
+    dem, line, *_ = synthetic(4.0, 0.0)
+    road = extract_road(dem, line)
+    n = np.gradient(road.centre, axis=0)
+    n = np.c_[-n[:, 1], n[:, 0]] / np.hypot(*n.T)[:, None]
+    bump = np.zeros(len(road.centre))
+    bump[200:212] = 4.0
+    bump[300:304] = 3.0
+    road.left = road.left + n * bump[:, None]
+    road.right = road.right - n * np.roll(bump, 150)[:, None]
+    return dem, road
+
+
+def test_terrain_leaves_no_gap_beside_a_layby():
+    dem, road = layby_road()
+    pts, tris = terrain(dem, road, rings=((8, 0.5), (20, 1.0)))
+    xyz = np.c_[pts[:, 0], pts[:, 2], -pts[:, 1]]
+    n = np.gradient(road.centre, axis=0)
+    n = np.c_[-n[:, 1], n[:, 0]] / np.hypot(*n.T)[:, None]
+    miss = 0
+    for edge, side in ((road.left, 1), (road.right, -1)):
+        for gap in (0.12, 0.6):
+            q = edge[180:420] + side * gap * n[180:420]
+            y = heights_below(xyz, tris, np.c_[q[:, 0], -q[:, 1]])
+            miss += np.isnan(y).sum()
+    assert miss == 0
