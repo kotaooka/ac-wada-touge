@@ -47,6 +47,7 @@ def pictures(folder):
     shade = np.clip(np.roll(beam, (26, 14), (0, 1)).astype(np.float32) - beam, 0, 1)
     inner = net(litter * 0.5 + rock * 0.45) * (1 - 0.5 * gaussian_filter(shade, 6, mode="wrap")[..., None])
     made = {
+        "blocks": mossed(blocks(), 61, 0.0),
         "masonry": mossed(stone * 0.95, 21, 0.22),
         "concrete": mossed(grey, 31, 0.12),
         "mortar": mortar,
@@ -54,6 +55,27 @@ def pictures(folder):
         "frame": mossed(grey, 51, 0.1) * soft + inner * (1 - soft),
     }
     return {k: Image.fromarray(np.clip(v, 0, 255).astype(np.uint8)) for k, v in made.items()}
+
+
+def blocks():
+    n, across = SIZE, 6
+    y, x = np.mgrid[0:n, 0:n] / n * across
+    u, v = (x + y) % across, (x - y) % across
+    iu, iv = np.floor(u).astype(int), np.floor(v).astype(int)
+    near = np.minimum.reduce([u - iu, 1 - (u - iu), v - iv, 1 - (v - iv)])
+    shade = np.random.default_rng(71).uniform(0.78, 1.12, (across, across))[iu % across, iv % across]
+    lift = 0.35 + 0.65 * np.clip(near / 0.09, 0, 1)
+    face = shade * lift * (1 + 0.06 * blotch(72, 3) + 0.06 * blotch(73, 14))
+    return np.array([104, 102, 95]) * face[..., None]
+
+
+def chain(size=256, pitch=32):
+    image = Image.new("RGBA", (size * 2, size * 2), (120, 124, 122, 0))
+    draw = ImageDraw.Draw(image)
+    for c in range(-size * 2, size * 4, pitch * 2):
+        draw.line([(c, 0), (c + size * 2, size * 2)], fill=(120, 124, 122, 255), width=5)
+        draw.line([(c, size * 2), (c + size * 2, 0)], fill=(120, 124, 122, 255), width=5)
+    return image.resize((size, size), Image.BOX)
 
 
 def signs(font):
@@ -151,6 +173,11 @@ def summit_pictures(font):
         for x in range(14 + (y // 14 % 2) * 7, 250, 14):
             draw.rectangle((x - 4, y - 4, x + 4, y + 4), fill=(34, 32, 30))
     draw.ellipse((3, 3, 252, 252), outline=(48, 45, 42), width=8)
+    boards = grain(66, (512, 512), (46, 36, 29), (60, 2), 0.14)
+    boards[:, ::40] *= 0.4
+    tin = grain(67, (512, 512), (126, 130, 130), (50, 3), 0.07)
+    tin *= (0.78 + 0.3 * np.sin(np.arange(512) / 512 * 2 * np.pi * 24))[None, :, None]
+    plaster = grain(68, (512, 512), (186, 180, 166), (40, 20), 0.05)
     plain = Image.new("RGB", (64, 64), (222, 222, 216))
     board = picture(grain(61, (128, 1024), (206, 172, 40), (10, 30), 0.06))
     draw = ImageDraw.Draw(board)
@@ -175,5 +202,5 @@ def summit_pictures(font):
     draw.line((120, 54, 392, 54), fill=(150, 52, 40), width=22)
     info, notice = info.resize((512, 512)), notice.resize((512, 512))
     return {"wood": picture(planks), "roofing": picture(roof), "granite": picture(granite), "bluewall": picture(blue), "redroof": picture(red), "teawindow": window,
-            "teasign": tea, "nobori": flag, "stele": stele, "stump": picture(stump), "toiletdoor": door, "manhole": lid, "whiteboard": plain,
+            "teasign": tea, "nobori": flag, "stele": stele, "stump": picture(stump), "toiletdoor": door, "manhole": lid, "whiteboard": plain, "woodwall": picture(boards), "greywall": picture(tin), "whitewall": picture(plaster),
             "passboard": board, "roadinfo": info, "notice": notice}
