@@ -67,6 +67,7 @@ Each roadside object is listed in [`data/landmarks.csv`](data/landmarks.csv) wit
 - Surfaces: asphalt, patches, kerbs, gratings (slippery, with a sound and a shake when you cross one), fallen leaves, gravel and grass verges
 - Scenery: cedars and broadleaf trees, roadside weeds, stone walls, sprayed concrete and rockfall nets, guardrails, mirrors, signs, bridges, the tea shop, the monument and the gate at the top, and the village at the bottom
 - AI: a driving line and an ideal line for both layouts
+- Cars: up to 4 (the road is too narrow to overtake)
 - Replay cameras: two sets (TV 1 is far, TV 2 is low and close)
 - CSP: street lamps that light at night, RainFX, GrassFX, water, mist and VAO
 
