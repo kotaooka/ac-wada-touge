@@ -36,7 +36,7 @@ The track contains map data from two sources: Tokyo's point cloud data and OpenS
 
 | Data | Used for |
 |---|---|
-| Tokyo Digital Twin Project point cloud data for the Tama area (0.25 m elevation grid, 27 sheets; point cloud, 13 sheets; measured July 2022 to January 2023) | Road heights, road edges, terrain, tree positions and heights |
+| Tokyo Digital Twin Project point cloud data for the Tama area (0.25 m elevation grid, 27 sheets; point cloud and aerial photo, 13 sheets each; measured July 2022 to January 2023) | Road heights, road edges, terrain, tree positions and heights, positions of buildings |
 | OpenStreetMap | The line the road search starts from, and bridge positions |
 | GSI elevation tiles (1 m mesh) | Checking the road heights. Not in the track |
 
@@ -47,6 +47,18 @@ The road edges were found from the elevation data, not drawn by hand. The light 
 The road was not widened. These are cross-sections of the elevation data, with the road surface of the track drawn over them.
 
 ![Cross-sections at 206 m, 1068 m and 2400 m](docs/images/cross-sections.png)
+
+This is the height and the gradient from the pass to the foot. The bottom row is the difference from a separate survey, the GSI elevation (1 m mesh): within 0.13 m at 95 % of points.
+
+![Elevation from the pass to the foot, gradient per 20 m, and the difference from the GSI elevation](docs/images/elevation-profile.png)
+
+This is the aerial photo from the same Tokyo data, with the road edges of the track drawn over it. The numbers are metres from the pass.
+
+![Aerial photo of the foot of the road with the road edges and distances](docs/images/aerial-and-road.jpg)
+
+The position and size of the buildings and the car park come from the laser point cloud. The figure below shows the points at the pass from above, coloured by height above the ground. The green-to-yellow square is the roof of the tea house, and the blue marks in front of it are benches.
+
+![Laser points at the pass seen from above, with the road edges](docs/images/point-cloud.jpg)
 
 | Item | Value |
 |---|---|

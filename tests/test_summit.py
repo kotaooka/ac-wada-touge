@@ -60,7 +60,7 @@ def test_the_closed_gate_spans_the_road(roads):
     assert 4.8 < p[:, 1].max() - road.heights[i].mean() < 5.2
 
 
-def test_downhill_cars_start_in_the_car_park_with_a_free_way_out(roads):
+def test_downhill_cars_wait_in_the_car_park_with_a_free_way_out(roads):
     road = roads[1]
     nodes = {n.name: n.matrix for n in layout_nodes(road, LAYOUTS["downhill"] | {"start": 40, "finish": 230}, ZERO)}
     lot = next(p for p in summit.pads(road) if p["name"] == "lot")
@@ -68,7 +68,7 @@ def test_downhill_cars_start_in_the_car_park_with_a_free_way_out(roads):
     solid = np.c_[solid[:, 0], -solid[:, 2]]
     places = []
     for i in range(4):
-        m = nodes[f"AC_START_{i}"]
+        m = nodes[f"AC_PIT_{i}"]
         at, way = np.array([m[3, 0], -m[3, 2]]), np.array([m[2, 0], -m[2, 2]])
         places.append(at)
         assert summit.covered(at[None], [lot]).all()

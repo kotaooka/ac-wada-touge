@@ -99,3 +99,19 @@ def test_the_card_in_the_track_list_shows_a_picture_of_the_course(road, tmp_path
         assert card.size == (355, 200)
         if (PREVIEWS / f"preview_{name}.png").exists():
             assert len(card.convert("RGB").getcolors(100000) or range(999)) > 500
+
+
+@pytest.mark.parametrize("name,sign", [("downhill", 1), ("uphill", -1)])
+def test_a_race_starts_in_single_file_on_the_road_before_the_start_line(road, name, sign):
+    layout = dict(SHORT[name], grid=SHORT[name]["start"] - sign * 12)
+    nodes = {n.name: n.matrix for n in layout_nodes(road, layout, (0.0, 0.0))}
+    along = []
+    for i in range(4):
+        m = nodes[f"AC_START_{i}"]
+        k = np.argmin(np.hypot(road.centre[:, 0] - m[3, 0], road.centre[:, 1] + m[3, 2]))
+        assert np.hypot(road.centre[k, 0] - m[3, 0], road.centre[k, 1] + m[3, 2]) < 0.3
+        assert np.sign(m[2, 0]) == sign
+        along.append(road.s[k])
+    assert sign * (layout["start"] - along[0]) > 8
+    assert np.allclose(sign * -np.diff(along), 7.0, atol=0.6)
+    assert not np.allclose(nodes["AC_PIT_0"][3], nodes["AC_START_0"][3]) or layout["spawn"] == "road"

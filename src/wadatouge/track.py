@@ -18,18 +18,19 @@ from .mesh import to_track
 TRACK_ID = "ko_wada_pass"
 PREVIEWS = Path(__file__).resolve().parents[2] / "data"
 PITS = 4
+GRID_GAP = 7.0
 LAYOUTS = {
     "downhill": {
         "title": "Wada Pass - Downhill",
         "text": "和田峠（標高 約 690 m）からふもとのゲートへ下る。",
         "english": "Runs down from the top of the pass (about 690 m) to the gate at the bottom.",
-        "start": 34.0, "finish": 3190.0, "pit": 28.0, "spacing": 6.5, "sign": 1, "spawn": "lot", "stop": 3545.0, "via": ((-12.0, 0.2), (-4.0, 0.5)),
+        "start": 34.0, "finish": 3190.0, "pit": 28.0, "spacing": 6.5, "sign": 1, "spawn": "lot", "grid": 22.0, "stop": 3545.0, "via": ((-12.0, 0.2), (-4.0, 0.5)),
     },
     "uphill": {
         "title": "Wada Pass - Uphill",
         "text": "陣馬高原下バス停の広場から出て、ふもとのゲートから和田峠（標高 約 690 m）へ上る。",
         "english": "Starts from the bus stop square at Jimba-Kogen-shita and climbs from the gate at the bottom to the top of the pass (about 690 m).",
-        "start": 3190.0, "finish": 34.0, "pit": 3218.0, "spacing": 7.0, "sign": -1, "spawn": "plaza", "stop": -30.0, "via": ((3553.0, 0.36),),
+        "start": 3190.0, "finish": 34.0, "pit": 3218.0, "spacing": 7.0, "sign": -1, "spawn": "plaza", "grid": 3528.0, "stop": -30.0, "via": ((3553.0, 0.36),),
     },
 }
 CREDITS_ENGLISH = (
@@ -85,8 +86,11 @@ def layout_nodes(road, layout, origin=ORIGIN):
     sign = layout["sign"]
     out = []
     spots = spawn_spots(road, layout, origin)
-    for i, (p, d) in enumerate(spots):
-        out += [Node(f"AC_PIT_{i}", frame(p, d)), Node(f"AC_START_{i}", frame(p, d))]
+    grid = spots
+    if "grid" in layout:
+        grid = [place(road, layout["grid"] - sign * i * GRID_GAP, 0.5, origin, 0.5, sign) for i in range(PITS)]
+    for i, ((p, d), (q, e)) in enumerate(zip(spots, grid, strict=True)):
+        out += [Node(f"AC_PIT_{i}", frame(p, d)), Node(f"AC_START_{i}", frame(q, e))]
     p, d = spots[0]
     out.append(Node("AC_HOTLAP_START_0", frame(p, d)))
     for kind in ("start", "finish"):
