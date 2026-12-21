@@ -5,7 +5,7 @@
 
 ## 用意するもの
 
-- Windows、Python 3.10 以上、[uv](https://docs.astral.sh/uv/)
+- Windows、Python 3.11 以上、[uv](https://docs.astral.sh/uv/)
 - Blender（葉と草の絵 `cache/branches/*.png` を作り直すときだけ。`tools/blender/`）
 - Assetto Corsa と Custom Shaders Patch（確かめるとき）
 

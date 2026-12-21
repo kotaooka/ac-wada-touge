@@ -368,7 +368,8 @@ def far_forest(road, points, tris, seed=9, spacing=4.2, sides=()):
     d, i = cKDTree(road.centre).query(corner.mean(1)[:, :2])
     keep = d > 37
     corner, i = corner[keep], i[keep]
-    area = 0.5 * np.abs(np.cross(corner[:, 1, :2] - corner[:, 0, :2], corner[:, 2, :2] - corner[:, 0, :2]))
+    u, v = corner[:, 1, :2] - corner[:, 0, :2], corner[:, 2, :2] - corner[:, 0, :2]
+    area = 0.5 * np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0])
     count = int(area.sum() / spacing**2)
     pick = rng.choice(len(area), count, p=area / area.sum())
     w = rng.dirichlet((1, 1, 1), count)
