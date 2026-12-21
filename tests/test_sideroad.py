@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from scipy.spatial import cKDTree
 from test_road import synthetic
 
@@ -86,3 +87,24 @@ def test_a_wide_mouth_leaves_the_far_side_of_the_course_alone():
     flat = np.c_[p[:, 0], -p[:, 2]]
     beyond = sideroad.opposite(road, row, flat)
     assert beyond.any() and (p[beyond, 1] < dem.sample(*flat[beyond].T) - 0.1).all()
+
+
+def test_a_flush_side_road_brings_the_ground_up_to_its_edges():
+    dem, line, *_ = synthetic(5.0, 0.0)
+    road = extract_road(dem, line)
+    i = len(road.s) // 2
+    way = (road.left[i] - road.right[i]) / road.width[i]
+    side = np.array([-way[1], way[0]])
+    row = {"name": "x", "width": 3.0, "flush": True, "points": np.array([road.centre[i] + way * r for r in (1.0, 8.0, 16.0)])}
+    p, _, _, _ = sideroad.ribbon(road, dem, row, (0.0, 0.0))
+    y = p[:, 1].reshape(-1, len(sideroad.ACROSS))
+    assert np.ptp(y[8:, 1:-1], axis=1).max() < 2 * sideroad.FALL * 1.5 + 0.01
+    middle = road.centre[i] + way * 11.0
+    spots = np.array([[*(middle + side * d), 99.0] for d in (0.0, 1.4, 1.9, 6.0)])
+    inner = p.reshape(-1, len(sideroad.ACROSS), 3)[:, 1:-1].reshape(-1, 3)
+    cut = sideroad.carve([row], spots, road, dem)[:, 2]
+    for q, z in zip(spots[:3], cut[:3]):
+        top = inner[np.argmin(np.hypot(inner[:, 0] - q[0], -inner[:, 2] - q[1])), 1]
+        assert z == pytest.approx(top - sideroad.LIFT - sideroad.SKIN, abs=0.03)
+    assert cut[3] == 99.0
+    assert sideroad.carve([row], spots, road)[:, 2].tolist() == [99.0 - sideroad.HIDE, 99.0 - sideroad.HIDE, 99.0, 99.0]

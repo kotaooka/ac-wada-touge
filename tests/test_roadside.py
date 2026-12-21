@@ -3,7 +3,16 @@ import pytest
 from test_road import synthetic
 
 from wadatouge.road import extract_road
-from wadatouge.roadside import RAIL_TOP, guardrail, kerb, seen_rails, spans, valley_side
+from wadatouge.roadside import (
+    RAIL_TOP,
+    guardrail,
+    kept,
+    kerb,
+    left_open,
+    seen_rails,
+    spans,
+    valley_side,
+)
 
 
 @pytest.fixture(scope="module")
@@ -78,3 +87,42 @@ def test_rail_posts_stand_in_the_kerb_where_there_is_one(flat_road):
     assert (away[inside] - hardware.BEAM_DEEP > KERB_OUT).all()
     assert base[inside].min() == pytest.approx(KERB[2, 1]) and base[road.s[i] < 55].max() == 0
     assert abs(np.diff(away)).max() < 0.1
+
+
+def test_kerb_ends_are_closed(flat_road):
+    road, _ = flat_road
+    points, _, _, tris = kerb(road, "right", 60, 100, origin=(0.0, 0.0))
+    for section in (points[:6], points[-6:]):
+        at_end = (np.linalg.norm(points[:, None] - section[None], axis=2) < 1e-6).any(1)
+        flat = at_end[tris].all(1)
+        assert flat.sum() >= 8
+        assert np.ptp(points[tris[flat]].reshape(-1, 3)[:, 1]) > 0.5
+
+
+def test_a_short_rail_that_is_written_down_is_kept():
+    s = np.arange(0, 100, 0.5)
+    flag = np.zeros(len(s), bool)
+    flag[20:80] = True
+    rows = [
+        {"kind": "norail", "side": "right", "start": 30.0, "end": 34.0, "style": ""},
+        {"kind": "rail", "side": "right", "start": 34.5, "end": 39.5, "style": "short"},
+    ]
+    gap = left_open(s, "right", rows)
+    assert spans(s, flag, shortest=8, gap=5, open_at=gap) == [(10.0, 29.5)]
+    assert spans(s, flag, shortest=8, gap=5, open_at=gap, keep=kept(s, "right", rows)) == [(10.0, 29.5), (34.5, 39.5)]
+    assert not kept(s, "left", rows).any()
+
+
+def test_a_kink_row_bends_the_rail_at_one_sharp_corner(flat_road):
+    from wadatouge.roadside import rail_line
+
+    road, _ = flat_road
+    plain, _, _ = rail_line(road, "left", 30, 130, (0.0, 0.0), ())
+    rows = [{"kind": "rail", "start": 60, "end": 80, "side": "left", "style": "kink", "size": "70;2"}]
+    bent, facing, _ = rail_line(road, "left", 30, 130, (0.0, 0.0), rows)
+    moved = np.linalg.norm(bent - plain, axis=1)
+    assert moved.max() == pytest.approx(2.0, abs=0.1)
+    assert moved[:25].max() < 1e-9 and moved[-40:].max() < 1e-9
+    turn = np.linalg.norm(np.diff(bent, 2, axis=0), axis=1)[np.flatnonzero(moved > 1e-9)[1:-1] - 1]
+    assert turn.max() > 0.3 and (turn > 0.01).sum() == 1
+    assert np.allclose(np.linalg.norm(facing, axis=1), 1)

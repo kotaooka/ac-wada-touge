@@ -80,3 +80,67 @@ def test_trees_inside_a_house_are_found(road):
     i = np.argmin(abs(road.s - 120))
     way = (road.left[i] - road.right[i]) / road.width[i]
     assert street.in_house(road, [row], [road.left[i] + way * 4, road.right[i] - way * 4]).tolist() == [True, False]
+
+
+def test_stairs_straight_up_through_a_wall_reach_its_top_and_lower_the_ground(road):
+    row = {"kind": "stairs", "start": 60.0, "end": 61.4, "side": "left", "style": "up/concrete/blocks", "size": "1.4;1.9;0.3"}
+    made = street.stairs(road, row, ZERO)
+    assert set(made) == {"concrete", "blocks"}
+    i = int(np.argmin(abs(road.s - 60.7)))
+    level = road.heights[i, -1]
+    for p, uv, n, t in made.values():
+        assert len(p) == len(uv) == len(n) and t.max() < len(p) and np.isfinite(p).all()
+        assert not inside_road(road, np.c_[p[:, 0], -p[:, 2]]).any()
+        assert p[:, 1].max() == pytest.approx(level + 1.4, abs=0.1)
+    walls = [{"kind": "wall", "start": 40.0, "end": 59.95, "side": "left", "style": "concrete", "size": "1.4"}, row]
+    assert street.touching(walls, walls[0], 59.95) and not street.landing(walls, walls[0])
+    out = (road.left[i] - road.right[i]) / road.width[i]
+    spots = road.left[i] + out * np.array([[0.2], [1.2], [2.1]])
+    cut = street.carve(road, walls, np.c_[spots, np.full(3, level + 5.0)])
+    assert np.all(np.diff(cut[:, 2]) > 0.2) and cut[-1, 2] < level + 1.4
+
+
+def test_stairs_along_a_wall_keep_inside_its_leaning_face_and_take_a_stone_edging(road):
+    row = {"kind": "stairs", "start": 60.0, "end": 64.8, "side": "left", "style": "v_drystone/v_drystone/v_drystone", "size": "1.1;0.9;1.3;-1.3;1.2;0.3"}
+    made = street.stairs(road, row, ZERO)
+    assert set(made) == {"v_drystone"}
+    assert set(street.stairs(road, row | {"style": "concrete/blocks"}, ZERO)) == {"concrete", "blocks"}
+    p = made["v_drystone"][0]
+    assert not inside_road(road, np.c_[p[:, 0], -p[:, 2]]).any()
+    i = int(np.argmin(abs(road.s - 64.8)))
+    out = (road.left[i] - road.right[i]) / road.width[i]
+    along = np.array([-out[1], out[0]])
+    rel = np.c_[p[:, 0], -p[:, 2]] - road.left[i]
+    level = road.heights[i].mean()
+    end = (abs(rel @ along) < 0.4) & (p[:, 1] > level + 1.0)
+    assert end.any() and (rel[end] @ out).min() > 0.3 + street.BATTER * 1.0 - 0.05
+    walls = [{"kind": "wall", "start": 64.8, "end": 80.0, "side": "left", "style": "v_drystone", "size": "1.2;0.3;1.2"}, row]
+    j = int(np.argmin(abs(road.s - 65.4)))
+    behind = road.left[j] + (road.left[j] - road.right[j]) / road.width[j] * 2.6
+    cut = street.carve(road, walls, np.array([[*behind, level + 5.0]]))
+    assert cut[0, 2] > road.heights[j].mean() + 1.0
+
+
+def test_ground_in_front_of_a_wall_is_kept_from_being_filled(road):
+    i = np.argmin(abs(road.s - 60))
+    row = {"kind": "wall", "start": 40, "end": 80, "side": "left", "style": "blocks", "size": "3"}
+    way = (road.left[i] - road.right[i]) / road.width[i]
+    spots = road.left[i] + way * np.array([0.5, 2.0, 6.0])[:, None]
+    keep = street.wall_fronts(road, [row])
+    assert keep(spots).tolist() == [True, True, False]
+    assert not keep(road.right[i] - way * np.array([0.5, 2.0])[:, None]).any()
+
+
+def test_a_pull_off_is_levelled_also_where_the_road_narrows_beside_it():
+    from wadatouge.road import Road
+
+    x = np.arange(0, 60.25, 0.5)
+    half = np.interp(x, [0, 28, 34, 60], [3.5, 3.5, 2.0, 2.0])
+    centre = np.c_[x, 0 * x]
+    road = Road(centre, centre + np.c_[0 * x, half], centre - np.c_[0 * x, half], np.full((len(x), 17), 10.0) - 0.1 * x[:, None], np.zeros(len(x), bool), along=x)
+    rows = [{"kind": "pulloff", "start": 10.0, "end": 50.0, "side": "left", "style": "dirt", "size": "2.5"}]
+    spots = np.array([[20.0, 4.5, 15.0], [32.3, 3.0, 15.0], [33.0, 3.2, 15.0], [20.0, -4.5, 15.0], [20.0, 9.0, 15.0], [20.0, 1.0, 15.0]])
+    made = street.level_off(road, rows, spots)
+    level = 10.0 - 0.1 * spots[:, 0]
+    assert np.all(made[:3, 2] < level[:3]) and np.all(made[:3, 2] > level[:3] - 0.15)
+    assert np.array_equal(made[3:], spots[3:])

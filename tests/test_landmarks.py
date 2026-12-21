@@ -98,3 +98,26 @@ def test_end_barrier_spans_the_road(road):
     reach = (np.c_[p[:, 0], -p[:, 2]] - road.centre[i]) @ across
     assert reach.min() < -road.width[i] / 2 and reach.max() > road.width[i] / 2
     assert p[:, 1].max() > road.heights[i].max() + 0.6
+
+
+def test_an_inset_edge_is_not_taken_for_a_bridged_edge():
+    from wadatouge.landmarks import edge_fixes, edge_insets
+
+    rows = [
+        {"kind": "edge", "side": "left", "start": 10.0, "end": 30.0, "style": "inset", "size": "0.4;6"},
+        {"kind": "edge", "side": "right", "start": 40.0, "end": 50.0, "style": "inset", "size": ""},
+        {"kind": "edge", "side": "right", "start": 60.0, "end": 70.0, "style": "straight", "size": ""},
+    ]
+    assert edge_insets(rows) == [("left", 10.0, 30.0, 0.4, 6.0), ("right", 40.0, 50.0, 0.5)]
+    assert edge_fixes(rows) == [("right", 60.0, 70.0, True)]
+
+
+def test_a_fan_row_is_not_a_level_spot():
+    from wadatouge.landmarks import fan_spots, level_spots
+
+    rows = [
+        {"kind": "level", "side": "right", "start": 182.0, "end": 232.0, "style": "fan", "size": "6"},
+        {"kind": "level", "side": "both", "start": 50.0, "end": 56.0, "style": "", "size": "2.5"},
+    ]
+    assert fan_spots(rows) == [("right", 182.0, 232.0, 6.0)]
+    assert level_spots(rows) == [(50.0, 56.0, 0.025)]

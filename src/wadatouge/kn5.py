@@ -55,7 +55,10 @@ class Mesh:
             np.add.at(out, t[:, i], f)
         out -= normal * (out * normal).sum(1, keepdims=True)
         size = np.linalg.norm(out, axis=1, keepdims=True)
-        return np.where(size > 1e-12, out / np.maximum(size, 1e-12), [1, 0, 0])
+        spare = np.eye(3)[np.argmin(abs(normal), axis=1)]
+        spare -= normal * (spare * normal).sum(1, keepdims=True)
+        spare /= np.maximum(np.linalg.norm(spare, axis=1, keepdims=True), 1e-12)
+        return np.where(size > 1e-12, out / np.maximum(size, 1e-12), spare)
 
 
 @dataclass

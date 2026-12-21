@@ -93,6 +93,15 @@ class Soup:
         inside = (f > 1e-4) & (g > 1e-4) & (f + g < 1 - 1e-4)
         return s[inside], t[inside]
 
+    def reached(self, start, end):
+        start, end = np.asarray(start, float).reshape(-1, 3), np.asarray(end, float).reshape(-1, 3)
+        best = np.full(len(start), np.inf)
+        s, t = self.crossings(start, end)
+        if len(s):
+            n = np.cross(self.b[t] - self.a[t], self.c[t] - self.a[t])
+            np.minimum.at(best, s, ((self.a[t] - start[s]) * n).sum(1) / ((end[s] - start[s]) * n).sum(1))
+        return np.where(np.isfinite(best), best, np.nan)
+
     def crossed(self, start, end, skin=0.0):
         out = np.zeros(len(np.asarray(start).reshape(-1, 3)), bool)
         out[self.crossings(start, end, skin)[0]] = True
@@ -132,7 +141,8 @@ def lowered(road, points, pads, margin=0.5, blend=1.8, skin=0.04, bank=1.1, keep
     on_road = None
     for pad, fill in [(pad, pad.get("fill", 0.0)) for pad in pads] + [(pad, 0.0) for pad in pads]:
         shape = np.asarray(pad["polygon"], float)
-        reach = margin + max(blend, fill / bank + 0.5)
+        ease = pad.get("blend", blend)
+        reach = margin + max(ease, fill / bank + 0.5)
         low, high = shape.min(0) - reach, shape.max(0) + reach
         near = np.flatnonzero((out[:, 0] > low[0]) & (out[:, 0] < high[0]) & (out[:, 1] > low[1]) & (out[:, 1] < high[1]))
         if not len(near):
@@ -144,9 +154,11 @@ def lowered(road, points, pads, margin=0.5, blend=1.8, skin=0.04, bank=1.1, keep
         free = (d > road.width[i] / 2 + 0.3) & ~inside_road(road, spots)
         if keep is not None:
             free &= ~keep(spots)
+        if fill > 0 and pad.get("keep") is not None:
+            free &= ~pad["keep"](spots)
         away = cKDTree(dense_edge(np.vstack([shape, shape[:1]]), 0.2)).query(spots)[0]
         away[inside_polygon(spots, shape)] = 0.0
-        weight = np.clip(1 - (away - margin) / blend, 0, 1) * free
+        weight = np.clip(1 - (away - margin) / ease, 0, 1) * free
         level = pad["z"] - skin
         cut = np.minimum(out[near, 2], out[near, 2] * (1 - weight) + level * weight)
         filled = np.where(free & (fill > 0), level - np.maximum(away - margin, 0.0) * bank, -np.inf)
@@ -167,5 +179,8 @@ def lowered(road, points, pads, margin=0.5, blend=1.8, skin=0.04, bank=1.1, keep
         if keep is not None:
             own &= ~keep(spots)
         level = pad["z"] - skin
+        held = own & pad["keep"](spots) if pad.get("keep") is not None else np.zeros(len(own), bool)
+        out[near[held], 2] = np.minimum(out[near[held], 2], level)
+        own &= ~held
         out[near[own], 2] = level if pad.get("fill", 0.0) > 0 else np.minimum(out[near[own], 2], level)
     return out

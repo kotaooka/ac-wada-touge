@@ -59,3 +59,12 @@ def test_reads_a_stock_track_to_the_last_byte():
         pytest.skip("Assetto Corsa is not installed here")
     back = read_kn5(path)
     assert len(back.meshes) == 959
+
+
+def test_a_face_without_texture_area_still_gets_a_tangent_across_its_normal():
+    points = np.array([[0.0, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0], [1, 0, 0], [0, 0, 1]])
+    mesh = Mesh("wall", points, np.zeros((6, 2)), np.array([[0, 1, 2], [3, 5, 4]]), "m")
+    normal = mesh.normals()
+    tangent = mesh.tangents(normal)
+    assert np.allclose(np.linalg.norm(tangent, axis=1), 1)
+    assert np.allclose((tangent * normal).sum(1), 0, atol=1e-9)

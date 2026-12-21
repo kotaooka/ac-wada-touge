@@ -8,35 +8,48 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import summit, village
+from .ailine import beyond, fast_lane, hints, ideal_line
+from .aispline import write_ai
+from .cameras import scene_of, sights, write_cameras
 from .grid import ORIGIN
 from .kn5 import Kn5, Node, write_kn5
 from .mesh import to_track
 
 TRACK_ID = "ko_wada_pass"
+PREVIEWS = Path(__file__).resolve().parents[2] / "data"
 PITS = 4
 LAYOUTS = {
     "downhill": {
         "title": "Wada Pass - Downhill",
         "text": "和田峠（標高 約 690 m）からふもとのゲートへ下る。",
-        "start": 34.0, "finish": 3190.0, "pit": 28.0, "spacing": 6.5, "sign": 1, "spawn": "lot",
+        "english": "Runs down from the top of the pass (about 690 m) to the gate at the bottom.",
+        "start": 34.0, "finish": 3190.0, "pit": 28.0, "spacing": 6.5, "sign": 1, "spawn": "lot", "stop": 3545.0, "via": ((-12.0, 0.2), (-4.0, 0.5)),
     },
     "uphill": {
         "title": "Wada Pass - Uphill",
         "text": "陣馬高原下バス停の広場から出て、ふもとのゲートから和田峠（標高 約 690 m）へ上る。",
-        "start": 3190.0, "finish": 34.0, "pit": 3218.0, "spacing": 7.0, "sign": -1, "spawn": "plaza",
+        "english": "Starts from the bus stop square at Jimba-Kogen-shita and climbs from the gate at the bottom to the top of the pass (about 690 m).",
+        "start": 3190.0, "finish": 34.0, "pit": 3218.0, "spacing": 7.0, "sign": -1, "spawn": "plaza", "stop": -30.0, "via": ((3553.0, 0.36),),
     },
 }
+CREDITS_ENGLISH = (
+    "Terrain and road: made from the Tokyo Digital Twin Project point cloud data for the Tama area (Tokyo Metropolitan Government, CC BY 4.0). "
+    "Road position: © OpenStreetMap contributors (ODbL 1.0)."
+)
+YEAR = 2026
 CREDITS = (
     "地形・道路：東京都デジタルツイン実現プロジェクト 多摩地域点群データ（東京都、CC BY 4.0）を加工して作成。"
     "道路の位置：© OpenStreetMap contributors（ODbL 1.0）。"
 )
+GATE_OUT = 1.5
 SURFACES = (
     ("ROAD", 0.96, "", 0, 1, 0, 0),
     ("PATCH", 0.94, "", 0, 1, 0, 0),
-    ("GRATE", 0.80, "", 0, 1, 0.15, 0.25),
+    ("GRATE", 0.70, "kerb.wav", 0, 1, 0, 2.0),
+    ("KERB", 0.90, "", 0, 1, 0.1, 0.15),
     ("LEAF", 0.82, "extraturf.wav", 0.15, 1, 0, 0),
-    ("GRAVEL", 0.90, "sand.wav", 0.1, 1, 0.08, 0.2),
-    ("SHOULDER", 0.74, "grass.wav", 0.4, 1, 0.25, 0.6),
+    ("GRAVEL", 0.90, "sand.wav", 0.5, 1, 0.08, 0.2),
+    ("SHOULDER", 0.74, "grass.wav", 0.8, 1, 0.25, 0.6),
     ("GROUND", 0.60, "grass.wav", 1, 0, 0.4, 0.8),
     ("WALL", 0.40, "", 0, 0, 0, 0),
 )
@@ -59,15 +72,19 @@ def place(road, s, fraction, origin, lift=0.0, sign=1):
     return p[2] + [0, lift, 0], sign * (p[4] - p[0])
 
 
+def spawn_spots(road, layout, origin=ORIGIN):
+    sign = layout["sign"]
+    if layout.get("spawn") == "lot":
+        return summit.parking_spots(road, PITS, origin)
+    if layout.get("spawn") == "plaza":
+        return village.plaza_spots(PITS, origin)
+    return [place(road, layout["pit"] - sign * i * layout["spacing"], 0.5, origin, 0.5, sign) for i in range(PITS)]
+
+
 def layout_nodes(road, layout, origin=ORIGIN):
     sign = layout["sign"]
     out = []
-    if layout.get("spawn") == "lot":
-        spots = summit.parking_spots(road, PITS, origin)
-    elif layout.get("spawn") == "plaza":
-        spots = village.plaza_spots(PITS, origin)
-    else:
-        spots = [place(road, layout["pit"] - sign * i * layout["spacing"], 0.5, origin, 0.5, sign) for i in range(PITS)]
+    spots = spawn_spots(road, layout, origin)
     for i, (p, d) in enumerate(spots):
         out += [Node(f"AC_PIT_{i}", frame(p, d)), Node(f"AC_START_{i}", frame(p, d))]
     p, d = spots[0]
@@ -76,6 +93,8 @@ def layout_nodes(road, layout, origin=ORIGIN):
         for side in "LR":
             left = (side == "L") == (sign > 0)
             p, d = place(road, layout[kind], 1.0 if left else 0.0, origin, 0.3, sign)
+            away = (p - place(road, layout[kind], 0.5, origin, 0.3, sign)[0]) * [1, 0, 1]
+            p = p + away / np.linalg.norm(away) * GATE_OUT
             out.append(Node(f"AC_AB_{kind.upper()}_{side}", frame(p, d)))
     return out
 
@@ -85,7 +104,7 @@ def surfaces_text():
     for i, (key, grip, wav, dirt, valid, height, shake) in enumerate(SURFACES):
         rows.append(
             f"[SURFACE_{i}]\nKEY={key}\nFRICTION={grip}\nDAMPING={0.05 if dirt >= 0.4 else 0}\n"
-            f"WAV={wav}\nWAV_PITCH=0\nFF_EFFECT={'1' if shake else 'NULL'}\nDIRT_ADDITIVE={dirt}\n"
+            f"WAV={wav}\nWAV_PITCH={1.3 if wav == 'kerb.wav' else 0}\nFF_EFFECT={'1' if shake else 'NULL'}\nDIRT_ADDITIVE={dirt}\n"
             f"IS_VALID_TRACK={valid}\nBLACK_FLAG_TIME=0\nSIN_HEIGHT={height * 0.02:.3f}\n"
             f"SIN_LENGTH={0.5 if height else 0}\nIS_PITLANE=0\nVIBRATION_GAIN={shake}\n"
             f"VIBRATION_LENGTH={1.5 if shake else 0}\n"
@@ -113,7 +132,7 @@ def draw_map(road, folder, origin, margin=20, size=1600):
     return image
 
 
-def write_track(folder, road, materials, meshes, textures, layouts=LAYOUTS, origin=ORIGIN, groups=None, extension=None):
+def write_track(folder, road, materials, meshes, textures, layouts=LAYOUTS, origin=ORIGIN, groups=None, extension=None, hard=()):
     out = Path(folder) / TRACK_ID
     if out.exists():
         shutil.rmtree(out)
@@ -126,6 +145,8 @@ def write_track(folder, road, materials, meshes, textures, layouts=LAYOUTS, orig
         tex = {t: textures[t] for m in used for t in m.textures.values()}
         write_kn5(out / f"{TRACK_ID}_{name}.kn5", Kn5(tex, used, group, []))
         files.append(f"{TRACK_ID}_{name}.kn5")
+    scene = scene_of(road, [m for group in groups.values() for m in group], origin)
+    marks = sights(road, origin)
     for name, layout in layouts.items():
         data = out / name / "data"
         data.mkdir(parents=True)
@@ -140,8 +161,12 @@ def write_track(folder, road, materials, meshes, textures, layouts=LAYOUTS, orig
         (data / "surfaces.ini").write_text(surfaces_text(), encoding="ascii")
         (data / "lighting.ini").write_text("[LIGHTING]\nSUN_PITCH_ANGLE=45\nSUN_HEADING_ANGLE=45\n", encoding="ascii")
         (data / "groove.ini").write_text("[HEADER]\nGROOVES_NUMBER=0\n", encoding="ascii")
-        (data / "cameras.ini").write_text("[HEADER]\nVERSION=3\nCAMERA_COUNT=0\nSET_NAME=TV1\n", encoding="ascii")
         (data / "crew.ini").write_text("[HEADER]\nVERSION=1\n", encoding="ascii")
+        lane = fast_lane(road, layout, spawn_spots(road, layout, origin)[0], origin, hard=hard)
+        write_ai(out / name / "ai" / "fast_lane.ai", lane)
+        write_ai(data / "ideal_line.ai", ideal_line(lane, beyond(road, layout, lane, origin)))
+        (data / "ai_hints.ini").write_text(hints(lane), encoding="ascii")
+        write_cameras(data, lane, scene, marks)
         outline = draw_map(road, out / name, origin)
         ui = out / "ui" / name
         ui.mkdir(parents=True)
@@ -149,15 +174,21 @@ def write_track(folder, road, materials, meshes, textures, layouts=LAYOUTS, orig
         card = Image.new("RGBA", (355, 200), (0, 0, 0, 0))
         card.paste(outline, ((355 - outline.width) // 2, (200 - outline.height) // 2))
         card.save(ui / "outline.png")
-        Image.new("RGB", (355, 200), (40, 60, 45)).save(ui / "preview.png")
+        picture = PREVIEWS / f"preview_{name}.png"
+        shown = Image.open(picture).convert("RGB").resize((355, 200), Image.LANCZOS) if picture.exists() else Image.new("RGB", (355, 200), (40, 60, 45))
+        shown.save(ui / "preview.png")
         length = abs(layout["finish"] - layout["start"])
         info = {
             "name": layout["title"],
-            "description": f"東京都八王子市、陣馬街道（都道521号）の和田峠。{layout['text']}<br><br>{CREDITS}",
+            "description": (
+                f"Wada Pass on Jimba-kaido (Tokyo Route 521) in Hachioji, Tokyo. {layout['english']}<br><br>{CREDITS_ENGLISH}<br><br>"
+                f"東京都八王子市、陣馬街道（都道521号）の和田峠。{layout['text']}<br><br>{CREDITS}"
+            ),
             "tags": ["japan", "touge", "tokyo", "hachioji", "narrow", "lidar"],
             "geotags": ["35.6576", "139.1685"],
             "country": "Japan",
             "city": "Hachioji, Tokyo",
+            "year": YEAR,
             "length": f"{length:.0f}",
             "width": f"{np.percentile(road.width, 5):.1f}-{np.percentile(road.width, 95):.1f}",
             "pitboxes": str(PITS),

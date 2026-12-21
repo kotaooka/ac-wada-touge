@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.ndimage import gaussian_filter1d
 
 from wadatouge.grid import Raster
 from wadatouge.road import (
@@ -7,8 +8,10 @@ from wadatouge.road import (
     bridge_edge,
     calm_surface,
     ease_jolts,
+    eased,
     extract_road,
     flipped,
+    level,
     unfolded,
 )
 
@@ -147,3 +150,71 @@ def test_a_folded_edge_is_straightened_and_the_rest_of_the_road_is_untouched():
     assert np.array_equal(made.centre, (made.left + made.right) / 2)
     same = unfolded(road)
     assert np.array_equal(same.right, road.right) and np.array_equal(same.left, road.left)
+
+
+def test_a_level_spot_can_ask_for_a_longer_ramp():
+    def fall(spot):
+        dem, line, *_ = synthetic(4.0, 0.0)
+        road = level(extract_road(dem, line), [spot])
+        return road.s, -np.gradient(gaussian_filter1d(road.heights.mean(axis=1), 2), road.s)
+
+    (s, sharp), (_, soft) = fall((50.0, 56.0, 0.04)), fall((50.0, 56.0, 0.04, 4.0, 14.0))
+    middle = int(np.argmin(abs(s - 53.0)))
+    assert abs(sharp[middle] - 0.04) < 0.015 and abs(soft[middle] - 0.04) < 0.015
+    near = (s > 40) & (s < 66)
+    assert np.abs(np.diff(soft[near])).max() < np.abs(np.diff(sharp[near])).max() * 0.8
+
+
+def test_an_inset_narrows_the_asked_side_smoothly_and_keeps_the_surface():
+    from wadatouge.road import inset
+
+    dem, line, *_ = synthetic(5.0, 0.0)
+    road = extract_road(dem, line)
+    made = inset(road, [("left", 100.0, 130.0, 0.8, 5.0)])
+    s = road.s
+    assert np.array_equal(made.right, road.right) and np.array_equal(made.s, s)
+    lost = road.width - made.width
+    assert np.abs(lost[(s > 106) & (s < 124)] - 0.8).max() < 0.01
+    assert np.abs(lost[(s < 100) | (s > 130)]).max() < 1e-9
+    assert np.abs(np.diff(lost)).max() < 0.13
+    i = int(np.argmin(abs(s - 115)))
+    assert abs(made.heights[i, 0] - road.heights[i, 0]) < 1e-9
+    assert abs(made.heights[i, -1] - road.surface([1 - 0.8 / road.width[i]])[i, 0]) < 0.01
+    assert np.array_equal(made.centre, (made.left + made.right) / 2)
+    assert inset(road, []) is road
+    tight = inset(road, [("left", 100.0, 130.0, 3.0), ("right", 100.0, 130.0, 3.0)])
+    assert tight.width.min() > 2.19
+
+
+def test_a_wavy_edge_is_eased_only_where_asked():
+    s = np.arange(0, 200, 0.5)
+    wave = 0.5 * np.sin(s / 1.6) * ((s > 80) & (s < 120))
+    left, right = np.c_[s, np.full(len(s), 2.0)], np.c_[s, -2.0 + wave]
+    road = Road((left + right) / 2, left, right, np.tile(np.linspace(0.0, 0.16, 17), (len(s), 1)), np.zeros(len(s), bool))
+    made = eased(road, [("right", 75.0, 125.0)])
+    assert np.abs(made.right[:, 1] + 2.0).max() < 0.15
+    assert np.array_equal(made.left, road.left) and np.array_equal(made.right[s < 75], road.right[s < 75])
+    assert np.abs(made.heights[:, -1] - 0.16).max() < 1e-9
+    assert eased(road, []) is road
+
+
+def test_the_inside_of_a_hairpin_is_smoothed_and_the_outside_is_kept():
+    from wadatouge.road import fanned
+
+    s = np.arange(0, 60.25, 0.5)
+    turn = np.clip((s - 20) / 20, 0, 1) * np.pi
+    way = np.c_[np.cos(turn), np.sin(turn)]
+    right = np.cumsum(way * np.where((s > 20) & (s < 40), 0.02, 0.5)[:, None], axis=0)
+    left = right + np.c_[-way[:, 1], way[:, 0]] * 8.0
+    heights = np.tile((30 - 0.12 * s)[:, None], (1, 17))
+    road = Road((left + right) / 2, left, right, heights, np.zeros(len(s), bool), along=s)
+    made = fanned(road, [("right", 5.0, 55.0, 5.0)])
+
+    def pivot(z):
+        return np.ptp(z[(s > 21) & (s < 39), 0])
+
+    assert pivot(road.heights) > 2.0 and pivot(made.heights) < 0.5 * pivot(road.heights)
+    assert np.array_equal(made.heights[:, 11:], road.heights[:, 11:])
+    assert np.array_equal(made.heights[s < 5], road.heights[s < 5]) and np.array_equal(made.heights[s > 55], road.heights[s > 55])
+    assert np.array_equal(made.left, road.left) and np.array_equal(made.right, road.right) and np.array_equal(made.s, s)
+    assert fanned(road, []) is road

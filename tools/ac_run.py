@@ -23,6 +23,11 @@ def race_text(base, track, layout, car, skin, sun, weather):
         del c["LIGHTING"][k]
     c["LIGHTING"].update({"SUN_ANGLE": str(sun), "TIME_MULT": "0", "__CM_DATE": "1785456000", "__CM_WEATHER_TYPE": str(weather)})
     c["LIGHTING"].update({"__TRACK_GEOTAG_LAT": "35.6576", "__TRACK_GEOTAG_LONG": "139.1685", "__TRACK_TIMEZONE_BASE_OFFSET": "32400"})
+    if not c.has_section("WEATHER"):
+        c.add_section("WEATHER")
+    c["WEATHER"]["NAME"] = "sol_01_clear"
+    if not c.has_section("SESSION_0"):
+        c.add_section("SESSION_0")
     c["SESSION_0"].update({"TYPE": "1", "NAME": "Practice", "DURATION_MINUTES": "30", "SPAWN_SET": "START"})
     for k in ("REMOTE", "REPLAY", "BENCHMARK"):
         if c.has_section(k):
@@ -37,12 +42,14 @@ def race_text(base, track, layout, car, skin, sun, weather):
     return s.getvalue()
 
 
-def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8, limit=100, settle=1.2):
+def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8, limit=100, settle=1.2, ideal=False):
     running = subprocess.run(["tasklist", "/FI", "IMAGENAME eq acs.exe"], capture_output=True, text=True, check=True).stdout
     if "acs.exe" in running:
         raise SystemExit("Assetto Corsa is already running. Nothing was started or changed")
     race = Path(docs) / "cfg" / "race.ini"
     keep = race.read_bytes()
+    assists = Path(docs) / "cfg" / "assists.ini"
+    aids = assists.read_bytes() if ideal else None
     app = GAME / "apps" / "lua" / "wadatouge_dev"
     app.mkdir(exist_ok=True)
     for f in (HERE / "ac_app").iterdir():
@@ -54,6 +61,8 @@ def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8
     out.mkdir(parents=True, exist_ok=True)
     try:
         race.write_text(race_text(race, track, layout, car, skin, sun, weather), encoding="utf-8")
+        if ideal:
+            assists.write_bytes(aids.replace(b"IDEAL_LINE=0", b"IDEAL_LINE=1"))
         game = subprocess.Popen([str(GAME / "acs.exe")], cwd=GAME)
         end = time.time() + limit
         while game.poll() is None and time.time() < end:
@@ -64,6 +73,8 @@ def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8
             game.wait()
     finally:
         race.write_bytes(keep)
+        if ideal:
+            assists.write_bytes(aids)
         (app / "jobs.json").unlink(missing_ok=True)
     result = app / "result.txt"
     print(result.read_text() if result.exists() else "no result file", "| timed out" if late else "| closed by itself")
@@ -83,6 +94,7 @@ if __name__ == "__main__":
     p.add_argument("--skin", default="")
     p.add_argument("--limit", type=float, default=100)
     p.add_argument("--sun", type=float, default=-16)
+    p.add_argument("--ideal-line", action="store_true")
     a = p.parse_args()
     skin = a.skin or min(x.name for x in (GAME / "content/cars" / a.car / "skins").iterdir())
-    run(a.docs, a.track, a.layout, json.loads(Path(a.jobs).read_text()), a.out, a.car, skin, sun=a.sun, limit=a.limit)
+    run(a.docs, a.track, a.layout, json.loads(Path(a.jobs).read_text()), a.out, a.car, skin, sun=a.sun, limit=a.limit, ideal=a.ideal_line)

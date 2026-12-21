@@ -4,13 +4,25 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .grid import ORIGIN
+from .hardware import rail
 from .landmarks import box
 from .lettering import lines, load, painted, write
 from .mesh import to_track
 from .scenery import cylinder, join, spar, tube
 from .signs import BLUE, INK, RED, UP, WHITE, YELLOW, sheet, turned, worn
-from .street import pipe
-from .summit import ARCHES, Place, frame, slab, stone, world
+from .summit import (
+    ARCHES,
+    WAY_LIFT,
+    Place,
+    band,
+    frame,
+    lane,
+    rest,
+    roadward,
+    slab,
+    stone,
+    world,
+)
 from .walls import grain, picture
 
 RIM = np.array([(-0.06, 0.0), (-0.2, 0.18), (-0.27, 0.36), (-0.25, 0.46), (-0.16, 0.5), (0.16, 0.5), (0.25, 0.46), (0.27, 0.36), (0.2, 0.18), (0.06, 0.0)])
@@ -158,6 +170,52 @@ def pictures(font):
     return made
 
 
+def lane_picture(folder):
+    def tiled(name, size):
+        photo = Image.open(folder / name / "Diffuse.jpg").convert("RGB").resize((size, size), Image.LANCZOS)
+        return np.tile(np.asarray(photo).astype(np.float32), (-(-1024 // size), -(-512 // size), 1))[:1024, :512]
+
+    mud, litter = tiled("forest_ground_04", 512), tiled("forest_leaves_04", 512)
+    across = np.linspace(0, 1, 512)
+    ruts = sum(np.exp(-(((across - at) / 0.08) ** 2)) for at in (0.27, 0.73))
+    verge = np.clip(np.exp(-(((across - 0.5) / 0.1) ** 2)) + np.exp(-((np.minimum(across, 1 - across) / 0.09) ** 2)), 0, 1)
+    patchy = np.clip(grain(779, (1024, 512), (0.5,), (40, 14), 0.9)[..., 0], 0, 1)
+    damp = np.clip(grain(777, (1024, 512), (0.5,), (60, 30), 0.8)[..., 0], 0, 1)
+    soil = mud / mud.mean((0, 1)) * np.array([60.0, 47.0, 34.0]) * (1 - 0.22 * ruts)[None, :, None] * (0.82 + 0.3 * damp)[..., None]
+    fallen = litter / litter.mean((0, 1)) * np.array([62.0, 52.0, 34.0])
+    cover = (verge[None] * patchy * 0.85)[..., None]
+    return picture(soil * (1 - cover) + fallen * cover)
+
+
+def lane_level(road, at):
+    flat, _, rise, *_ = lane()
+    k = int(np.argmin(np.hypot(*(flat - np.asarray(at, float)).T)))
+    return frame(road)[3] + rise[k] + WAY_LIFT * min(0.6 + k / 10, 1.0)
+
+
+def raised(placed, road, high):
+    foot, way, right = placed
+    return foot + UP * (high - frame(road)[3]), way, right
+
+
+def bent(path, radius, out, sides=12):
+    path = np.asarray(path, float)
+    way = np.gradient(path, axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    up = np.cross(out, way)
+    a = np.linspace(0, 2 * np.pi, sides + 1)
+    n = np.cos(a)[None, :, None] * out + np.sin(a)[None, :, None] * up[:, None]
+    p = path[:, None] + n * radius
+    i = np.arange(p.shape[0] * p.shape[1]).reshape(p.shape[:2])
+    q = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    t = np.concatenate([np.c_[q[0], q[1], q[2]], np.c_[q[0], q[2], q[3]]])
+    flat, normal = p.reshape(-1, 3), n.reshape(-1, 3)
+    face = np.cross(flat[t[:, 1]] - flat[t[:, 0]], flat[t[:, 2]] - flat[t[:, 0]])
+    turn = (face * normal[t].mean(1)).sum(1) < 0
+    t[turn] = t[turn][:, ::-1]
+    return flat, np.tile([0.5, 0.5], (len(flat), 1)), normal, t
+
+
 def spot(road, at, look, origin):
     level = frame(road)[3]
     foot, tip = to_track(np.c_[world(road, [at, np.add(at, look)]), [level, level]], origin)
@@ -211,39 +269,72 @@ def crossing(road, at, look, choice, origin):
     return {k: join(v) for k, v in made.items()}
 
 
+def track_bed(road, origin):
+    flat, side, rise, half, _ = lane()
+    half = half[:, None]
+    level = frame(road)[3]
+    lead = np.r_[-0.3, np.zeros(len(flat))][:, None]
+    flat, side, half = (np.vstack([k[:1], k]) for k in (flat, side, half))
+    out = roadward(road, flat[0])
+    edge = np.array([-out[1], out[0]]) * np.sign(np.array([-out[1], out[0]]) @ side[0])
+    blend = np.clip(np.arange(len(side)) / 6, 0, 1)[:, None]
+    side = edge * (1 - blend) + side * blend
+    side /= np.hypot(*side.T)[:, None]
+    flat = flat + np.c_[side[:, 1], -side[:, 0]] * lead
+    high = np.r_[rise[0] - 0.15, rise + WAY_LIFT * np.clip(0.6 + np.arange(len(rise)) / 10, 0, 1)] + level
+    reach = np.r_[0, np.cumsum(np.hypot(*np.diff(flat, axis=0).T))]
+    lines = []
+    for across, more, drop in ((-1.0, -0.7, 0.55), (-1.0, 0.0, 0.0), (-0.5, 0.0, 0.0), (0.0, 0.0, 0.0), (0.5, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.7, 0.55)):
+        spots = to_track(np.c_[world(road, flat - side * (half * across + more)), high - drop], origin)
+        lines.append((spots, np.c_[np.full(len(flat), (across + 1) / 2 + more / 3.2), reach / 8.0]))
+    return join([band(a, b, ua, ub, UP) for (a, ua), (b, ub) in pairwise(lines)])
+
+
+def left_rail(road, origin, out=2.45):
+    flat, side, rise, _, (gate, *_) = lane()
+    level = frame(road)[3]
+    path = to_track(np.c_[world(road, flat + side * out), level + rise + WAY_LIFT - 0.05], origin)[gate - 1 :]
+    inner = to_track(np.c_[world(road, flat + side * (out - 1.0)), level + rise + WAY_LIFT - 0.05], origin)[gate - 1 :]
+    facing = (inner - path) * [1.0, 0.0, 1.0]
+    made = rail(path, facing / np.linalg.norm(facing, axis=1, keepdims=True))
+    return {"rail": join([*made["rail"], *made["rail_post"]])}
+
+
 def forest_road(road, origin=ORIGIN):
-    ends, look = np.array(ARCHES, float), np.array((0.75, 0.66))
+    ends = np.array(ARCHES, float)
+    across = (ends[1] - ends[0]) / np.hypot(*(ends[1] - ends[0]))
+    look = np.array([-across[1], across[0]])
     hoops = []
     for p in ends:
-        foot, _, right = spot(road, p, look, origin)
-        a = np.linspace(0, np.pi, 15)
-        way = [foot - right * 0.46 - UP * 0.4, *(foot - right * 0.46 * np.cos(t) + UP * (0.62 + 0.44 * np.sin(t)) for t in a), foot + right * 0.46 - UP * 0.4]
-        hoops.append(tube(way, [0.07] * len(way), 14))
-    tops = [spot(road, p, look, origin)[0] + UP * 1.1 for p in ends]
-    t = np.linspace(0, 1, 25)[:, None]
-    chain = tops[0] * (1 - t) + tops[1] * t - UP * 1.1 * t * (1 - t)
-    middle, way, right = spot(road, ends.mean(0) + look * 0.02, look, origin)
-    flag = sheet(middle - right * 0.22 + way * 0.03, middle + right * 0.22 + way * 0.03, 0.38, 0.8, way)
-    foot, facing, side = spot(road, ends[0] * 0.72 + ends[1] * 0.28 + look * 0.5, look, origin)
-    bars = [tube([foot + side * 0.72 * x + UP * 1.02, foot + side * 0.76 * x + facing * z], [0.022, 0.022], 7) for x in (-1, 1) for z in (-0.25, 0.25)]
-    bars += [box(foot + facing * z + UP * y, side, (1.48, 0.04, 0.04)) for z, y in ((0, 1.0), (0.22, 0.12), (-0.22, 0.12), (0.17, 0.3))]
-    cloth = sheet(foot - side * 0.56 + facing * 0.04, foot + side * 0.56 + facing * 0.04, 0.6, 1.03, facing)
-    foot, facing, side = spot(road, ends[0] + look * 0.1, look, origin)
-    storm = sheet(foot - side * 0.12 + facing * 0.02, foot + side * 0.12 + facing * 0.02, 0.08, 1.0, facing)
-    info_at, info_look = (9.6, -6.7), (0.1, 1.0)
-    shield = Place(road, (9.1, -6.8), (1, -0.1), origin)
-    face, rest = slab(shield, RIM * 1.1, 1.72, 0.03, 1 if spot(road, info_at, info_look, origin)[1] @ shield.y > 0 else -1)
+        foot, out, right = raised(spot(road, p, look, origin), road, lane_level(road, p))
+        legs = [foot + right * 0.41 * e + UP * z for e in (-1, 1) for z in (-0.4, 0.1, 0.54)]
+        arc = [foot - right * 0.41 * np.cos(t) + UP * (0.54 + 0.41 * np.sin(t)) for t in np.linspace(0, np.pi, 17)[1:-1]]
+        hoops.append(bent([*legs[:3], *arc, *legs[:2:-1]], 0.045, out, 14))
+    stands = [ends.mean(0) + across * x + look * 0.35 for x in (-0.95, 0.95)]
+    feet = [raised(spot(road, p, look, origin), road, lane_level(road, p) + 0.01)[0] for p in stands]
+    bar = [p + UP * 0.69 for p in feet]
+    at = ends.mean(0) + look * 0.35
+    middle, way, right = raised(spot(road, at, look, origin), road, lane_level(road, at))
+    flag = sheet(middle - right * 0.17 + way * 0.03, middle + right * 0.17 + way * 0.03, 0.3, 0.66, way)
+    stump, pylon = (raised(spot(road, at, (0, 1), origin), road, rest(road, at, lift))[0] for at, lift in (((8.0, -4.1), -0.03), ((7.6, -4.2), 0.01)))
+    info_at = ends[0] - across * 1.75 + look * 0.3
+    shield = Place(road, info_at - across * 0.5 - look * 0.15, across, origin)
+    face, plate = slab(shield, RIM * 1.1, 1.72, 0.03, 1 if spot(road, info_at, look, origin)[1] @ shield.y > 0 else -1)
     stake = tube([shield.at(0, 0, -0.5), shield.at(0, 0, 1.8)], [0.025, 0.025], 8)
-    stump, old = (spot(road, at, (0, 1), origin)[0] for at in ((8.0, -4.1), (8.7, -7.0)))
+    old = spot(road, info_at - across * 0.85 - look * 0.3, (0, 1), origin)[0]
+    post = (16.3, -6.9)
     return gather(
-        {"hanging": flag, "office": cloth, "typhoon": storm, "orange": join(bars), "paint_yellow": join(hoops), "steel": pipe(chain, 0.014)},
-        board(road, info_at, info_look, "forestinfo", 0.62, 1.5, 0.12, origin, "orange", 4),
-        {"daigo": face, "steel": join([rest, stake])},
+        {"hanging": flag, "paint_yellow": join(hoops), "dirtlane": track_bed(road, origin)},
+        striped(bar[0], bar[1], 10, 0.01),
+        *(banded(p) for p in feet),
+        left_rail(road, origin),
+        board(road, info_at, look, "forestinfo", 0.62, 1.5, 0.12, origin, "orange", 4),
+        {"daigo": face, "steel": join([plate, stake])},
         board(road, ends[1] + look * 0.12, look, "snakes", 0.5, 0.45, 0.32, origin, "steel", 8),
-        board(road, ends[1] + (0.95, -0.2), look, "keepout", 0.4, 0.4, 0.5, origin, "paint_yellow"),
+        board(road, ends[1] + across * 0.75 + look * 1.0, look, "keepout", 0.4, 0.4, 0.5, origin, "paint_yellow"),
         {"logwood": join([cylinder(stump, 0.17, 0.48), tube([old + UP * z for z in (-0.4, 0.8, 1.25)], [0.07, 0.06, 0.03], 8)])},
-        crossing(road, (14.1, -6.4), (-0.2, 1.0), "d", origin),
-        banded(spot(road, (7.6, -4.2), (0, 1), origin)[0]),
+        crossing(road, post, roadward(road, post), "d", origin),
+        banded(pylon),
     )
 
 
@@ -271,7 +362,7 @@ def parking_signs(road, origin=ORIGIN):
     fee = sheet(foot - right * 0.2 + way * 0.012, foot + right * 0.2 + way * 0.012, 0.48, 0.78, way)
     return gather(
         board(road, (-11.8, 6.2), look, "wildlifemap", 1.25, 1.3, 1.0, origin, "wood", thick=0.12, over=0.04),
-        board(road, (-11.1, 8.1), look, "dumping_old", 0.5, 0.95, 1.3, origin, "logwood", -2, 0.08),
+        board(road, (-8.7, 13.9), (0.5, -0.87), "dumping_old", 0.5, 0.95, 1.3, origin, "logwood", -2, 0.08),
         board(road, (-10.6, 9.0), look, "wildlife", 0.6, 0.5, 2.0, origin),
         {"paidparking": plank, "fee": fee, "logwood": box(foot + UP * 0.82 + way * 0.04, right, (1.2, 0.28, 0.03))},
     )

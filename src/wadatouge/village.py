@@ -9,7 +9,6 @@ from .grid import ORIGIN
 from .landmarks import box, quad
 from .mesh import dense_edge, inside_polygon, inside_road, to_track
 from .scenery import join, tube
-from .seat import perched
 from .solids import beam, facing, loft
 from .street import lamp, lens, pipe
 from .surface import Soup
@@ -19,6 +18,9 @@ UP = np.array([0.0, 1.0, 0.0])
 METRES = 2.0
 THICK = 0.12
 RECESS = 0.09
+BAY = "bay"
+UNSEEN = "unseen"
+APRON = "apron"
 SKIRT = 0.9
 
 LEFT_EDGE = (
@@ -34,7 +36,7 @@ RIGHT_EDGE = (
 )
 YARDS = (
     ("v_gravel", ((96.6, 57.4), (95.5, 60.0), (91.7, 67.8), (93.4, 69.6), (98.5, 73.0), (103.5, 76.2), (106.9, 76.7), (104.0, 69.8), (101.2, 62.2))),
-    ("v_slab", ((110.6, 67.0), (101.2, 62.2), (104.0, 69.8), (106.9, 76.7), (114.9, 81.4), (112.8, 90.0), (117.0, 91.0), (117.0, 85.6), (120.3, 80.4), (126.0, 84.3), (123.4, 89.0), (134.5, 98.5), (139.6, 94.6), (133.2, 87.0), (122.0, 76.4))),
+    ("v_slab", ((110.6, 67.0), (101.2, 62.2), (104.0, 69.8), (106.9, 76.7), (114.9, 81.4), (113.5, 84.4), (117.0, 85.6), (120.3, 80.4), (126.0, 84.3), (123.4, 89.0), (123.9, 90.3), (127.2, 92.0), (130.5, 93.7), (134.1, 95.1), (137.5, 96.7), (139.6, 94.6), (133.2, 87.0), (122.0, 76.4))),
     ("v_asphalt", ((70.4, 51.2), (68.9, 45.8), (66.0, 41.2), (64.2, 37.8), (66.6, 36.4), (72.2, 41.0), (78.5, 45.3), (81.0, 47.6))),
     ("v_slab", ((69.6, 55.0), (71.4, 56.8), (73.9, 55.0), (78.4, 53.2), (87.6, 57.8), (90.2, 58.6), (94.8, 60.6), (96.4, 58.3), (90.5, 54.6), (79.0, 50.0), (73.0, 52.0))),
     ("v_slab", ((98.8, 54.4), (102.4, 55.6), (107.0, 58.3), (111.6, 61.6), (116.1, 64.3), (119.0, 65.8), (118.8, 69.2), (110.0, 63.1), (101.5, 57.6))),
@@ -43,6 +45,7 @@ YARDS = (
 )
 PLAZA_SPOTS = ((105.7, 67.6, 327.36), (102.2, 70.3, 327.45), (111.4, 71.6, 327.16), (107.6, 74.2, 327.16))
 PLAZA_EXIT = (97.5, 58.0)
+DUCT_AT, DUCT_LOW, DUCT_HIGH = 4.74, 2.2, 4.95
 HOUSES = {
     "gatehouse": {"a": (20.83, 59.48), "b": (10.63, 62.78), "deep": 5.0, "high": (2.6, 3.4), "seat": 1.2, "plinth": False, "walls": "v_black", "roof": "v_kawara_grey"},
     "long wall": {"a": (37.6, 58.9), "b": (21.8, 59.5), "deep": 2.2, "high": (2.0, 2.5), "ridge": 0.4, "out": 0.45, "seat": 1.2, "plinth": False, "walls": "v_black", "roof": "v_kawara_grey"},
@@ -53,7 +56,7 @@ HOUSES = {
               "holes": (("end_a", 1.2, 2.4, 3.4, 1.2, "v_glass_alu"), ("end_a", 5.2, 2.4, 3.4, 1.2, "v_glass_alu"), ("front", 1.5, 2.6, 3.4, 1.2, "v_glass_alu"), ("front", 6.0, 2.6, 3.4, 1.2, "v_glass_alu"))},
     "white north": {"a": (55.6, 51.3), "b": (48.3, 57.2), "deep": 4.2, "high": (2.5, 4.4), "ridge": 1.0, "walls": "v_whitewall", "roof": "v_tin_pink",
                     "holes": (("front", 1.0, 3.2, 0.3, 1.8, "v_glass_alu"), ("front", 5.2, 2.2, 0.8, 1.2, "v_glass_alu"))},
-    "white west": {"a": (45.6, 56.3), "b": (40.6, 50.2), "deep": 3.0, "high": (3.0, 3.9), "ridge": 1.0, "walls": "v_whitewall", "roof": "v_tin_pink"},
+    "white west": {"a": (44.7, 55.2), "b": (40.6, 50.2), "deep": 3.0, "high": (3.0, 3.9), "ridge": 1.0, "walls": "v_whitewall", "roof": "v_tin_pink"},
     "back": {"a": (36.2, 37.4), "b": (32.0, 32.0), "deep": 6.6, "high": (5.0, 6.0), "walls": "v_darkwood", "roof": "v_tin_grey"},
     "red": {"a": (50.3, 63.3), "b": (61.6, 65.0), "deep": 6.0, "high": (4.75, 6.3), "ridge": 0.62, "out": 0.6, "walls": "v_darkwood", "roof": "v_tin_red",
             "holes": (("front", 0.3, 9.5, 3.25, 1.05, "v_glass_red"), ("front", 0.3, 5.6, 0.35, 1.9, "v_panels"), ("front", 6.0, 1.8, 0.35, 1.9, "v_shutter_dark"), ("front", 8.1, 1.7, 0.1, 2.15, "v_door"))},
@@ -81,7 +84,8 @@ HOUSES = {
     "kitchen west": {"a": (71.1, 56.0), "b": (73.5, 54.4), "deep": 3.8, "high": (2.75, 3.1), "ridge": 1.0, "out": 0.2, "walls": "v_orange", "roof": "v_kawara"},
     "canopy": {"a": (88.4, 56.0), "b": (90.8, 57.2), "deep": 5.5, "high": (2.45, 2.6), "ridge": 1.0, "walls": None, "roof": "v_newwood"},
     "garage": {"a": (95.2, 59.9), "b": (91.4, 67.7), "deep": 5.0, "high": (3.1, 4.1), "ridge": 0.62, "out": 0.3, "walls": "v_cream", "roof": "v_kawara_brown",
-               "holes": (("end_a", 0.15, 3.0, -0.2, 2.3, "v_hole"), ("front", 0.15, 5.2, 0.25, 1.85, "v_glass_low"), ("front", 5.5, 2.4, 0.1, 2.0, "v_oldwood_up"))},
+               "bay": 4.4,
+               "holes": (("end_a", 0.15, 3.0, -0.2, 2.3, BAY), ("front", 0.15, 5.2, 0.25, 1.85, "v_glass_low"), ("front", 5.5, 2.4, 0.1, 2.0, "v_oldwood_up"))},
     "garage pent": {"a": (95.9, 60.1), "b": (92.0, 68.1), "deep": 1.0, "high": (2.25, 2.45), "ridge": 1.0, "walls": None, "roof": "v_tin_brown"},
     "garage door pent": {"a": (90.4, 57.2), "b": (95.6, 59.6), "deep": 0.8, "high": (2.25, 2.5), "ridge": 1.0, "walls": None, "roof": "v_tin_brown"},
     "south": {"a": (99.7, 53.0), "b": (90.2, 46.3), "deep": 7.9, "high": (5.7, 7.8), "walls": "v_stucco", "roof": "v_kawara_grey",
@@ -100,7 +104,7 @@ HOUSES = {
                  "holes": (("front", 0.1, 4.2, 3.0, 0.85, "v_glass_frost"), ("front", 0.1, 4.2, 0.35, 1.8, "v_glass_curtain"))},
     "inn low": {"a": (118.2, 66.6), "b": (115.5, 65.2), "deep": 4.6, "high": (3.3, 3.7), "out": 0.2, "walls": "v_oldwood", "roof": "v_tin_pink",
                 "holes": (("end_a", 0.5, 2.2, 0.6, 1.6, "v_glass_low"), ("front", 0.42, 0.42, 1.3, 0.62, "v_child"), ("front", 1.0, 1.25, 0.35, 1.45, "v_glass_low"))},
-    "inn lean-to": {"a": (120.2, 63.2), "b": (118.3, 66.7), "deep": 1.9, "high": (2.7, 3.2), "ridge": 1.0, "walls": None, "roof": "v_tin_brown"},
+    "inn lean-to": {"a": (121.01, 62.87), "b": (118.91, 66.97), "deep": 1.15, "high": (2.5, 2.95), "on": "inn low", "ridge": 1.0, "walls": None, "roof": "v_tin_brown"},
     "shed": {"a": (114.8, 57.4), "b": (110.6, 54.3), "deep": 4.4, "high": (3.1, 3.3), "skirt": 2.6, "walls": "v_oldwood_up", "roof": "v_tin_blue"},
     "pink": {"a": (128.5, 57.5), "b": (119.3, 51.3), "deep": 7.0, "high": (3.0, 4.35), "walls": "v_stucco", "roof": "v_tin_pink",
              "holes": (("front", 1.0, 3.4, 0.4, 1.9, "v_glass_alu"), ("front", 6.0, 2.8, 0.4, 1.9, "v_glass_alu"))},
@@ -122,13 +126,23 @@ HEDGES = (
     (((54.5, 61.8), (60.5, 62.3)), 1.5), (((63.0, 60.3), (66.5, 58.8)), 2.6), (((79.5, 44.6), (84.0, 46.3), (89.5, 48.4), (97.0, 52.6)), 1.9),
     (((95.4, 70.2), (99.0, 73.6), (104.0, 77.0)), 1.5), (((120.2, 66.0), (123.2, 69.2)), 2.4), (((125.2, 71.8), (128.6, 74.6)), 2.0),
 )
+GARDENS = (((79.6, 47.2), (82.0, 46.5), (85.9, 48.2), (91.5, 50.7), (96.0, 53.2), (101.0, 56.2), (102.4, 54.8), (100.6, 53.9), (89.6, 46.1), (87.6, 43.2), (80.0, 43.4)),)
+BUSHES = (
+    (82.4, 45.6, 2.3, 1.8), (85.2, 46.6, 1.5, 1.6), (87.3, 47.2, 2.7, 2.0), (90.6, 49.3, 1.4, 1.5), (93.1, 50.3, 2.5, 1.9), (94.9, 51.6, 1.3, 1.4),
+    (96.7, 52.4, 2.1, 1.7), (98.7, 53.7, 1.5, 1.5),
+)
+BROOK = (
+    (18.0, 68.3), (22.0, 68.0), (30.0, 66.8), (36.0, 68.0), (42.0, 71.5), (48.0, 75.0), (55.0, 78.5), (65.0, 79.5), (72.5, 81.0), (80.0, 82.0), (84.0, 81.5), (88.0, 81.0),
+    (91.5, 80.0), (95.0, 81.0), (99.0, 82.0), (103.0, 84.0), (107.5, 86.5), (112.0, 88.5), (117.0, 90.5), (122.0, 92.5), (128.5, 95.5), (135.0, 98.5), (142.0, 101.0), (149.0, 103.0),
+)
+FALL, DEPTH, LINED, EVEN = 0.004, 0.14, 97.0, 8
 TREES = ((97.0, 72.2, 8.5), (67.8, 62.6, 8.0), (63.5, 51.6, 6.0), (91.8, 74.5, 10.0))
 BRIDGES = (((79.3, 61.0), (76.6, 66.2)), ((85.6, 63.9), (83.0, 70.4)))
 POLES = {
     "bridge": (4.7, 71.4, 0.0, 8.0), "shed": (43.7, 63.2, 200.0, 9.5), "corner": (71.2, 55.0, -50.0, 9.5), "lane": (62.6, 36.2, 0.0, 9.0),
-    "inn": (101.1, 56.4, 120.0, 9.5), "stone": (121.9, 70.3, 135.0, 9.5), "end": (138.58, 84.69, 135.0, 9.0),
+    "inn": (101.1, 56.4, 120.0, 9.5), "stone": (121.9, 70.3, 135.0, 9.5), "end": (138.58, 84.69, 135.0, 9.0), "bend": (138.9, 96.9, 135.0, 9.0),
 }
-SPANS = (("bridge", "shed"), ("shed", "corner"), ("corner", "lane"), ("corner", "inn"), ("inn", "stone"), ("stone", "end"))
+SPANS = (("bridge", "shed"), ("shed", "corner"), ("corner", "lane"), ("corner", "inn"), ("inn", "stone"), ("stone", "end"), ("end", "bend"))
 LAMPS = ("shed", "inn", "stone")
 LEAN = {"stone": 0.5}
 STANDING = ("bridge",)
@@ -171,13 +185,14 @@ def outline(house):
 def occupied(spots, margin=0.0):
     spots = np.asarray(spots, float)[:, :2]
     hit = np.zeros(len(spots), bool)
-    for shape in [world(outline(h)) for h in HOUSES.values()] + [world(p) for _, p in YARDS]:
+    for shape in [world(outline(h)) for h in HOUSES.values()] + [world(p) for _, p in YARDS] + [world(p) for p in GARDENS]:
         hit |= inside_polygon(spots, shape)
         if margin:
             hit |= cKDTree(dense_edge(np.vstack([shape, shape[:1]]))).query(spots)[0] < margin
     for a, b in SPANS:
         line = dense_edge(world([POLES[a][:2], POLES[b][:2]]))
         hit |= cKDTree(line).query(spots)[0] < 1.6
+    hit |= cKDTree(dense_edge(world(BROOK))).query(spots)[0] < 3.0
     return hit
 
 
@@ -241,6 +256,8 @@ def roof_height(house, y):
 
 
 def floor(ground, house):
+    if house.get("on"):
+        return floor(ground, HOUSES[house["on"]])
     shape = outline(house)
     a, b, _, d = shape
     raw = getattr(getattr(ground, "dem", None), "raw", None)
@@ -300,20 +317,25 @@ def building(ground, house):
     }
     for side, (origin, way, face, crest) in sides.items():
         holes = [h for h in house.get("holes", ()) if h[0] == side]
-        cut = [(h[1], h[1] + h[2], h[3], h[3] + h[4]) for h in holes if sunk(h, crest, base)]
+        cut = [(h[1], h[1] + h[2], h[3], h[3] + h[4]) for h in holes if h[5] == BAY or sunk(h, crest, base)]
         for c in pierced(crest, base, cut):
             p = [origin + way * u + UP * z for u, z in c]
             collect(parts, house["walls"], facing(p, face, [(u / METRES, -z / METRES) for u, z in c]))
         lows = [h[3] for h in holes if h[3] > -0.2]
         plinth = min([0.32, *[low - 0.03 for low in lows]])
         if plinth > 0.08 and house.get("plinth", True):
-            wide = crest[-1][0]
-            for skin, foot, head in (("v_bunder", base, 0.0), ("v_base", 0.0, plinth)):
-                p = [origin + way * u + face * 0.03 + UP * z for u, z in ((-0.03, foot), (wide + 0.03, foot), (wide + 0.03, head), (-0.03, head))]
-                collect(parts, skin, facing(p, face, [(u / METRES, -z / METRES) for u, z in ((0, foot), (wide, foot), (wide, head), (0, head))]))
-            lip = [origin + way * u + face * e + UP * plinth for u, e in ((-0.03, 0.03), (wide + 0.03, 0.03), (wide + 0.03, 0.0), (-0.03, 0.0))]
-            collect(parts, "v_base", facing(lip, UP))
+            marks = [-0.03, *[u for h in holes if h[5] == BAY for u in (h[1], h[1] + h[2])], crest[-1][0] + 0.03]
+            for u0, u1 in zip(marks[::2], marks[1::2], strict=True):
+                for skin, foot, head in (("v_bunder", base, 0.0), ("v_base", 0.0, plinth)):
+                    p = [origin + way * u + face * 0.03 + UP * z for u, z in ((u0, foot), (u1, foot), (u1, head), (u0, head))]
+                    collect(parts, skin, facing(p, face, [(u / METRES, -z / METRES) for u, z in ((u0, foot), (u1, foot), (u1, head), (u0, head))]))
+                lip = [origin + way * u + face * e + UP * plinth for u, e in ((u0, 0.03), (u1, 0.03), (u1, 0.0), (u0, 0.0))]
+                collect(parts, "v_base", facing(lip, UP))
         for _, start, wide, low, high, name in holes:
+            if name == BAY:
+                for skin, part in bay(ground, origin, way, face, start, wide, low, high, house.get("bay", 4.2)).items():
+                    collect(parts, skin, part)
+                continue
             deepness = RECESS if sunk((side, start, wide, low, high, name), crest, base) else -0.035
             p = origin + way * start - face * deepness + UP * low
             c = [p, p + way * wide, p + way * wide + UP * high, p + UP * high]
@@ -352,6 +374,27 @@ def building(ground, house):
                 drop = [at(x, y + e * 0.07, level - 0.06), at(x, y + e * 0.07, base)]
             collect(parts, "v_wgutter", pipe(np.array(drop), 0.032, 6))
     return parts
+
+
+def bay(ground, origin, way, face, start, wide, low, high, deep):
+    def at(u, z, d):
+        return origin + way * u + UP * z - face * d
+
+    spots = np.array([at(start + wide * f, 0.0, deep * g) for f in (0.0, 0.5, 1.0) for g in np.linspace(0.0, 1.0, 6)])
+    flat_spots = np.c_[spots[:, 0] + ground.origin[0], ground.origin[1] - spots[:, 2]] - CORNER
+    sill = max(low, float(ground.put(flat_spots)[:, 1].max() - origin[1]) + 0.03)
+    top, end = low + high, start + wide
+    made = {"v_slab": [facing([at(start, sill, -0.02), at(end, sill, -0.02), at(end, sill, deep), at(start, sill, deep)], UP, [(0, 0), (wide / METRES, 0), (wide / METRES, deep / METRES), (0, deep / METRES)])]}
+    made["v_eaves"] = [facing([at(start, top, 0.0), at(end, top, 0.0), at(end, top, deep), at(start, top, deep)], -UP, [(0, 0), (wide, 0), (wide, deep), (0, deep)])]
+    inside = [facing([at(start, sill, deep), at(end, sill, deep), at(end, top, deep), at(start, top, deep)], face, [(0, 0), (wide / METRES, 0), (wide / METRES, -high / METRES), (0, -high / METRES)])]
+    for u, look in ((start, way), (end, -way)):
+        inside.append(facing([at(u, sill, 0.0), at(u, sill, deep), at(u, top, deep), at(u, top, 0.0)], look, [(0, 0), (deep / METRES, 0), (deep / METRES, -high / METRES), (0, -high / METRES)]))
+    made["v_darkwood"] = inside
+    shelf = at(start + 0.28, sill, deep - 0.25)
+    made["v_oldwood"] = [box(shelf + UP * z, way, (0.5, 0.04, 0.42)) for z in (0.5, 1.0, 1.5)] + [box(shelf + way * e, way, (0.04, 1.6, 0.42)) for e in (-0.25, 0.25)]
+    made["v_crate"] = [box(at(end - 0.35, sill, deep - 0.3), way, (0.52, 0.28, 0.36)), box(at(end - 0.35, sill + 0.28, deep - 0.3), way, (0.52, 0.28, 0.36))]
+    made[UNSEEN] = [box(at(start + wide / 2, low - 0.5, 0.1), way, (wide + 0.4, high + 0.5, 0.2))]
+    return {k: join(v) for k, v in made.items()}
 
 
 def sunk(hole, crest, base):
@@ -519,7 +562,140 @@ def shrubs(ground, seed=41, solids=None):
     for x, y, high in TREES:
         for name, part in scenery.broadleaf(high, rng, 70).items():
             collect(made, name, scenery.put(part, ground.put([(x, y)])[0], rng.uniform(0, 6.28)))
+    for x, y, high, wide in BUSHES:
+        foot = ground.put([(x, y)])[0]
+        for turn in (0.0, 2.1, 4.2):
+            p, uv, n, t = scenery.broadleaf(6.0, rng, 64)["leaf"]
+            part = (p - [0, 1.5, 0]) * [wide / 4.6, high / 4.4, wide / 4.6], uv, n, t
+            part = scenery.clear_cards(scenery.put(part, foot, turn + rng.uniform(0, 1.0)), foot + UP * 0.6, solids, blocked=over_road)
+            if len(part[0]):
+                collect(made, "leaf", part)
     return {k: join(v) for k, v in made.items()}
+
+
+def stream(dem, step=0.5, reach=6.0, cell=0.25):
+    path = dense_edge(np.array(BROOK, float), step)
+    offsets = np.arange(-reach, reach + cell / 2, cell)
+
+    def frame(line):
+        way = gaussian_filter1d(np.gradient(line, axis=0), 4, axis=0, mode="nearest")
+        way /= np.linalg.norm(way, axis=1, keepdims=True)
+        across = np.c_[-way[:, 1], way[:, 0]]
+        spots = world(line[:, None] + across[:, None] * offsets[None, :, None]).reshape(-1, 2)
+        return across, dem.sample(spots[:, 0], spots[:, 1]).reshape(len(line), -1)
+
+    across, z = frame(path)
+    core = abs(offsets) <= 4.5
+    lowest = offsets[core][np.argmin(gaussian_filter1d(z[:, core], 2, axis=1, mode="nearest"), axis=1)]
+    middle = path + across * gaussian_filter1d(lowest, 5, mode="nearest")[:, None]
+    across, z = frame(middle)
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(middle, axis=0).T))]
+    floor = gaussian_filter1d(z[:, abs(offsets) <= 1.0].min(1), 2, mode="nearest")
+    bed = gaussian_filter1d(np.minimum.accumulate(floor + FALL * run) - FALL * run, 3, mode="nearest")
+    sides = {}
+    for side in (-1, 1):
+        column = {round(d / cell): k for k, d in enumerate(offsets * side)}
+        land = np.stack([z[:, column[n]] for n in range(round(reach / cell) + 1)], 1)
+        shelf = gaussian_filter1d(land[:, round(5.0 / cell) :].max(1), 4, mode="nearest")
+        reached = land >= shelf[:, None] - 0.3
+        reached[:, : round(2.2 / cell)] = False
+        reached[:, round(4.8 / cell)] = True
+        top = gaussian_filter1d(np.argmax(reached, axis=1) * cell, 3, mode="nearest")
+        crest = gaussian_filter1d(np.array([np.interp(d + 0.25, np.arange(land.shape[1]) * cell, row) for d, row in zip(top, land, strict=True)]), 2, mode="nearest")
+        sides[side] = {"top": top, "crest": np.maximum(crest, bed + 0.8)}
+    lined = (middle[:, 0] >= LINED) & (sides[-1]["crest"] - bed > 1.5)
+    if lined.sum() > 8:
+        for name in ("top", "crest"):
+            sides[-1][name][lined] = gaussian_filter1d(sides[-1][name][lined], EVEN, mode="nearest")
+    return {"middle": middle, "across": across, "run": run, "bed": bed, "sides": sides, "lined": lined}
+
+
+def lining(d, top, crest):
+    return 0.2 + (crest - 0.2) * np.clip((d - 1.7) / np.maximum(top - 1.7, 0.1), 0, 1)
+
+
+def channelled(dem, points, road=None, reach=5.6):
+    out = np.array(points, float)
+    found = stream(dem)
+    middle = world(found["middle"])
+    low, high = middle.min(0) - reach, middle.max(0) + reach
+    near = np.flatnonzero((out[:, :2] > low).all(1) & (out[:, :2] < high).all(1))
+    d, k = cKDTree(middle).query(out[near, :2], distance_upper_bound=reach)
+    near, d, k = near[np.isfinite(d)], d[np.isfinite(d)], k[np.isfinite(d)]
+    inner = (k > 0) & (k < len(middle) - 1)
+    near, d, k = near[inner], d[inner], k[inner]
+    side = np.where(((out[near, :2] - middle[k]) * found["across"][k]).sum(1) > 0, 1, -1)
+    bed = found["bed"][k]
+    top, crest = (np.where(side > 0, found["sides"][1][name][k], found["sides"][-1][name][k]) for name in ("top", "crest"))
+    wild = bed - 0.35 + 1.5 * np.maximum(d - 1.9, 0)
+    built = bed + lining(d - 0.6, top, crest - bed) - 0.2
+    built[d <= 1.5] = bed[d <= 1.5] - 0.35
+    built[d > top + 0.3] = np.where(d > top + 1.3, np.inf, crest - 0.02)[d > top + 0.3]
+    cut = np.minimum(out[near, 2], np.where((side < 0) & found["lined"][k], built, wild))
+    if road is not None:
+        gap, at = cKDTree(road.centre).query(out[near, :2])
+        cut = np.where(gap < road.width[at] / 2 + 0.9, out[near, 2], cut)
+    out[near, 2] = cut
+    return out
+
+
+def ribbon(found, ground, reach_out, lift, tile):
+    spots = found["middle"][:, None] + found["across"][:, None] * reach_out[..., None]
+    p = to_track(np.c_[world(spots.reshape(-1, 2)), lift.ravel()], ground.origin)
+    uv = np.stack([np.repeat(found["run"][:, None], reach_out.shape[1], 1), reach_out], -1).reshape(-1, 2) / tile
+    i = np.arange(len(p)).reshape(reach_out.shape)
+    t = np.concatenate([np.c_[i[:-1, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()], np.c_[i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel()]])
+    if np.cross(p[t[0, 1]] - p[t[0, 0]], p[t[0, 2]] - p[t[0, 0]])[1] < 0:
+        t = t[:, ::-1]
+    return p, uv, np.tile(UP, (len(p), 1)), t
+
+
+def brook(ground):
+    found = stream(getattr(ground.dem, "raw", None) or ground.dem)
+    bed, run = found["bed"], found["run"]
+    ones = np.ones(len(bed))
+    edge = [0.8 + 0.18 * np.sin(run / 2.3 + phase) for phase in (0.0, 1.9)]
+    reach_out = np.stack([-1.9 * ones, -1.75 * ones, -1.4 * ones, -edge[0], -0.3 * ones, 0.3 * ones, edge[1], 1.4 * ones, 1.75 * ones, 1.9 * ones], 1)
+    rise = np.array([-0.3, 0.32, 0.28, 0.0, 0.0, 0.0, 0.0, 0.28, 0.32, -0.3])
+    made = {"streambed": ribbon(found, ground, reach_out, bed[:, None] + rise[None], 1.6)}
+    made["streamwater"] = ribbon(found, ground, np.stack([-1.3 * ones, 0 * ones, 1.3 * ones], 1), np.repeat(bed[:, None] + DEPTH, 3, 1), 1.2)
+    lined = np.flatnonzero(found["lined"])
+    if len(lined) > 1:
+        part = {k: (v[lined] if isinstance(v, np.ndarray) else v) for k, v in found.items()}
+        top, crest = found["sides"][-1]["top"][lined], found["sides"][-1]["crest"][lined] - bed[lined]
+        columns = np.linspace(0, 1, 5)
+        d = 1.7 + (top - 1.7)[:, None] * columns[None]
+        face = ribbon(part, ground, -d, bed[lined, None] + lining(d, top[:, None], crest[:, None]), 3.0)
+        slope = np.hypot(top - 1.7, crest - 0.2)
+        face[1][:, 1] = (slope[:, None] * columns[None]).ravel() / 3.0
+        made["v_kenchi_moss"] = face
+        level = bed[lined] + crest
+
+        def edge(out, z):
+            return to_track(np.c_[world(part["middle"] - part["across"] * out[:, None]), z], ground.origin)
+
+        made["concrete"] = loft(np.stack([edge(top - 0.05, level - 0.3), edge(top - 0.05, level + 0.12), edge(top + 0.3, level + 0.12), edge(top + 0.3, level - 1.2)], 1))
+        back = part["middle"] - part["across"] * (top + 2.6)[:, None]
+        paved = np.zeros(len(lined), bool)
+        for look, shape in YARDS:
+            if look == "v_slab":
+                paved |= inside_polygon(back, np.array(shape, float))
+        strips = []
+        for run in np.split(np.flatnonzero(paved), np.flatnonzero(np.diff(np.flatnonzero(paved)) > 1) + 1):
+            if len(run) < 2:
+                continue
+            piece = {k: (v[run] if isinstance(v, np.ndarray) else v) for k, v in part.items()}
+            out = top[run, None] + np.array([0.3, 0.9, 1.6, 2.3])[None]
+            spots = piece["middle"][:, None] - piece["across"][:, None] * out[..., None]
+            lift = ground.put(spots.reshape(-1, 2))[:, 1].reshape(out.shape) + 0.03
+            lift[:, 0] = level[run] + 0.02
+            slope = lift[:, :1] + (lift[:, -1:] - lift[:, :1]) * (out - out[:, :1]) / (out[:, -1:] - out[:, :1])
+            lift[:, 1:-1] = np.maximum(lift, slope)[:, 1:-1]
+            p, _, n, t = ribbon(piece, ground, -out, lift, 1.0)
+            strips.append((p, p[:, [0, 2]] / 2.6, n, t))
+        if strips:
+            made[APRON] = join(strips)
+    return made
 
 
 def footbridge(ground, a, b):
@@ -557,12 +733,62 @@ def sign_on(ground, name, house, start, wide, low, high, gap):
     return made
 
 
-def duct(ground, solids=None):
-    foot = ground.put([(77.6, 51.4)])[0]
-    along, out = look(-23.0), look(-113.0)
-    path = [foot + UP * 2.2 - along * 1.1, foot + UP * 2.2, foot + UP * 2.3 + along * 0.15, foot + UP * 4.2 + along * 0.15]
-    return [{"v_tin_white": join([tube(path[2:], [0.27, 0.27], 4), box(path[0] + along * 0.6 + out * 0.05, along, (1.3, 0.42, 0.42))])},
-            perched({"paint_white": box(foot + along * 1.9 - out * 1.5 + UP * 3.9, along, (0.8, 0.6, 0.3))}, solids)]
+def bend(start, ahead, turn, radius, steps=8):
+    a = np.linspace(0, np.pi / 2, steps + 1)[1:]
+    return [start + ahead * radius * np.sin(k) + turn * radius * (1 - np.cos(k)) for k in a]
+
+
+def ducting(path, out, wide, deep, corner=0.06, steps=3, tile=1.0, swell=None):
+    path = np.asarray(path, float)
+    way = np.gradient(path, axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    side = np.cross(out, way)
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    ring, lean = [], []
+    for k, (x, y) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        for a in np.linspace(0, np.pi / 2, steps + 1) + k * np.pi / 2:
+            ring.append((x * (wide / 2 - corner) + corner * np.cos(a), y * (deep / 2 - corner) + corner * np.sin(a)))
+            lean.append((np.cos(a), np.sin(a)))
+    ring, lean = np.array(ring + ring[:1]), np.array(lean + lean[:1])
+    p = path[:, None] + side[:, None] * ring[None, :, :1] + out * ring[None, :, 1:]
+    n = side[:, None] * lean[None, :, :1] + out * lean[None, :, 1:]
+    if swell is not None:
+        p = p + n * np.asarray(swell, float)[:, None, None]
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    around = np.r_[0, np.cumsum(np.hypot(*np.diff(ring, axis=0).T))]
+    uv = np.stack(np.broadcast_arrays(around[None] / tile, along[:, None] / tile), -1)
+    i = np.arange(p.shape[0] * p.shape[1]).reshape(p.shape[:2])
+    q = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    t = np.concatenate([np.c_[q[0], q[1], q[2]], np.c_[q[0], q[2], q[3]]])
+    flat_p, flat_n = p.reshape(-1, 3), n.reshape(-1, 3)
+    face = np.cross(flat_p[t[:, 1]] - flat_p[t[:, 0]], flat_p[t[:, 2]] - flat_p[t[:, 0]])
+    if (face * flat_n[t[:, 0]]).sum() < 0:
+        t = t[:, ::-1]
+    return flat_p, uv.reshape(-1, 2), flat_n, t
+
+
+def duct(ground):
+    house = HOUSES["kitchen"]
+    shape = outline(house)
+    long = np.hypot(*(shape[1] - shape[0]))
+    along, out = flat((shape[1] - shape[0]) / long), -flat((shape[3] - shape[0]) / house["deep"])
+    base = ground.put(shape[:1])[0]
+    base[1] = floor(ground, house)[0]
+    wide, deep, radius, reach = 0.4, 0.38, 0.3, house.get("out", 0.0) + 0.02
+    axis = base + along * DUCT_AT + out * (reach + deep / 2)
+    path = [axis - along * 0.85 + UP * DUCT_LOW, axis - along * radius + UP * DUCT_LOW]
+    path += bend(path[-1], along, UP, radius)
+    path += [axis + UP * h for h in np.linspace(DUCT_LOW + radius + 0.3, DUCT_HIGH - radius, 6)]
+    path += bend(path[-1], UP, -along, radius)
+    path.append(path[-1] - along * 0.14)
+    joints = [axis - along * radius + UP * DUCT_LOW, axis + UP * (DUCT_LOW + radius), axis - along * radius + UP * DUCT_HIGH]
+    joints += [axis + UP * h for h in np.linspace(DUCT_LOW + radius, DUCT_HIGH - radius, 4)[1:]]
+    turns = (along, UP, along, UP, UP, UP)
+    flange = [ducting([j - w * 0.03, j - w * 0.02, j + w * 0.02, j + w * 0.03], out, wide, deep, swell=(0.0, 0.025, 0.025, 0.0)) for j, w in zip(joints, turns, strict=True)]
+    hood = box(axis - along * 1.05 + UP * (DUCT_LOW - 0.25) - out * (reach + deep / 2) + out * (reach + deep + 0.05) / 2, along, (0.75, 0.5, reach + deep + 0.05))
+    end = path[-1]
+    mouth = facing([end + UP * y * (wide / 2 - 0.02) + out * x * (deep / 2 - 0.02) - along * 0.002 for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], -along)
+    return {"v_duct": join([ducting(path, out, wide, deep), hood, *flange]), "v_hole": mouth}
 
 
 def soup(groups, others=()):
@@ -579,7 +805,7 @@ def gather(road, dem, origin=ORIGIN, others=None):
     made += [wall(g, *row) for row in STONES]
     made += [picket(g, row) for row in FENCES]
     solids = None if others is None else soup(made, others)
-    made += [poles(g), shrubs(g, solids=solids), *duct(g, solids), stop_post(g, 112.79, 79.77, 29.2)]
+    made += [poles(g), shrubs(g, solids=solids), duct(g), stop_post(g, 112.79, 79.77, 29.2), brook(g)]
     made += [panel(g, *row) for row in BOARDS]
     made += [bridges.footbridge(g, *row) for row in BRIDGES]
     made += [props.bench(g, 109.6, 78.5, -60.0, 1.7, "paint_white", board="v_bench_teal"), props.bench(g, 111.48, 79.55, -60.0, 1.9, "steel")]

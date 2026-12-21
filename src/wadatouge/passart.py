@@ -109,7 +109,7 @@ def carved_board(font):
     white = rough(layer("陣馬山和田峠", (680, 138), 170, 1230, -2.0), 902, 0.07)
     paint = np.array([238, 234, 222.0]) * (0.93 + 0.07 * np.clip(noise(906, shape, 4), -1, 1))[..., None]
     wood = wood * (1 - white) + paint * white
-    black = rough(layer("峠の茶屋", (1700, 214), 150, 560, -5.0), 903, 0.06)
+    black = rough(layer("峠の茶店", (1700, 214), 150, 560, -5.0), 903, 0.06)
     marks = rough(ImageChops.lighter(layer("「", (1368, 150), 150, None, -5.0), layer("」", (2030, 268), 150, None, -5.0)), 907, 0.05)
     black = np.maximum(black, marks)
     wood = wood * (1 - black) + np.array([22, 18, 16.0]) * black
@@ -198,7 +198,7 @@ def tea_pictures(font):
     image, draw = blank((512, 128), (30, 60, 94))
     notes = (
         (6, 120, "ゴミは持ち帰って", (226, 222, 208), ("山にゴミ箱はありません", "各自でお持ち帰りを", "お願いします")), (130, 262, "駐車料金は売店へ", (218, 210, 180), ("駐車される方は", "売店で料金を", "お支払いください")),
-        (272, 380, "本日は終了", (222, 220, 214), ("またのお越しを", "お待ちしております", "峠の茶屋")), (390, 506, "お　願　い", (214, 212, 202), ("トイレはきれいに", "使いましょう", "和田峠")),
+        (272, 380, "本日は終了", (222, 220, 214), ("またのお越しを", "お待ちしております", "峠の茶店")), (390, 506, "お　願　い", (214, 212, 202), ("トイレはきれいに", "使いましょう", "和田峠")),
     )
     for k, (x0, x1, text, back, body) in enumerate(notes):
         draw.rectangle((x0, 6, x1, 122), fill=back, outline=(150, 146, 134), width=2)
@@ -302,7 +302,7 @@ def park_pictures(font):
     write(draw, font, "和田峠有料駐車場", (540, 150), 60, (222, 104, 88), "heavy", "mm", 520)
     for k, text in enumerate(("マイクロバス", "普　通　車", "バイク自転車")):
         write(draw, font, text, (370, 250 + 72 * k), 54, CREAM, "heavy", "lm", 290)
-    write(draw, font, "管理者　和田峠茶屋", (770, 470), 40, (222, 150, 128), "heavy", "mm", 420)
+    write(draw, font, "管理者　和田峠茶店", (770, 470), 40, (222, 150, 128), "heavy", "mm", 420)
     draw.rectangle((96, 128, 236, 216), fill=(220, 218, 208))
     write(draw, font, "駐車禁止区域", (166, 148), 20, INK, "print")
     draw.rectangle((676, 196, 1000, 430), fill=(218, 216, 206))

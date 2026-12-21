@@ -2,10 +2,11 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from scipy.spatial import cKDTree
 from test_road import synthetic
 
 from wadatouge import lettering, passhouse, summit, walls
-from wadatouge.mesh import inside_road
+from wadatouge.mesh import dense_edge, inside_polygon, inside_road
 from wadatouge.road import extract_road
 from wadatouge.track import LAYOUTS, layout_nodes
 
@@ -92,10 +93,11 @@ def test_the_teahouse_opens_towards_the_road(roads):
     road = roads[1]
     made = passhouse.teahouse(road, ZERO)
     near = {}
-    for name in ("nobori", "teasign", "bluewall"):
+    assert "nobori" not in made
+    for name in ("teasign", "bluewall"):
         p = made[name][0]
         near[name] = np.hypot(road.centre[:, None, 0] - p[:, 0], road.centre[:, None, 1] + p[:, 2]).min(0).mean()
-    assert max(near["nobori"], near["teasign"]) < near["bluewall"] - 2
+    assert near["teasign"] < near["bluewall"] - 2
 
 
 def test_the_monument_faces_the_teahouse_across_the_road(roads):
@@ -115,3 +117,43 @@ def test_the_manhole_lies_on_the_road(roads):
     p, _, _, t = summit.manhole(road, ZERO)["manhole"]
     assert inside_road(road, np.c_[p[1:, 0], -p[1:, 2]]).all()
     assert (np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])[:, 1] > 0).all()
+
+
+def test_gravel_edges_cut_the_ground_cleanly(roads):
+    road = roads[1]
+    low, high = np.min([g.min(0) for g in summit.gravel(road)], axis=0) - 3, np.max([g.max(0) for g in summit.gravel(road)], axis=0) + 3
+    x, y = np.meshgrid(np.arange(low[0], high[0], 0.7), np.arange(low[1], high[1], 0.7))
+    points = np.c_[x.ravel(), y.ravel(), 0.01 * x.ravel()]
+    i = np.arange(x.size).reshape(x.shape)
+    a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    tris = np.r_[np.c_[a, b, c], np.c_[a, c, d]]
+
+    def area(p, t):
+        e, f = p[t[:, 1], :2] - p[t[:, 0], :2], p[t[:, 2], :2] - p[t[:, 0], :2]
+        return e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]
+
+    cut, parts = summit.trimmed(road, points, tris)
+    assert len(parts) > len(tris) and (area(cut, parts) > 0).all()
+    assert area(cut, parts).sum() == pytest.approx(area(points, tris).sum())
+    assert np.allclose(cut[:, 2], 0.01 * cut[:, 0])
+    for shape in summit.gravel(road):
+        inside = inside_polygon(cut[:, :2][parts].mean(1), shape)
+        edge = cKDTree(dense_edge(np.vstack([shape, shape[:1]]), 0.05)).query(cut[:, :2])[0]
+        away = np.where(inside_polygon(cut[:, :2], shape), -edge, edge)[parts]
+        assert (away[inside].max(1) > 0.1).mean() < 0.03 and (away[~inside].min(1) < -0.1).mean() < 0.03
+
+
+def test_the_low_wall_has_an_opening_and_the_forest_way_runs_out_of_sight(roads):
+    road = roads[1]
+    start, middle, end = summit.beside(road, *summit.WALL_GAP, 0.45)
+    blocks = summit.kerbs(road, ZERO)["concrete"][0]
+    local = (np.c_[blocks[:, 0], -blocks[:, 2]] - summit.frame(road)[0]) @ np.array(summit.frame(road)[1:3]).T
+    reach = [np.hypot(*(local - at).T).min() for at in (start, middle, end)]
+    assert reach[0] < 0.4 and reach[2] < 0.4 and reach[1] > 1.5
+    flat, _, rise, _, (gate, last, *_) = summit.lane()
+    assert last == len(flat) - 1 and np.hypot(*np.diff(flat, axis=0).T).sum() > 55
+    way = np.diff(flat, axis=0)
+    assert np.degrees(np.arccos(way[gate] @ way[-1] / np.hypot(*way[gate]) / np.hypot(*way[-1]))) > 60
+    assert (np.diff(rise[gate:]) > -1e-3).all()
+    names = [pad["name"] for pad in summit.benches(road)]
+    assert "gate board" in names and any(n.startswith("forest hollow") for n in names)

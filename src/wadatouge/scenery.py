@@ -124,6 +124,10 @@ def cedar(height, rng, crown=0.45, count=34):
     return {"cedar_bark": trunk, "cedar_leaf": leaf}
 
 
+REACH = 3.6
+TALLEST = 22.0
+
+
 def broadleaf(height, rng, count=44):
     lean = rng.normal(0, 0.05, 2) * height
     t = np.array([0, 0.02, 0.12, 0.4, 0.7, 0.93])
@@ -134,11 +138,11 @@ def broadleaf(height, rng, count=44):
     y = height * (0.3 + 0.62 * f)
     stem = np.c_[np.interp(y, path[:, 1], path[:, 0]), y, np.interp(y, path[:, 1], path[:, 2])]
     heading = np.arange(count) * 2.39996 + rng.normal(0, 0.4, count)
-    spread = 0.2 * height * np.sin(np.pi * np.clip(0.18 + 0.78 * f, 0, 1)) ** 0.7
+    spread = min(0.2 * height, REACH) * np.sin(np.pi * np.clip(0.18 + 0.78 * f, 0, 1)) ** 0.7
     out = np.c_[np.cos(heading), np.zeros(count), np.sin(heading)]
     inner = rng.uniform(0.15, 0.95, count)
     base = stem + out * (spread * inner)[:, None] + np.c_[np.zeros(count), spread * inner * 0.35, np.zeros(count)]
-    for k in range(0, count, 6):
+    for k in range(count):
         trunk.append(tube([stem[k], (stem[k] + base[k]) / 2 + [0, 0.05 * spread[k], 0], base[k]], 0.0035 * height * np.array([1, 0.7, 0.3]), 4))
     size = np.clip(0.13 * height, 1.1, 2.8) * rng.uniform(0.8, 1.25, count)
     pitch = rng.normal(0.35, 0.45, count)

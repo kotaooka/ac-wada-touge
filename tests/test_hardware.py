@@ -53,6 +53,20 @@ def test_curve_mirror_keeps_its_face_on_the_mirror_material():
     assert np.ptp(face[:, 0]) == pytest.approx(0.8, abs=0.01)
 
 
+def test_double_mirror_carries_two_heads_on_one_post():
+    single = hardware.curve_mirror(np.zeros(3), np.array([0.0, 0.0, 1.0]))
+    made = hardware.double_mirror(np.zeros(3), np.array([0.0, 0.0, 1.0]))
+    assert {"orange", "mirror", "steel"} <= set(made)
+    for part in made.values():
+        sound(part)
+    face = made["mirror"][0]
+    assert len(face) == 2 * len(single["mirror"][0])
+    assert face[:, 0].min() < -0.5 and face[:, 0].max() > 0.5
+    assert abs(face[:, 0].mean()) < 0.01
+    post = made["orange"][0]
+    assert abs(post[post[:, 1] < 1.0][:, [0, 2]]).max() < 0.05
+
+
 def test_fence_posts_reach_the_ground_they_stand_over(flat):
     road, dem = flat
     for made in (street.fence(road, "right", 40, 80, 1.2, 1.5, 1.0, ZERO, dem), street.rockfall(road, "left", 40, 80, 3.0, 1.5, 1.0, True, ZERO, dem)):

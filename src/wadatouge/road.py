@@ -276,7 +276,8 @@ def extract_road(dem, line, rounds=6, across=17, fixes=(), drawn=None):
 def level(road, spots, reach=9.0, ramp=1.5):
     along = road.s
     step = np.gradient(along)
-    for start, end, grade in spots:
+    for start, end, grade, *soft in spots:
+        ramp, reach = soft[0] if soft else 1.5, soft[1] if len(soft) > 1 else 9.0
         fall = -np.gradient(road.heights.mean(axis=1), along)
         inside = np.clip(np.minimum(along - start, end - along) / ramp + 1, 0, 1)
         inside = inside * inside * (3 - 2 * inside)
@@ -317,6 +318,86 @@ def calm(road, keep=(), length=7.0, tight=20.0, least=2.2):
         z[high] = road.heights[i, -1] + (new[i, high] - old[i, -1]) * (road.heights[i, -1] - road.heights[i, -2]) / (old[i, -1] - old[i, -2])
         heights[i] = z
     return Road((left + right) / 2, left, right, heights, road.filled, road.start, road.top, None if road.along is None else road.along)
+
+
+def eased(road, spans, length=5.0, ramp=3.0):
+    if not spans:
+        return road
+    along = road.s
+    step = float(np.median(np.diff(along)))
+    edges = {"left": road.left.copy(), "right": road.right.copy()}
+    for side, start, end in spans:
+        edge = edges[side]
+        once = gaussian_filter1d(edge, length / step, axis=0, mode="nearest")
+        soft = 2 * once - gaussian_filter1d(once, length / step, axis=0, mode="nearest")
+        w = np.clip(np.minimum(along - start, end - along) / ramp, 0, 1)
+        w = (w * w * (3 - 2 * w))[:, None]
+        edges[side] = edge + w * (soft - edge)
+    left, right = edges["left"], edges["right"]
+    across = (road.left - road.right) / road.width[:, None]
+    f = np.linspace(0, 1, road.heights.shape[1])
+    old = f * road.width[:, None]
+    new = ((right - road.right) * across).sum(1)[:, None] + f * np.hypot(*(left - right).T)[:, None]
+    heights = road.heights.copy()
+    for i in np.flatnonzero(np.abs(new - old).max(1) > 1e-6):
+        z = np.interp(new[i], old[i], road.heights[i])
+        low, high = new[i] < old[i, 0], new[i] > old[i, -1]
+        z[low] = road.heights[i, 0] + (new[i, low] - old[i, 0]) * (road.heights[i, 1] - road.heights[i, 0]) / (old[i, 1] - old[i, 0])
+        z[high] = road.heights[i, -1] + (new[i, high] - old[i, -1]) * (road.heights[i, -1] - road.heights[i, -2]) / (old[i, -1] - old[i, -2])
+        heights[i] = z
+    return Road((left + right) / 2, left, right, heights, road.filled, road.start, road.top, None if road.along is None else road.along)
+
+
+def inset(road, spans, ramp=4.0):
+    if not spans:
+        return road
+    along = road.s
+    across = (road.left - road.right) / road.width[:, None]
+    move = {"left": np.zeros(len(along)), "right": np.zeros(len(along))}
+    for side, start, end, amount, *soft in spans:
+        w = np.clip(np.minimum(along - start, end - along) / (soft[0] if soft else ramp), 0, 1)
+        move[side] = np.maximum(move[side], amount * w * w * (3 - 2 * w))
+    spare = np.maximum(road.width - 2.2, 0) / np.maximum(move["left"] + move["right"], 1e-9)
+    move = {side: m * np.minimum(spare, 1) for side, m in move.items()}
+    left, right = road.left - across * move["left"][:, None], road.right + across * move["right"][:, None]
+    f = np.linspace(0, 1, road.heights.shape[1])
+    old = f * road.width[:, None]
+    new = move["right"][:, None] + f * (road.width - move["left"] - move["right"])[:, None]
+    heights = road.heights.copy()
+    for i in np.flatnonzero(move["left"] + move["right"] > 1e-9):
+        heights[i] = np.interp(new[i], old[i], road.heights[i])
+    return Road((left + right) / 2, left, right, heights, road.filled, road.start, road.top, None if road.along is None else road.along)
+
+
+def fanned(road, spans, ramp=10.0, rounds=800):
+    if not spans:
+        return road
+    heights, along = road.heights.copy(), road.s
+    f = np.linspace(0, 1, heights.shape[1])
+    for side, start, end, *given in spans:
+        wide = given[0] if given else 6.0
+        k = np.flatnonzero((along >= start) & (along <= end))
+        flat, z = road.position(f)[k], heights[k]
+        inner = (f if side == "right" else 1 - f)[None] * road.width[k][:, None]
+        a = np.clip(np.minimum(along[k] - start, end - along[k]) / ramp, 0, 1)
+        b = np.clip((wide - inner) / (0.5 * wide), 0, 1)
+        rate = (a * a * (3 - 2 * a))[:, None] * b * b * (3 - 2 * b)
+        ahead = 1 / np.maximum(np.hypot(*(flat[1:] - flat[:-1]).transpose(2, 0, 1)), 0.08) ** 2
+        beside = 1 / np.maximum(np.hypot(*(flat[:, 1:] - flat[:, :-1]).transpose(2, 0, 1)), 0.08) ** 2
+        weight = np.zeros_like(z)
+        weight[1:] += ahead
+        weight[:-1] += ahead
+        weight[:, 1:] += beside
+        weight[:, :-1] += beside
+        for _ in range(rounds):
+            near = np.zeros_like(z)
+            near[1:] += ahead * z[:-1]
+            near[:-1] += ahead * z[1:]
+            near[:, 1:] += beside * z[:, :-1]
+            near[:, :-1] += beside * z[:, 1:]
+            z = z + rate * (near / weight - z)
+        heights[k] = z
+    return Road(road.centre, road.left, road.right, heights, road.filled, road.start, road.top, road.along)
 
 
 def flipped(road):

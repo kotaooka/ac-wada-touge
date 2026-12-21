@@ -26,6 +26,8 @@ SMALL = (((-59273.2, -37612.6), "nango_fire", 0.42, 0.3, 2.0, 0.0), ((-59271.3, 
 STRIP = (2221.0, 2237.0)
 STRIP_WIDE = 0.6
 STRIP_TILE = 5.0
+STRIP_OUT = 0.7
+STRIP_TRIM = (13, 6)
 NORTH = np.array([0.0, 0.0, -1.0])
 AT = 2230.0
 SPANS = ((2204.0, 2221.0), (2236.0, 2299.0))
@@ -35,7 +37,7 @@ def spans(road, dem, rows):
     if not rows:
         return SPANS
     drop = roadside.seen_rails(road.s, roadside.valley_side(road, dem), rows)["right"]
-    found = roadside.spans(road.s, drop, open_at=roadside.left_open(road.s, "right", rows))
+    found = roadside.spans(road.s, drop, open_at=roadside.left_open(road.s, "right", rows), keep=roadside.kept(road.s, "right", rows))
     before, after = [x for x in found if x[1] < AT], [x for x in found if x[0] > AT]
     return (max(before, key=lambda x: x[1]) if before else SPANS[0], min(after, key=lambda x: x[0]) if after else SPANS[1])
 
@@ -129,18 +131,18 @@ def surface(road, dem, origin=ORIGIN, margin=12.0):
 
 def strip(road, dem, origin=ORIGIN, lift=0.02):
     ends = [road.right[int(np.argmin(abs(road.s - s)))] for s in STRIP]
-    line = resample(np.array(ends), 0.25)
+    line = resample(np.array(ends), 0.25)[STRIP_TRIM[0] : -STRIP_TRIM[1]]
     way = (ends[1] - ends[0]) / np.hypot(*(ends[1] - ends[0]))
     across = np.array([-way[1], way[0]])
     middle = road.centre[int(np.argmin(abs(road.s - np.mean(STRIP))))]
     if across @ (middle - ends[0]) < 0:
         across = -across
-    reach = np.array([0.0, STRIP_WIDE / 2, STRIP_WIDE]) + 0.12
+    reach = np.array([0.0, STRIP_WIDE / 2, STRIP_WIDE]) + 0.12 - STRIP_OUT
     grid = line[:, None] + across * reach[None, :, None]
     flat = grid.reshape(-1, 2)
     p = to_track(np.c_[flat, surface(road, dem, origin).height(flat) + lift], origin)
     along = np.arange(len(line)) * 0.25 / STRIP_TILE
-    uv = np.stack(np.broadcast_arrays(along[:, None], ((reach - 0.12) / STRIP_WIDE)[None]), -1).reshape(-1, 2)
+    uv = np.stack(np.broadcast_arrays(along[:, None], ((reach - reach[0]) / STRIP_WIDE)[None]), -1).reshape(-1, 2)
     i = np.arange(len(p)).reshape(len(line), len(reach))
     a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
     t = np.concatenate([np.c_[a, b, c], np.c_[a, c, d]])
@@ -200,7 +202,7 @@ def evened(path, size, mean):
 
 
 def grass_track(folder, size=(512, 1024)):
-    grass = evened(folder / "leafy_grass" / "Diffuse.jpg", (size[1], size[1]), (92, 112, 54))[:, : size[0]]
+    grass = evened(folder / "leafy_grass" / "Diffuse.jpg", (size[1], size[1]), (72, 90, 50))[:, : size[0]]
     soil = evened(folder / "forest_ground_04" / "Diffuse.jpg", (size[1], size[1]), (118, 104, 78))[:, : size[0]]
     shape = size[::-1]
     u = (np.arange(size[0]) + 0.5) / size[0]

@@ -11,6 +11,7 @@ GRIME = np.array([58, 58, 50])
 ZINC = np.array([156, 158, 154])
 WHITE = np.array([226, 226, 218])
 ORANGE = np.array([208, 88, 24])
+LIME = np.array([146, 198, 52])
 
 
 def cloud(rng, shape, scale):
@@ -172,5 +173,12 @@ def old_steel(seed=43, shape=(512, 256)):
     return picture(a)
 
 
+def lime_rail():
+    a = np.asarray(rail_atlas(), float)
+    tone = a.mean(2, keepdims=True)
+    shade = 0.3 + 0.7 * np.clip(tone / np.median(tone[: a.shape[0] // 2]), 0, 1.2)
+    return picture(0.92 * LIME * shade + 0.08 * a)
+
+
 def pictures():
-    return {"rail": rail_atlas(), "orange": orange_paint(), "mirror": mirror_glass(), "steel_old": old_steel()}
+    return {"rail": rail_atlas(), "rail_lime": lime_rail(), "orange": orange_paint(), "mirror": mirror_glass(), "steel_old": old_steel()}

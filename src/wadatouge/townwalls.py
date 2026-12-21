@@ -10,7 +10,6 @@ from .street import pipe
 from .village import CORNER, UP, Ground, collect, world
 
 SIZE = 1024
-LONG_WALL = ("right", 11.6, 41.3, 0.4)
 PLANTER = ("right", 44.7, 59.3, 0.45)
 COBBLE = ((66.4, 35.6), (72.1, 40.4), (78.6, 45.2), (80.9, 45.85), (84.1, 47.4), (87.95, 49.1))
 HEDGE_BANK = ("right", 88.4, 98.5, 0.7)
@@ -156,8 +155,6 @@ def raised(top, lift):
 def gather(road, dem, origin):
     g = Ground(road, dem, origin)
     made = []
-    part, _ = retaining(g, beside(road, *LONG_WALL, turn=(0.0, 2.4)), "v_wrubble", free=0.05, seed=1, even=True)
-    made.append(part)
     part, top = retaining(g, beside(road, *PLANTER, turn=(1.6, 1.6)), "v_wrubble", free=0.0, least=0.55, seed=2)
     made += [part, kerb_board(top)]
     part, top = retaining(g, COBBLE, "v_wcobble", free=0.0, least=0.8, thick=0.5, batter=0.08, rough=0.012, seed=3)

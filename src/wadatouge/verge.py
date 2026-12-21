@@ -17,19 +17,21 @@ UP = np.array([0.0, 1.0, 0.0])
 
 def picture(size=256, seed=5):
     rng = np.random.default_rng(seed)
-    image = Image.new("RGBA", (CELLS * size, size), (48, 72, 28, 0))
+    image = Image.new("RGBA", (CELLS * size, size), (46, 64, 30, 0))
     draw = ImageDraw.Draw(image)
     for cell in range(CELLS):
         for _ in range(12 + 4 * cell):
             foot = cell * size + size / 2 + rng.uniform(-0.3, 0.3) * size
             lean, high, wide = rng.uniform(-0.4, 0.4), size * rng.uniform(0.5, 0.97), size * rng.uniform(0.012, 0.028)
             tone = rng.uniform(0.75, 1.15)
-            colour = (98, 94, 54) if rng.random() < 0.14 else (48, 72, 28)
+            colour = (84, 80, 50) if rng.random() < 0.14 else (46, 64, 30)
             f = np.linspace(0, 1, 11)
             middle = foot + lean * high * f * f
             outline = [*zip(middle - wide * (1 - f), size - high * f, strict=True), *zip((middle + wide * (1 - f))[::-1], (size - high * f)[::-1], strict=True)]
             draw.polygon(outline, fill=(*(int(c * tone) for c in colour), 255))
-    return image
+    a = np.asarray(image, float)
+    a[..., :3] *= np.linspace(1.2, 0.78, size)[:, None, None]
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
 
 
 def hard(road, rows, side):

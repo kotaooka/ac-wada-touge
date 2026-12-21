@@ -121,7 +121,7 @@ def pictures(font):
     column(draw, font, "終点到着後に", 92, 14, 330, 46, WHITE, "heavy")
     column(draw, font, "車内点検実施", 38, 150, 490, 46, WHITE, "heavy")
     made["v_lastbus"] = weathered(image, 705, rust=0.06, edge=0.25, specks=0.03)
-    for name, back, foot in (("v_thief", (34, 132, 84), (224, 224, 216)), ("v_thief_red", (196, 70, 56), (222, 218, 208))):
+    for name, back, foot in (("v_thief_red", (196, 70, 56), (222, 218, 208)),):
         image, draw = blank((128, 512), back)
         column(draw, font, "空巣ねらい注意", 64, 28, 432, 60, WHITE, "heavy")
         draw.rectangle((0, 448, 127, 511), fill=foot)
@@ -267,7 +267,7 @@ def warnings(ground):
     from .corner import banner
     a, _, way, back = sides("corner")
     made = []
-    for step_out, along, name in ((1.1, 0.55, "v_thief"), (0.75, 0.3, "v_thief_red")):
+    for step_out, along, name in ((0.75, 0.3, "v_thief_red"),):
         foot, look, right = placed(ground, *(a + way * along - back * step_out), (way * 0.8 - back))
         made += [plate(foot, look, right, name, 0.34, 1.2, 0.55), {"paint_white": tube([foot - UP * 0.2 - look * 0.03, foot + UP * 1.85 - look * 0.03], [0.02, 0.02], 8)}]
     spot = a + way * 0.2 - back * 0.25

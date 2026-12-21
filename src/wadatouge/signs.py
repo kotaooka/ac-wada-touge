@@ -3,7 +3,16 @@ from PIL import Image, ImageDraw
 
 from .grid import ORIGIN
 from .landmarks import box, disc, quad, stand
-from .lettering import fitted, lines, load, painted, smooth, stretched, weathered, write
+from .lettering import (
+    fitted,
+    lines,
+    load,
+    painted,
+    smooth,
+    upright,
+    weathered,
+    write,
+)
 from .mesh import to_track
 from .scenery import cylinder, join, spar, tube
 from .street import GAP, line, pipe
@@ -111,6 +120,35 @@ def zigzag(draw):
     draw.polygon([(292, 160), (352, 272), (232, 272)], fill=INK)
 
 
+def crank(draw):
+    draw.line([(452, 540), (452, 420), (280, 372), (280, 262)], fill=INK, width=50, joint="curve")
+    draw.polygon([(280, 150), (346, 268), (214, 268)], fill=INK)
+
+
+def crank_right(draw):
+    draw.line([(272, 540), (272, 420), (444, 372), (444, 262)], fill=INK, width=50, joint="curve")
+    draw.polygon([(444, 150), (378, 268), (510, 268)], fill=INK)
+
+
+def turn_right(draw):
+    draw.line([(286, 560), (286, 296), (436, 296)], fill=INK, width=52, joint="curve")
+    draw.polygon([(552, 296), (430, 228), (430, 364)], fill=INK)
+
+
+def digits(image, font, text, centre, high, ink, gap, pen="maru_b"):
+    big = load(str(font), pen, 400)
+    shapes = []
+    for letter in text:
+        mask = Image.new("L", (700, 700), 0)
+        ImageDraw.Draw(mask).text((350, 350), letter, font=big, fill=255, anchor="mm")
+        mask = mask.crop(mask.getbbox())
+        shapes.append(mask.resize((max(round(mask.width * high / mask.height), 1), int(high)), Image.Resampling.LANCZOS))
+    x = centre[0] - (sum(m.width for m in shapes) + gap * (len(shapes) - 1)) / 2
+    for mask in shapes:
+        image.paste(ink, (int(x), int(centre[1] - high / 2)), mask)
+        x += mask.width + gap
+
+
 def pictures(font):
     def blank(dims, back):
         image = Image.new("RGB", dims, back)
@@ -121,11 +159,7 @@ def pictures(font):
 
     def down(draw, text, x, top, bottom, high, ink, pen="road"):
         for i, letter in enumerate(text):
-            y = top + (bottom - top) * (i + 0.5) / len(text)
-            if letter == "ー":
-                draw.line((x + high * 0.04, y - high * 0.4, x + high * 0.04, y + high * 0.4), fill=ink, width=max(int(high * 0.13), 1))
-            else:
-                write(draw, font, letter, (x, y), high, ink, pen)
+            upright(draw, font, letter, (x, top + (bottom - top) * (i + 0.5) / len(text)), high, ink, pen)
 
     def small(draw, left, right, rows, ink, text, high=7):
         lines(draw, font, left, right, rows, ink, text, high)
@@ -137,6 +171,9 @@ def pictures(font):
         "diamond_winding": diamond(winding, 509, (206, 128, 28), 0.3),
         "diamond_slip": diamond(slippery, 512),
         "diamond_zigzag": diamond(zigzag, 514, (214, 142, 30), 0.3),
+        "diamond_crank": diamond(crank, 515, (212, 138, 30), 0.3),
+        "diamond_crank_r": diamond(crank_right, 533, (214, 140, 28), 0.25),
+        "diamond_turn_r": diamond(turn_right, 534, (210, 146, 34), 0.3),
         "signback": picture(grain(516, (256, 256), (112, 118, 104), (40, 4), 0.12)),
         "tagwall": corrugated(),
     }
@@ -176,7 +213,7 @@ def pictures(font):
     write(draw, font, "落石注意", (256, 124), 100, (50, 52, 52), "maru_m", "mm", 452, 0.1)
     made["plate_rocks"] = worn(image, 527, 0.06, 0.05, edge=0.5, specks=0.12)
 
-    for name, text, ink in (("mirror_caution", "注意", (34, 34, 52)), ("mirror_curve", "カーブ注意", (34, 62, 140))):
+    for name, text, ink in (("mirror_caution", "注意", (34, 34, 52)), ("mirror_curve", "カーブ注意", (34, 62, 140)), ("mirror_check", "左右確認", (34, 62, 140))):
         image, draw = blank((128, 512), (212, 212, 202))
         if name == "mirror_caution":
             draw.polygon([(64, 36), (100, 96), (28, 96)], fill=RED)
@@ -191,7 +228,7 @@ def pictures(font):
         for tag, back, ink in (("w", (208, 206, 194), (62, 66, 62)), ("b", (74, 132, 196), (212, 208, 186))):
             image, draw = blank((256, 192), back)
             soft = dirt.get("soft", 0.0)
-            stretched(image, font, number, (128, 98), 92, tuple(int(a * (1 - soft) + b * soft) for a, b in zip(ink, back)), 150, "digit")
+            digits(image, font, number, (128, 98), 96, tuple(int(a * (1 - soft) + b * soft) for a, b in zip(ink, back)), 16)
             for x in (20, 236):
                 draw.rounded_rectangle((x - 8, 14, x + 8, 19), 2, fill=(20, 24, 30))
                 draw.rounded_rectangle((x - 3, 164, x + 3, 181), 2, fill=(20, 24, 30))
@@ -544,8 +581,16 @@ def numbered(road, s, side, choice, gap=0.35, high=1.3, lean=7.0, tilt=0.0, orig
     if not single:
         made[f"plate_{number}b"] = sheet(a, b, high - 0.23, high - 0.01, look)
     low = high if single else high - 0.23
-    made["steel"] = box(foot + UP * low - look * 0.02, right, (0.3, high + 0.22 - low, 0.02))
+    made["steel"] = box(foot + UP * low - look * 0.006, right, (0.3, high + 0.22 - low, 0.008))
     return turned(turned(made, foot + UP * high, look, np.clip(lean, -3.0, 3.0)), foot + UP * high, right, -tilt)
+
+
+def arrowhead(base, way, front, high, long, thick):
+    low, top, tip = base, base + UP * high, base + UP * high / 2 + way * long
+    half = front * thick / 2
+    sides = [quad([low + half * m, top + half * m, tip + half * m, tip + half * m], double=True) for m in (1, -1)]
+    edges = [quad([a - half, a + half, tip + half, tip - half], double=True) for a in (low, top)]
+    return join([*sides, *edges])
 
 
 def waypost(road, s, side, choice="a", gap=1.2, origin=ORIGIN):
@@ -561,14 +606,15 @@ def waypost(road, s, side, choice="a", gap=1.2, origin=ORIGIN):
     for name, way, front, low in arms:
         for face, sign in (((name, 1), (name, -1)) if choice == "c" and name == "way_peak" else ((name, 1),)):
             n = front * sign
-            made.setdefault(face, []).append(sheet(foot + way * 0.13 + n * 0.03, foot + way * 0.86 + n * 0.03, low + 0.02, low + 0.26, n, -0.07))
-        wood.append(box(foot + way * 0.47 + UP * low, way, (0.86, 0.28, 0.045)))
+            made.setdefault(face, []).append(sheet(foot + way * 0.13 + n * 0.03, foot + way * 0.8 + n * 0.03, low + 0.02, low + 0.26, n))
+        wood.append(box(foot + way * 0.43 + UP * low, way, (0.78, 0.28, 0.045)))
+        wood.append(arrowhead(foot + way * 0.82 + UP * low, way, front, 0.28, 0.13, 0.045))
     made = {k: join(v) for k, v in made.items()}
     made["way_wada" if choice == "c" else "way_tokyo"] = sheet(foot - right * 0.055 + look * 0.105, foot + right * 0.055 + look * 0.105, 0.5, 0.92, look)
     return {**made, "way_wood": join(wood), "concrete": tube([foot - UP * 0.5, foot + UP * 0.22], [0.102, 0.102], 14)}
 
 
-def barricade(road, s, side, choice="", gap=1.5, wide=1.9, mouth=5.0, origin=ORIGIN):
+def barricade(road, s, side, choice="", gap=1.5, wide=1.9, mouth=5.0, turn=0.0, origin=ORIGIN):
     foot, look, right = facing_way(road, s, side, gap, choice or "road", origin)
     bars = []
     top = [foot + right * x * wide / 2 + UP * 1.0 for x in (-1, 1)]
@@ -583,7 +629,8 @@ def barricade(road, s, side, choice="", gap=1.5, wide=1.9, mouth=5.0, origin=ORI
     bars += [tube([p - UP * 0.5, p + UP * 0.7, p + UP * 0.74], [0.075, 0.075, 0.03], 12) for p in posts]
     f = np.linspace(0, 1, 15)[:, None]
     chain = posts[0] * (1 - f) + posts[1] * f + UP * (0.62 - 0.55 * f * (1 - f))
-    return {"orange": join(bars), "office": join(cloth), "steel": pipe(chain, 0.012)}
+    made = {"orange": join(bars), "office": join(cloth), "steel": pipe(chain, 0.012)}
+    return turned(made, foot, UP, turn) if turn else made
 
 
 def tagged_wall(road, side, start, end, high=2.0, low=0.42, origin=ORIGIN):
@@ -614,12 +661,31 @@ def tagged_wall(road, side, start, end, high=2.0, low=0.42, origin=ORIGIN):
     return {"tagwall": join(faces)}
 
 
-def spout(road, s, side, choice="", gap=0.12, high=1.0, radius=0.15, origin=ORIGIN):
+def spout_pair(road, s, side, gap, high, radius, back, lift, origin):
+    foot, look, right = facing_way(road, s, side, gap, "road", origin)
+    lower = facing_way(road, s, side, gap, "up", origin)[1] - look * 0.25
+    lower /= np.linalg.norm(lower)
+    top = foot + UP * high - look * 0.04 + right * 0.03
+    lean = (top - foot) / np.linalg.norm(top - foot)
+    stand = [spar([foot - UP * 0.3, top], radius, 20), spar([top, top - lean * 0.01], [radius, radius * 0.82], 20)]
+    axis = look * 0.85 + lower * 0.5 + UP * 0.12
+    axis /= np.linalg.norm(axis)
+    root = foot - look * back + UP * lift + right * 0.03
+    mouth = root + axis * 0.26
+    wide = radius * 1.05
+    stub = [spar([root - axis * 0.25, mouth], wide, 20), spar([mouth, mouth - axis * 0.01], [wide, wide * 0.8], 20)]
+    holes = [disc(top - lean * 0.012, lean, radius * 0.83), disc(mouth - axis * 0.012, axis, wide * 0.81)]
+    return {"v_base": join(stand), "steel_old": join(stub), "wire": join(holes)}
+
+
+def spout(road, s, side, choice="", gap=0.12, high=1.0, radius=0.15, back=0.3, lift=0.95, origin=ORIGIN):
+    if choice == "pair":
+        return spout_pair(road, s, side, gap, high, radius, back, lift, origin)
     foot, look, _ = facing_way(road, s, side, gap, "road", origin)
-    mouth = foot + UP * high - look * 0.25
-    tip = mouth + look * 0.5 - UP * 0.04
-    stub = [spar([mouth, tip], radius, 20), spar([tip, tip + look * 0.002], [radius, radius * 0.86], 20)]
-    return {"v_base": join(stub), "wire": disc(tip - look * 0.03, look, radius * 0.87)}
+    base, elbow = foot - UP * 0.2 + look * radius, foot + UP * high + look * radius
+    tip = elbow + (look + UP) * radius * 1.3
+    stub = [spar([base, elbow], radius, 20), spar([elbow, tip], radius, 20), spar([tip, tip + (look + UP) * 0.002], [radius, radius * 0.86], 20)]
+    return {"v_base": join(stub), "wire": disc(tip - (look + UP) * 0.02, (look + UP) / np.sqrt(2), radius * 0.87)}
 
 
 def pipe_fence(road, side, start, end, gap=0.9, origin=ORIGIN):

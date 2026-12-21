@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .lettering import fitted, lines, noise, step, weathered, write
+from .lettering import fitted, lines, noise, step, upright, weathered, write
 from .lettering import painted as brushed
 
 INK, WHITE, RED = (38, 36, 36), (226, 224, 216), (196, 44, 40)
@@ -15,7 +15,7 @@ def blank(size, back):
 
 def column(draw, font, text, x, top, bottom, high, ink, pen="heavy", wide=None):
     for k, letter in enumerate(text):
-        write(draw, font, letter, (x, top + (bottom - top) * (k + 0.5) / len(text)), high, ink, pen, "mm", wide)
+        upright(draw, font, letter, (x, top + (bottom - top) * (k + 0.5) / len(text)), high, ink, pen, wide)
 
 
 def cloth(image, seed, folds=14):
@@ -54,7 +54,7 @@ def curtains(font):
     left, draw = blank(size, paper)
     merry(draw, 92, 128, 70)
     column(draw, font, "三代目", 178, 46, 140, 28, INK, "ink")
-    column(draw, font, "山下屋", 150, 140, 236, 28, INK, "ink")
+    column(draw, font, "山上屋", 150, 140, 236, 28, INK, "ink")
     for text, x in (("陣", 300), ("馬", 470), ("そ", 628), ("ば", 774)):
         write(draw, font, text, (x, 142), 150, (30, 30, 32), "fat")
     write(draw, font, "十割そば 手打ち", (934, 110), 22, INK, "ink", "mm", 150)
@@ -62,7 +62,7 @@ def curtains(font):
     slits(draw, size, 7)
     right, draw = blank(size, paper)
     column(draw, font, "手打そば", 96, 40, 216, 40, INK, "ink")
-    for k, text in enumerate("三代目山下屋"):
+    for k, text in enumerate("三代目山上屋"):
         write(draw, font, text, (238 + 100 * k, 158), 104, (30, 30, 32), "fat")
     draw.rectangle((818, 182, 848, 212), outline=RED, width=4)
     merry(draw, 926, 128, 70)
@@ -191,7 +191,7 @@ def boards(font):
     made = {}
     image, draw = blank((1024, 256), (214, 212, 202))
     write(draw, font, "陣馬そば", (200, 140), 66, (66, 64, 62), "goth_b", "mm", 240)
-    for k, text in enumerate("山下屋"):
+    for k, text in enumerate("山上屋"):
         write(draw, font, text, (452 + 196 * k, 122), 178, (62, 60, 58), "kai_b", "mm", 176)
     worn = np.asarray(image, float)
     k = step(noise(822, worn.shape[:2], (30, 8)), 1.0, 2.2)[..., None] * 0.5
@@ -235,7 +235,7 @@ def boards(font):
     draw.rectangle((158, 10, 244, 426), fill=(196, 92, 78))
     column(draw, font, "生ビール", 201, 18, 420, 62, (224, 214, 200), "heavy")
     column(draw, font, "陣馬そば", 104, 26, 420, 92, INK, "ink")
-    column(draw, font, "山下屋", 34, 190, 390, 50, INK, "ink")
+    column(draw, font, "山上屋", 34, 190, 390, 50, INK, "ink")
     draw.polygon([(6, 466), (40, 438), (246, 438), (246, 494), (40, 494)], fill=(98, 108, 142))
     write(draw, font, "この先", (148, 466), 42, (206, 204, 200), "heavy", "mm", 150)
     draw.rectangle((2, 2, 253, 509), outline=(88, 66, 48), width=7)
@@ -251,7 +251,7 @@ def boards(font):
 
     image, draw = blank((256, 1024), (224, 216, 206))
     column(draw, font, "三代目", 130, 40, 250, 54, (150, 74, 92), "ink")
-    column(draw, font, "そば山下屋", 128, 280, 980, 118, (140, 50, 72), "ink")
+    column(draw, font, "そば山上屋", 128, 280, 980, 118, (140, 50, 72), "ink")
     made["v_nobori"] = cloth(image, 828, 2)
 
     image, draw = blank((512, 160), (226, 226, 218))
@@ -284,7 +284,7 @@ def boards(font):
     for y, texts in ((0, ("明王峠・底沢峠", "3.0km　2.5km")), (112, ("和田峠・陣場山", "3.7km　4.4km"))):
         write(draw, font, texts[0], (128, y + 40), 30, (206, 196, 182), "goth_b", "mm", 232)
         write(draw, font, texts[1], (128, y + 80), 24, (206, 196, 182), "goth_b")
-    column(draw, font, "陣馬高原下", 128, 232, 440, 34, (206, 196, 182), "goth_b")
+    column(draw, font, "陣馬高原下", 128, 236, 436, 30, (206, 196, 182), "goth_b")
     made["v_way"] = weathered(image, 832, rust=0, edge=0.1, specks=0.02)
 
     image, draw = blank((512, 64), (34, 152, 128))
@@ -486,13 +486,13 @@ def machines(font):
     made = {"v_machine_red": weathered(image, 861, rust=0.02, edge=0.1, specks=0)}
 
     image, draw = blank((512, 1024), (222, 223, 224))
-    write(draw, font, "陣馬そば 山下屋", (206, 60), 32, INK, "ink", "mm", 190)
+    write(draw, font, "陣馬そば 山上屋", (206, 60), 32, INK, "ink", "mm", 190)
     goods(draw, (70, 96, 350, 216), 1, 6, 7, (206, 210, 214))
     draw.rectangle((80, 226, 344, 266), fill=(30, 84, 170))
     write(draw, font, "ALCOHOL DRINK", (212, 246), 30, (230, 232, 234), "number", "mm", 236)
     goods(draw, (70, 280, 350, 500), 2, 6, 8, (206, 210, 214))
     write(draw, font, "陣馬そば", (150, 552), 50, INK, "ink", "mm", 130)
-    write(draw, font, "山下屋", (150, 604), 50, INK, "ink", "mm", 120)
+    write(draw, font, "山上屋", (150, 604), 50, INK, "ink", "mm", 120)
     draw.rectangle((96, 660, 350, 790), fill=(52, 50, 50))
     draw.ellipse((106, 680, 206, 780), fill=(222, 222, 220))
     write(draw, font, "酒", (156, 730), 76, INK, "heavy")

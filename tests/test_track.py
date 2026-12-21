@@ -40,6 +40,8 @@ def test_output_lists_credits_and_every_model_exists(road, tmp_path):
     for name in SHORT:
         ui = json.loads((out / "ui" / name / "ui_track.json").read_text(encoding="utf-8"))
         assert "東京都" in ui["description"] and "OpenStreetMap" in ui["description"]
+        assert "Tokyo Metropolitan Government" in ui["description"] and "CC BY 4.0" in ui["description"]
+        assert ui["description"].index("Wada Pass") < ui["description"].index("和田峠") and ui["year"] == 2026
         text = (out / f"models_{name}.ini").read_text()
         for row in text.splitlines():
             if row.startswith("FILE="):
@@ -82,3 +84,18 @@ def test_timed_section_starts_and_ends_at_the_gate():
     assert up["start"] == down["finish"] == gate["start"]
     assert up["finish"] == down["start"]
     assert up["spawn"] == "plaza" and down["spawn"] == "lot"
+
+
+def test_the_card_in_the_track_list_shows_a_picture_of_the_course(road, tmp_path):
+    from PIL import Image
+
+    from wadatouge.track import PREVIEWS
+
+    out = write_track(tmp_path, road, [], [], {}, layouts=SHORT, origin=(0.0, 0.0))
+    for name in ("downhill", "uphill"):
+        assert (PREVIEWS / f"preview_{name}.png").exists()
+    for name in SHORT:
+        card = Image.open(out / "ui" / name / "preview.png")
+        assert card.size == (355, 200)
+        if (PREVIEWS / f"preview_{name}.png").exists():
+            assert len(card.convert("RGB").getcolors(100000) or range(999)) > 500

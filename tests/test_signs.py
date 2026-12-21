@@ -72,7 +72,7 @@ def test_every_placed_sign_has_a_picture():
         if row["kind"] == "trailside" and style == "numbered":
             assert f"plate_{choice.rstrip('wb')}w" in pictures
         if row["kind"] == "mirror" and choice:
-            assert f"mirror_{choice}" in pictures
+            assert f"mirror_{choice.split('/')[0]}" in pictures
 
 
 def test_the_overhead_sign_leaves_room_for_cars(road):
@@ -93,7 +93,7 @@ def test_trees_in_front_of_a_sign_are_hidden(road):
 
 
 def test_the_pass_signs_have_pictures_and_sound_faces(road):
-    plain = {"steel", "office", "whiteboard", "paint_green", "paint_blue", "roofing", "v_red", "v_cream", "v_redbox", "v_base", "v_tin_brown", "v_eaves", "way_bus_c", "wood", "orange", "concrete", "granite", "logwood", "trailsoil", "way_wood", "wire", "paint_white", "paint_yellow", "way_bus_d", "way_pass_d", "way_wada", "dumping_old"}
+    plain = {"steel", "rail", "office", "whiteboard", "paint_green", "paint_blue", "roofing", "v_red", "v_cream", "v_redbox", "v_base", "v_tin_brown", "v_eaves", "way_bus_c", "wood", "orange", "concrete", "granite", "logwood", "trailsoil", "way_wood", "wire", "paint_white", "paint_yellow", "way_bus_d", "way_pass_d", "way_wada", "dumping_old", "dirtlane"}
     names = set(pass_signs.pictures(FONT) | passart.pictures(FONT)) if FONT.exists() else None
     for name, part in (pass_signs.PARTS | passhouse.PARTS).items():
         for material, (p, uv, n, t) in part(road, ZERO).items():
@@ -107,10 +107,21 @@ def test_roadside_works_are_sound_and_leave_the_road_free(road):
         "fence": roadworks.tin_fence(road, "right", 60, 86, origin=ZERO),
         "door": roadworks.iron_door(road, 70, "left", origin=ZERO),
         "gate": roadworks.swing_gate(road, "right", 100, 105, origin=ZERO),
-        "steps": roadworks.steps(road, ZERO, 90),
         "board": roadworks.posted(road, 95, "left", "sign_narrow", 0.55, 1.45, 0.3, 0.62, ZERO, lean=3.0),
     }
     for name, made in parts.items():
         for material, (p, uv, n, t) in made.items():
             assert len(p) == len(uv) == len(n) and t.max() < len(p) and np.isfinite(p).all(), (name, material)
             assert not inside_road(road, np.c_[p[:, 0], -p[:, 2]]).any(), (name, material)
+
+
+def test_a_pair_of_pipes_stands_at_the_wall_and_comes_out_of_it(road):
+    made = signs.spout(road, 60, "left", "pair", 0.15, 0.65, 0.12, 0.4, 0.95, ZERO)
+    assert set(made) == {"v_base", "steel_old", "wire"}
+    level = road.heights[int(np.argmin(abs(road.s - 60))), -1]
+    assert made["v_base"][0][:, 1].max() == pytest.approx(level + 0.65, abs=0.05)
+    high = made["steel_old"][0][:, 1]
+    assert level + 0.7 < high.min() and high.max() < level + 1.25
+    for material, (p, uv, n, t) in made.items():
+        assert len(p) == len(uv) == len(n) and t.max() < len(p) and np.isfinite(p).all(), material
+        assert not inside_road(road, np.c_[p[:, 0], -p[:, 2]]).any(), material

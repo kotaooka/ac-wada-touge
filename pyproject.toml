@@ -15,11 +15,12 @@ dependencies = [
   "laspy[lazrs]>=2.5",
 ]
 
-[project.scripts]
-wadatouge = "wadatouge.cli:main"
-
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = [
+    "embreex>=4.4.0.post1",
+    "pytest>=8",
+    "ruff>=0.6",
+]
 
 [build-system]
 requires = ["hatchling"]

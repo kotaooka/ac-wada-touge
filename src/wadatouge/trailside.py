@@ -1,14 +1,15 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
+from . import seat
 from .grid import ORIGIN
 from .landmarks import box, quad, stand
 from .lettering import fitted, load, weathered
 from .mesh import to_track
 from .roadside import guardrail
-from .scenery import join, tube
+from .scenery import broadleaf, bush, join, put, tube
 from .signs import SPOTS as SIGNS
-from .signs import pipe_fence, tagged_wall
+from .signs import facing_way, pipe_fence, tagged_wall
 from .street import TILE, board, fence, pipe, strip, towards
 from .summit import road_height
 
@@ -33,7 +34,29 @@ def short_rail(road, side, start, end, kerb=0.0, origin=ORIGIN):
     return {"rail": join(list(guardrail(road, None, side, start, end, origin, spacing=2.0, rows=rows).values()))}
 
 
-def skew_grate(road, s, skew=1.5, wide=0.3, origin=ORIGIN, count=25):
+def paved_height(road, s, flat, reach=10.0):
+    k = np.flatnonzero(abs(road.s - s) < reach)
+    f = np.linspace(0, 1, road.heights.shape[1])
+    p = np.concatenate([road.position(f)[k], road.heights[k][..., None]], -1)
+    i = np.arange(p.shape[0] * p.shape[1]).reshape(p.shape[:2])
+    q = [x.ravel() for x in (i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1])]
+    t = np.concatenate([np.c_[q[0], q[2], q[1]], np.c_[q[0], q[3], q[2]]])
+    a, b, c = (p.reshape(-1, 3)[t[:, n]] for n in range(3))
+    v0, v1 = (b - a)[:, :2], (c - a)[:, :2]
+    den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]
+    good = abs(den) > 1e-12
+    out = road_height(road, flat)
+    for n, spot in enumerate(flat):
+        v2 = spot - a[:, :2]
+        u = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1])[good] / den[good]
+        w = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1])[good] / den[good]
+        hit = np.flatnonzero((u >= -1e-6) & (w >= -1e-6) & (u + w <= 1 + 1e-6))
+        if len(hit):
+            out[n] = (a[good][hit, 2] + u[hit] * (b - a)[good][hit, 2] + w[hit] * (c - a)[good][hit, 2]).max()
+    return out
+
+
+def skew_grate(road, s, skew=1.5, wide=0.3, fit=0.0, origin=ORIGIN, count=25):
     at = np.interp([s - skew, s + skew], road.s, np.arange(len(road.s)))
     ends = []
     for x, f in zip(at, (0.02, 0.98)):
@@ -43,7 +66,7 @@ def skew_grate(road, s, skew=1.5, wide=0.3, origin=ORIGIN, count=25):
     way = (ends[1] - ends[0]) / np.linalg.norm(ends[1] - ends[0])
     flat = np.array([-way[1], way[0]]) * wide / 2
     lines = [middle + flat * m for m in (-1, 1)]
-    p = np.concatenate([to_track(np.c_[line, road_height(road, line) + 0.008], origin) for line in lines])
+    p = np.concatenate([to_track(np.c_[line, paved_height(road, s, line) + 0.012 if fit else road_height(road, line) + 0.008], origin) for line in lines])
     along = np.linspace(0, np.linalg.norm(ends[1] - ends[0]), count)
     uv = np.r_[np.c_[along, np.zeros(count)], np.c_[along, np.ones(count)]]
     k = np.arange(count - 1)
@@ -91,8 +114,8 @@ def waymark(road, s, side, gap=1.0, origin=ORIGIN):
     return {"wood": join([box(foot - UP * 0.4, right, (0.14, 1.95, 0.14)), *arms])}
 
 
-def trail_map(road, s, side, gap=1.6, roof=0.0, origin=ORIGIN):
-    foot, facing, right = frame(road, s, side, gap, origin)
+def trail_map(road, s, side, gap=1.6, roof=0.0, origin=ORIGIN, face="road"):
+    foot, facing, right = facing_way(road, s, side, gap, face, origin)
     wide, high, low = 1.5, 1.0, 0.8
     posts = [box(foot + right * x - UP * 0.4, right, (0.1, 2.3, 0.1)) for x in (-0.82, 0.82)]
     bars = [box(foot + UP * h, right, (wide + 0.1, 0.07, 0.08)) for h in (low - 0.07, low + high)]
@@ -117,28 +140,39 @@ def plates(road, s, side, gap=0.9, high=1.7, origin=ORIGIN):
     return {"plate47": sheet(middle, right, 0.22, 0.6, facing), "steel": back}
 
 
-def screen(road, s, side, gap=1.4, wide=2.0, high=1.5, origin=ORIGIN):
+def screen(road, s, side, gap=1.4, wide=2.0, high=1.5, posts=6, bars=3, origin=ORIGIN):
     foot, _facing, right = frame(road, s, side, gap, origin)
-    upright = [box(foot + right * x - UP * 0.4, right, (0.09, high + 0.4, 0.09)) for x in np.linspace(-wide / 2, wide / 2, 6)]
-    level = [box(foot + UP * h, right, (wide, 0.08, 0.08)) for h in (0.25, 0.8, high - 0.1)]
+    upright = [box(foot + right * x - UP * 0.4, right, (0.09, high + 0.4, 0.09)) for x in np.linspace(-wide / 2, wide / 2, int(posts))]
+    level = [box(foot + UP * h, right, (wide, 0.08, 0.08)) for h in ((0.25, 0.8, high - 0.1) if int(bars) == 3 else np.linspace(0.25, high - 0.1, int(bars)))]
     return {"steel": join([*upright, *level])}
 
 
 def weir(road, s, side, gap=5.0, wide=3.2, high=1.6, origin=ORIGIN):
     foot, facing, right = frame(road, s, side, gap, origin)
-    low, top = foot - UP * 0.6 + facing * 0.45, foot + UP * high
-    a, b = right * wide / 2, right * (wide / 2 - 0.2)
+    low, top = foot - UP * 0.6 + facing * 0.3, foot + UP * high * 0.55
+    a, b = right * wide / 2, right * (wide / 2 - 0.15)
     face = quad([low - a, low + a, top + b, top - b], double=True)
-    crest = box(top - UP * 0.16 - facing * 0.3, right, (wide - 0.3, 0.16, 0.7))
-    wings = [box(foot + right * x * (wide / 2 + 0.15) - UP * 0.6 - facing * 0.2, right, (0.35, high + 0.75, 1.3)) for x in (-1, 1)]
-    rng, runs = np.random.default_rng(int(s * 10)), []
-    for x in np.linspace(-0.82, 0.82, 7) + rng.uniform(-0.08, 0.08, 7):
-        steps = np.linspace(0, 1, 7)
-        sway = np.cumsum(rng.normal(0, 0.035, 7))
-        half = rng.uniform(0.03, 0.07) * (1 + 1.6 * (1 - steps) ** 2)
-        mids = [low + (top - low) * t + right * (x * (wide / 2 - 0.35) * (1 - 0.1 * t) + w) + facing * 0.03 for t, w in zip(steps, sway)]
-        runs += [quad([mids[k] - right * half[k], mids[k] + right * half[k], mids[k + 1] + right * half[k + 1], mids[k + 1] - right * half[k + 1]], double=True) for k in range(6)]
-    return {"masonry": face, "concrete": join([crest, *wings]), "streamwater": join(runs)}
+    rng, leaves, stems = np.random.default_rng(int(s * 10)), [], []
+
+    def rooted(across, out):
+        spot = foot + right * across + facing * out
+        land = seat.level(spot[0] + origin[0], origin[1] - spot[2], spot[1])
+        shelf = high * 0.55 if abs(across) < wide / 2 and -0.9 < out < 0.1 else -np.inf
+        return np.array([spot[0], max(float(np.ravel(land)[0]), spot[1] + shelf), spot[2]])
+
+    for _ in range(130):
+        across, out = rng.uniform(-1.6, 1.6) * wide, rng.uniform(-4.0, 0.5)
+        if abs(across) < 0.4 * wide and out > 0.1:
+            continue
+        p, uv, n, t = bush(rng, 9)
+        leaves.append(put((p * rng.uniform(0.8, 1.5), uv, n, t), rooted(across, out) + UP * rng.uniform(0.0, 0.25), rng.uniform(0, 6.28)))
+    for _ in range(11):
+        across, out = rng.choice((-1, 1)) * rng.uniform(0.45, 1.6) * wide, rng.uniform(-4.0, -0.4)
+        tree = broadleaf(rng.uniform(2.6, 4.6), rng, 18)
+        root, turn = rooted(across, out), rng.uniform(0, 6.28)
+        stems.append(put(tree["oak_bark"], root, turn))
+        leaves.append(put(tree["leaf"], root, turn))
+    return {"weirface": face, "leaf_dark": join(leaves), "oak_bark": join(stems)}
 
 
 def stake(road, s, side, colour="paint_white", high=1.0, gap=0.6, origin=ORIGIN):
@@ -244,4 +278,6 @@ def parts(road, row):
     if style == "warned":
         picture, _, face = choice.partition("/")
         return warned(road, row["start"], row["side"], picture, *given, face=face or "up")
+    if style == "trailmap":
+        return trail_map(road, row["start"], row["side"], *given, face=choice or "road")
     return SPOTS[style](road, row["start"], row["side"], *given)

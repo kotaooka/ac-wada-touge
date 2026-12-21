@@ -9,7 +9,7 @@ from .mesh import to_track
 from .roadside import outward
 from .scenery import join, spar, tube
 
-KINDS = ("pulloff", "wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "level", "edge", "clearing", "shoulder", "trailside", "junction", "stairs")
+KINDS = ("pulloff", "wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "level", "edge", "clearing", "shoulder", "trailside", "junction", "stairs", "taper")
 
 
 def load(path):
@@ -21,11 +21,25 @@ def load(path):
 
 
 def level_spots(rows):
-    return [(row["start"], row["end"], float(row["size"] or 4) / 100) for row in rows if row["kind"] == "level"]
+    sizes = [(row, [float(x) for x in (row["size"] or "4").split(";")]) for row in rows if row["kind"] == "level" and row["style"] != "fan"]
+    return [(row["start"], row["end"], size[0] / 100, *size[1:]) for row, size in sizes]
+
+
+def fan_spots(rows):
+    return [(row["side"], row["start"], row["end"], *(float(x) for x in (row["size"] or "6").split(";"))) for row in rows if row["kind"] == "level" and row["style"] == "fan"]
 
 
 def edge_fixes(rows):
-    return [(r["side"], r["start"], r["end"], r["style"] == "straight") for r in rows if r["kind"] == "edge"]
+    return [(r["side"], r["start"], r["end"], r["style"] == "straight") for r in rows if r["kind"] == "edge" and r["style"] not in ("smooth", "inset")]
+
+
+def edge_eases(rows):
+    return [(r["side"], r["start"], r["end"]) for r in rows if r["kind"] == "edge" and r["style"] == "smooth"]
+
+
+def edge_insets(rows):
+    sizes = [(r, [float(x) for x in (r["size"] or "0.5").split(";")]) for r in rows if r["kind"] == "edge" and r["style"] == "inset"]
+    return [(r["side"], r["start"], r["end"], *size) for r, size in sizes]
 
 
 LOW_WALLS = ("lattice", "masonry", "blocks")
@@ -87,9 +101,9 @@ def disc(centre, facing, radius, count=28, bulge=0.0):
     return p, uv, n, t
 
 
-def mirror(road, s, side, origin=ORIGIN, gap=0.75, plate=""):
+def mirror(road, s, side, origin=ORIGIN, gap=0.75, plate="", double=False):
     foot, facing, _ = stand(road, s, side, gap, origin)
-    made = hardware.curve_mirror(foot, facing)
+    made = hardware.double_mirror(foot, facing) if double else hardware.curve_mirror(foot, facing)
     right = np.cross([0, 1, 0], facing)
     low, high, wide, name = (1.05, 1.7, 0.085, f"mirror_{plate}") if plate else (1.5, 1.62, 0.04, "paint_white")
     corner = [foot + facing * 0.052 + right * x * wide + [0, y, 0] for x, y in ((-1, low), (1, low), (1, high), (-1, high))]

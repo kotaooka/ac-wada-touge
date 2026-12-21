@@ -17,8 +17,11 @@ from .summit import (
     STELE_FACES,
     TOILET,
     Place,
+    beside,
     facing,
     frame,
+    rest,
+    roadward,
     slab,
     stone,
     world,
@@ -131,10 +134,6 @@ def shop(home):
     for k, name in enumerate("abcd"):
         made[f"tea_bay_{name}"] = [home.front(LEFT + 0.88 + 1.75 * k, FRONT - 0.015, 0.98, 1.62, 1.18)]
     made["tea_plank"] = [part(middle, FRONT - 0.22, 0.92, wide - 0.1, 0.42, 0.05)]
-    rng = np.random.default_rng(5)
-    for k, x in enumerate(np.linspace(LEFT + 0.5, RIGHT - 0.6, 18)):
-        size = rng.uniform((0.06, 0.06, 0.1), (0.2, 0.14, 0.24))
-        made.setdefault(("v_red", "v_cream", "paint_green", "paint_blue")[k * 7 % 4], []).append(part(x, FRONT - 0.18 - rng.uniform(0, 0.1), 0.97, *size))
     made["tea_gable"] = [quad([spot(x, y, z) for y, z in ((FRONT, EAVE), (BACK, EAVE), (ridge, RIDGE), (ridge, RIDGE))], uv=[(0, 1), (1, 1), (0.5, 0.3), (0.5, 0.3)]) for x in (RIGHT, LEFT)]
     run = (RIDGE - EAVE) / (ridge - FRONT)
     level, span = (EAVE + RIDGE) / 2 - 0.2 * run + 0.05, ridge - FRONT + 0.45
@@ -167,9 +166,6 @@ def porches(home):
     made["tea_tarp"] = [quad([spot(LEFT - 1.46, y, z) for y, z in ((2.2, 0.2), (3.3, 0.0), (3.4, 2.3), (1.6, 2.3))])]
     edge = LEFT - 1.5
     made["tea_warn"] = [home.front(edge, -0.11, 1.0, 0.5, 0.78)]
-    made["whiteboard"] = [home.front(edge - 0.95, -0.11, 1.05, 0.5, 0.38)]
-    made["steel"] = [part(edge - 0.95, -0.06, -0.2, 0.04, 0.03, 1.3)]
-    made["wire"] = [part(edge - 0.95, -0.09, 1.02, 0.56, 0.02, 0.44)]
     return made
 
 
@@ -180,12 +176,8 @@ def canopy(home):
         level = 2.16 + (y + 4.7) * 0.1
         iron += lattice(spot(-4.95, y, level), spot(4.95, y, level), 0.3)
     iron += [part(x, -2.5, 2.52, 0.06, 5.2, 0.1, 0.1) for x in np.linspace(-4.9, 4.9, 9)]
-    face, rest = slab(shifted(home.place, -1.0, home.f * 2.6), BOARD, 1.74, 0.07, home.f)
-    flags, poles = [], []
-    for x in (-5.1, 5.0):
-        flags += [home.front(x + 0.33, -5.1 - 0.012 * d, 0.72, 0.6, 1.8, d) for d in (1, -1)]
-        poles += [tube([spot(x, -5.1, 0), spot(x, -5.1, 2.66)], [0.018, 0.014], 8), part(x + 0.33, -5.1, 2.54, 0.7, 0.015, 0.015)]
-    return {"tea_iron": iron, "tea_sheet": [part(0, -2.45, 2.66, 10.2, 5.5, 0.025, 0.1)], "roofing": [part(0, -5.22, 2.36, 10.3, 0.06, 0.07)], "teasign": [face], "way_wood": [rest], "nobori": flags, "paint_white": poles}
+    face, rest = slab(shifted(home.place, -1.0, home.f * 4.69), BOARD, 1.62, 0.07, home.f)
+    return {"tea_iron": iron, "tea_sheet": [part(0, -2.45, 2.66, 10.2, 5.5, 0.025, 0.1)], "roofing": [part(0, -5.22, 2.36, 10.3, 0.06, 0.07)], "teasign": [face], "way_wood": [rest]}
 
 
 def teahouse(road, origin=ORIGIN):
@@ -288,6 +280,11 @@ def stand(road, at, look, origin):
     return foot, way, np.cross(UP, way)
 
 
+def grounded(road, at, look, origin):
+    foot, way, right = stand(road, at, look, origin)
+    return foot + UP * (rest(road, at) - frame(road)[3]), way, right
+
+
 def fingerpost(road, at, look, arms, plate, origin):
     foot, way, right = stand(road, at, look, origin)
     made = {"way_wood": [tube([foot + UP * 0.1, foot + UP * 1.98, foot + UP * 2.02, foot + UP * 2.03], [0.1, 0.1, 0.085, 0.01], 18)], "concrete": [tube([foot - UP * 0.5, foot + UP * 0.12], [0.103, 0.103], 14)]}
@@ -318,7 +315,7 @@ def big_board(road, at, look, name, wide, high, low, origin, post="wood", cap=No
 
 
 def natural_park(road, at, look, origin):
-    foot, way, right = stand(road, at, look, origin)
+    foot, way, right = grounded(road, at, look, origin)
     wide, low, high = 2.2, 1.15, 1.15
     logs = [tube([foot + right * x - UP * 0.5, foot + right * x + UP * 2.45], [0.12, 0.1], 10) for x in (-wide / 2 - 0.12, wide / 2 + 0.12)]
     logs += [box(foot + UP * (z - r), right, (wide + 0.6, r * 2, r * 2)) for z, r in ((low + high + 0.1, 0.07), (low - 0.1, 0.09))]
@@ -347,7 +344,7 @@ def hiking_map(road, origin=ORIGIN):
 
 
 def surroundings(road, origin=ORIGIN):
-    foot, way, right = stand(road, (-9.9, 13.2), (0.75, -0.9), origin)
+    foot, way, right = grounded(road, (-7.3, 14.3), (0.45, -0.9), origin)
     tip = foot + UP * 1.95 + way * 0.05
     corners = [tip + right * a * 0.36 + UP * b * 0.36 for a, b in ((0, -1), (1, 0), (0, 1), (-1, 0))]
     uv = [(0.5, 1), (1, 0.5), (0.5, 0), (0, 0.5)]
@@ -362,12 +359,13 @@ def surroundings(road, origin=ORIGIN):
     cuts = np.linspace(0, 1, 13)[:, None]
     bar = feet[0] * (1 - cuts) + feet[1] * cuts + UP * 0.66
     rods = [pipe(np.array([p, q]), 0.02, 7) for p, q in pairwise(bar)]
+    fee = beside(road, 19.4, 21.4, 0.95).mean(0)
     return collect(
         {"cone_red": cones, "paint_yellow": rods[::2], "wire": rods[1::2]},
         hiking_map(road, origin),
         fingerpost(road, (-4.3, 13.3), (0.25, -1.0), (("way_jinba", 1, 1.62, 0.35), ("way_traverse", -1, 1.3, 0.25)), "way_wada", origin),
-        big_board(road, (16.4, 0.5), (-0.2, -1.0), "parkfee", 2.0, 1.0, 0.95, origin, "wood", "v_eaves"),
-        natural_park(road, (31.2, 17.0), (-0.75, -1.0), origin),
+        big_board(road, fee, roadward(road, fee), "parkfee", 2.0, 1.0, 0.95, origin, "wood", "v_eaves"),
+        natural_park(road, (-11.0, 12.0), (0.74, -0.67), origin),
         big_board(road, (15.0, 18.0), (0.3, -1.0), "lotboard", 2.2, 1.05, 0.8, origin, "steel", None, 0.06),
         mark,
     )

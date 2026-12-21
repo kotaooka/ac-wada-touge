@@ -28,6 +28,11 @@ def seams(colour, count, seed, rust=0.0):
     return rusted(a, seed + 7, rust) if rust else a
 
 
+def zinc(colour, seed):
+    flake = np.kron(np.random.default_rng(seed).uniform(0.9, 1.08, (N // 8, N // 8)), np.ones((8, 8)))
+    return grain(seed, (N, N), colour, 3, 0.04) * flake[..., None] * grain(seed + 2, (N, N), (1, 1, 1), (60, 3), 0.05)
+
+
 def stripes(first, second, count, seed):
     band = (np.arange(N) * count // N % 2)[None, :, None]
     a = np.where(band, np.array(second, float), np.array(first, float)) * np.clip(grain(seed, (N, N), (1, 1, 1), (40, 6), 0.08), 0.75, 1.2)
@@ -117,6 +122,7 @@ def pictures(font):
         "v_tin_grey": seams((104, 108, 110), 8, 440, 0.15),
         "v_tin_white": ribs((146, 147, 142), 12, 442, 0.15),
         "v_tin_brown": ribs((88, 72, 56), 14, 444, 0.9),
+        "v_duct": zinc((150, 156, 158), 510),
         "v_tin_dark": seams((66, 68, 70), 8, 446),
         "v_tin_blue": seams((92, 120, 146), 8, 448),
         "v_tin_navy": seams((46, 68, 104), 8, 450),
@@ -128,7 +134,7 @@ def pictures(font):
         "v_panels": planks((168, 158, 124), 4, 462, wear=0.04),
         "v_sheet": grain(464, (N, N), (112, 120, 122), (40, 8), 0.06),
         "v_hole": grain(466, (64, 64), (20, 19, 18), 5, 0.1),
-        "v_redpave": grain(468, (N, N), (128, 84, 74), 2, 0.14),
+        "v_redpave": grain(468, (N, N), (88, 47, 42), 2, 0.14),
         "v_line": rusted(grain(470, (N, N), (164, 164, 157), 2, 0.12), 471, 0.2),
         "v_stone": boulders((142, 134, 116), 474),
         "v_stone_dark": boulders((64, 68, 54), 475),

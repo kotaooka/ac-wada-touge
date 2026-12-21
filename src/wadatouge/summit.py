@@ -4,6 +4,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
+from . import seat
 from .grid import ORIGIN
 from .landmarks import box, quad
 from .mesh import dense_edge, inside_polygon, to_track
@@ -24,10 +25,23 @@ YARDS = (
 )
 GATE_AT = 37.5
 GATE_WIDE, GATE_HIGH = 6.0, 5.0
+GATE_BOARD = GATE_WIDE / 2 + 2.4
+GATE_SHUT = 130.0
 MANHOLE = (-0.6, 1.4)
 TOILET = (18.8, -10.2)
 CHERRY = (15.0, -7.9)
-ARCHES = ((11.3, -8.3), (13.4, -10.6))
+ARCHES = ((10.9, -8.9), (13.8, -10.0))
+WAY = (
+    (14.13, -4.78, 0.0, 4.6), (13.3, -6.95, 0.0, 3.6), (12.35, -9.45, 0.04, 3.2), (11.6, -12.5, 0.1, 3.2), (11.5, -16.0, 0.3, 3.2), (11.3, -20.0, 0.7, 3.2), (11.0, -26.0, 1.4, 3.2),
+    (10.9, -32.0, 2.1, 3.2), (11.4, -38.0, 2.8, 3.2), (13.0, -44.0, 3.5, 3.2), (16.0, -49.0, 4.2, 3.2), (20.0, -52.5, 4.8, 3.2), (24.5, -54.0, 5.3, 3.2), (28.0, -54.5, 5.7, 3.2),
+)
+WAY_GATE, WAY_CUT, WAY_WIDE, WAY_DEEP = 2, 13, 5, 6
+WAY_LIFT = 0.1
+HOLLOW = (3.0, 12.0)
+WALL_GAP = (27.5, 31.5)
+BANK = (-12.0, 12.5)
+BANK_AT = 39.6
+BANK_HIGH = (1.2, 0.35)
 STAIRS = ((-1.6, 14.6, 0.4), (-1.7, 16.0, 0.75), (-1.9, 17.0, 1.35), (-2.1, 18.0, 2.1), (-2.3, 19.2, 2.7))
 EXIT = (9.0, -0.6)
 SPOTS = ((17.0, 4.2), (18.4, 7.4), (21.8, 4.0), (23.2, 7.6))
@@ -118,6 +132,171 @@ def rims(road):
     return [{"name": "gravel", "polygon": p, "z": None} for p in gravel(road)]
 
 
+def lane(step=0.5):
+    knots = np.asarray(WAY, float)
+    reach = np.r_[0, np.cumsum(np.hypot(*np.diff(knots[:, :2], axis=0).T))]
+    t = np.arange(0, reach[-1] + step / 2, step)
+    raw = np.stack([np.interp(t, reach, column) for column in knots.T], 1)
+    fine = gaussian_filter1d(raw[:, :3], 2, axis=0, mode="nearest")
+    fine -= (fine[0] - raw[0, :3]) * np.exp(-t / 2)[:, None]
+    way = np.gradient(fine[:, :2], axis=0)
+    way /= np.hypot(*way.T)[:, None]
+    return fine[:, :2], np.c_[-way[:, 1], way[:, 0]], fine[:, 2], raw[:, 3] / 2, [min(round(reach[k] / step), len(t) - 1) for k in (WAY_GATE, WAY_CUT, WAY_WIDE, WAY_DEEP)]
+
+
+def benches(road, left=3.0, right=2.2, lead=3, wide=4.6):
+    flat, side, rise, _, (gate, last, broad, deep) = lane()
+    level = frame(road)[3]
+    out = []
+    for a, b in pairwise([*range(deep, last, 8), last]):
+        k = np.arange(a, b + 1)
+        shape = np.vstack([flat[k] + side[k] * (wide + 1.0), (flat[k] - side[k] * (wide + 1.0))[::-1]])
+        out.append({"name": f"forest hollow {a}", "polygon": world(road, shape), "z": level + rise[b] + HOLLOW[0], "walled": True, "fill": 0.0, "blend": HOLLOW[1]})
+    for a, b in pairwise(range(gate, last + 1, 2)):
+        far = a >= broad
+        to_left, to_right = (wide, wide) if far else (left, right)
+        shape = [flat[a] + side[a] * to_left, flat[b] + side[b] * to_left, flat[b] - side[b] * to_right, flat[a] - side[a] * to_right]
+        pad = {"name": f"forest way {a}", "polygon": world(road, shape), "z": level + rise[min(a + lead, last)] + WAY_LIFT - 0.01, "walled": True, "fill": 0.0}
+        out.append({**pad, "blend": 4.5} if far else pad)
+    spot, across, side, high = gate_side(road)
+    board = spot + across * side * GATE_BOARD
+    back = np.array([-across[1], across[0]])
+    shape = [board + across * a * 1.7 + back * b for a, b in ((-1, -1.3), (1, -1.3), (1, 1.3), (-1, 1.3))]
+    out.append({"name": "gate board", "polygon": world(road, shape), "z": high + 0.03, "walled": True, "fill": 0.0})
+    return out
+
+
+def gate_side(road):
+    i = int(np.argmin(abs(road.s + GATE_AT)))
+    at, ahead, left, _ = frame(road)
+    way = road.centre[i] - road.centre[i + 2]
+    across = np.array([-way[1], way[0]]) / np.hypot(*way)
+    spot = np.array([(road.centre[i] - at) @ ahead, (road.centre[i] - at) @ left])
+    across = np.array([across @ ahead, across @ left])
+    side = -1 if across @ (np.array([20.0, 5.0]) - spot) > 0 else 1
+    return spot, across, side, float(road.heights[i].mean())
+
+
+def rest(road, at, lift=0.0):
+    here = world(road, at)
+    return float(np.ravel(seat.level(here[0], here[1], frame(road)[3]))[0]) + lift
+
+
+def split(points, tris, shape, reach, snap):
+    corner = points[:, :2][tris]
+    near = ((corner > shape.min(0) - reach) & (corner < shape.max(0) + reach)).all((1, 2))
+    used = np.unique(tris[near])
+    if not len(used):
+        return points, tris
+    rim = cKDTree(dense_edge(np.vstack([shape, shape[:1]]), 0.05))
+
+    def deep(spots):
+        return rim.query(spots)[0] * np.where(inside_polygon(spots, shape), -1, 1)
+
+    depth = np.zeros(len(points))
+    depth[used] = deep(points[used, :2])
+    depth[abs(depth) < snap] = 0.0
+    sign = np.sign(depth)[tris]
+    cut = near & (sign.max(1) > 0) & (sign.min(1) < 0)
+    if not cut.any():
+        return points, tris
+    ends = np.concatenate([tris[cut][:, [k, (k + 1) % 3]] for k in range(3)])
+    ends = np.unique(np.sort(ends[depth[ends[:, 0]] * depth[ends[:, 1]] < 0], axis=1), axis=0)
+    ends = np.where((depth[ends[:, 0]] < 0)[:, None], ends, ends[:, ::-1])
+    low, high = np.zeros(len(ends)), np.ones(len(ends))
+    for _ in range(10):
+        share = (low + high) / 2
+        out = deep(points[ends[:, 0], :2] * (1 - share[:, None]) + points[ends[:, 1], :2] * share[:, None]) > 0
+        low, high = np.where(out, low, share), np.where(out, share, high)
+    share = ((low + high) / 2)[:, None]
+    fresh = points[ends[:, 0]] * (1 - share) + points[ends[:, 1]] * share
+    joints = {(min(a, b), max(a, b)): len(points) + k for k, (a, b) in enumerate(ends.tolist())}
+    made = []
+    for tri, mark in zip(tris[cut].tolist(), sign[cut]):
+        k = next(k for k in range(3) if mark[k] != 0 and mark[k - 1] != mark[k] and mark[k - 2] != mark[k])
+        a, b, c = tri[k], tri[(k + 1) % 3], tri[(k + 2) % 3]
+        ab, ac = (x if s == 0 else joints[min(a, x), max(a, x)] for x, s in ((b, mark[(k + 1) % 3]), (c, mark[(k + 2) % 3])))
+        made += [t for t in ((a, ab, ac), (ab, b, c), (ab, c, ac)) if len(set(t)) == 3]
+    return np.vstack([points, fresh]), np.vstack([tris[~cut], made])
+
+
+def trimmed(road, points, tris, reach=1.0, snap=0.04):
+    points, tris = np.asarray(points, float), np.asarray(tris)
+    for shape in gravel(road):
+        points, tris = split(points, tris, shape, reach, snap)
+    return points, tris
+
+
+def clearings(road, half=2.0):
+    flat, side, *_ = lane()
+    way = np.vstack([flat + side * half, (flat - side * half)[::-1]])
+    apron = [(35.0, BANK[0] - 0.5), (BANK_AT, BANK[0] - 0.5), (BANK_AT, BANK[1] + 0.5), (35.0, BANK[1] + 0.5)]
+    return [{"polygon": world(road, way)}, {"polygon": world(road, apron)}]
+
+
+def roadward(road, at):
+    here = world(road, at)
+    out = road.centre[int(np.argmin(np.hypot(*(road.centre - here).T)))] - here
+    _, ahead, left, _ = frame(road)
+    return np.array([out @ ahead, out @ left]) / np.hypot(*out)
+
+
+def band(a, b, ua, ub, towards):
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    n, k = len(a), np.arange(len(a) - 1)
+    p = np.vstack([a, b])
+    t = np.concatenate([np.c_[k, k + 1, k + n + 1], np.c_[k, k + n + 1, k + n]])
+    towards = np.broadcast_to(np.asarray(towards, float), (n, 3))
+    face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    back = (face * towards[t[:, 0] % n]).sum(1) < 0
+    t[back] = t[back][:, ::-1]
+    normal = np.cross(np.gradient(a, axis=0), b - a)
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
+    normal *= np.where((normal * towards).sum(1, keepdims=True) < 0, -1, 1)
+    return p, np.vstack([ua, ub]), np.vstack([normal, normal]), t
+
+
+def toe(road, dem, rise=0.15, step=1.0):
+    y = np.arange(BANK[0], BANK[1] + step / 2, step)
+    if dem is None:
+        return np.c_[np.full(len(y), BANK_AT), y]
+    x = np.arange(35.0, 46.0, 0.25)
+    spots = world(road, np.stack(np.meshgrid(x, y), -1).reshape(-1, 2))
+    high = np.nan_to_num(dem.sample(spots[:, 0], spots[:, 1]).reshape(len(y), len(x)) - frame(road)[3], nan=0.0) >= rise
+    at = np.where(high.any(1), x[np.argmax(high, axis=1)], BANK_AT)
+    return np.c_[gaussian_filter1d(at, 1.5, mode="nearest"), y]
+
+
+def bank(road, origin=ORIGIN, dem=None):
+    line = toe(road, dem)
+    level = frame(road)[3]
+    along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+    high = BANK_HIGH[0] + (BANK_HIGH[1] - BANK_HIGH[0]) * np.clip((along / along[-1] - 0.55) / 0.45, 0, 1)
+    way = np.gradient(line, axis=0)
+    back = np.c_[way[:, 1], -way[:, 0]] / np.hypot(*way.T)[:, None]
+    back *= np.where(back[:, :1] < 0, -1, 1)
+
+    def ground(out):
+        if dem is None:
+            return high + out
+        spots = world(road, line + back * out)
+        return np.nan_to_num(dem.sample(spots[:, 0], spots[:, 1]) - level, nan=0.0)
+
+    def ring(out, up):
+        return to_track(np.c_[world(road, line + back * out), level + up], origin)
+
+    foot, lip, rear = ring(0.0, np.full(len(line), -0.5)), ring(0.25, high), ring(0.55, high)
+    slope = ring(1.1, np.maximum(ground(1.1) - 0.25, high))
+    out = lip - rear
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    u = along[:, None]
+    face = band(foot, lip, np.c_[u, np.full(len(u), 0.5)] / 3, np.c_[u, -high] / 3, out)
+    ends = [quad([foot[k], lip[k], rear[k], rear[k] - [0.0, high[k] + 0.5, 0.0]]) for k in (0, -1)]
+    cap = band(lip, rear, np.c_[u, np.zeros(len(u))], np.c_[u, np.full(len(u), 0.3)], [0.0, 1.0, 0.0])
+    soil = band(rear, slope, np.c_[u, np.full(len(u), 0.55)] / 2.5, np.c_[u, np.full(len(u), 1.1)] / 2.5, [0.0, 1.0, 0.0])
+    return {"v_kenchi_moss": join([face, *ends]), "concrete": cap, "litter": soil}
+
+
 def cherry(road):
     return np.r_[world(road, CHERRY), 9.0]
 
@@ -149,7 +328,8 @@ def forest(road, dem, seed=31, spacing=3.4):
     spots = world(road, g + rng.uniform(-1.2, 1.2, g.shape))
     reach, _ = cKDTree(road.centre).query(spots)
     unknown = np.isnan(dem.sample(*spots.T))
-    good = unknown & (reach > 5.5) & (reach < 39) & ~covered(spots, pads(road), 2.5)
+    along = cKDTree(world(road, lane()[0])).query(spots)[0]
+    good = unknown & (reach > 5.5) & ((reach < 39) | (along < 26)) & ~covered(spots, pads(road), 2.5)
     return np.c_[spots[good], np.where(rng.random(good.sum()) < 0.2, rng.uniform(7, 11, good.sum()), rng.uniform(17, 25, good.sum()))]
 
 
@@ -246,24 +426,25 @@ def beside(road, near, far, gap):
     return np.c_[edge @ ahead, edge @ left]
 
 
-def kerbs(road, origin=ORIGIN):
-    low, wall = beside(road, 0.0, 9.0, 0.25), beside(road, 17.5, 35.5, 0.45)
+def kerbs(road, origin=ORIGIN, dem=None):
+    low, walls = beside(road, 0.0, 9.0, 0.25), [beside(road, 17.5, WALL_GAP[0], 0.45), beside(road, WALL_GAP[1], 35.5, 0.45)]
     near = [run(road, a, b, origin, 0.13, 0.18) for a, b in pairwise(low)]
-    near += [run(road, a, b, origin, 0.38, 0.32) for a, b in pairwise(wall)]
+    near += [run(road, a, b, origin, 0.38, 0.32) for wall in walls for a, b in pairwise(wall)]
     posts = []
-    green = [Place(road, p, (1, 0), origin).box(0, 0, 0, 0.13, 0.13, 0.95) for p in wall[::2]]
+    ends = [walls[0][0], walls[0][-1] + (walls[1][0] - walls[0][-1]) * 0.04, walls[1][0] - (walls[1][0] - walls[0][-1]) * 0.04]
+    green = [Place(road, p, (1, 0), origin, rest(road, p)).box(0, 0, -0.3, 0.13, 0.13, 1.25) for p in ends]
     post = Place(road, (-1.4, 4.6), (1, 0), origin)
     posts.append(tube([post.at(0, 0, 0.2), post.at(-0.12, 0, 1.35)], [0.07, 0.07], 10))
     foot = stone(post.at(0, 0, 0.08), (0.75, 0.5, 0.65), 33, 0.7, 0.06)
-    corner = np.asarray(LOT[0], float) + (0.3, 0.1)
-    back = [run(road, corner, corner + (0.9, 9.2), origin, 1.5, 0.5, scale=3.0)]
-    cones = [cone(Place(road, p, (1, 0), origin)) for p in ((17.2, -0.2), (12.4, 7.6))]
-    row = [Place(road, p, (1, 0), origin) for p in ((11.4, 10.6), (11.3, 9.0), (11.2, 7.4), (11.4, 5.8), (11.6, 4.3))]
+    back = bank(road, origin, dem)
+    gap = [walls[0][-1] + (walls[1][0] - walls[0][-1]) * share + roadward(road, walls[0][-1]) * 0.1 for share in (0.16, 0.84)]
+    cones = [cone(Place(road, p, (1, 0), origin, rest(road, p, 0.01))) for p in ((17.2, -0.2), (12.4, 7.6), *gap)]
+    row = [Place(road, p, (1, 0), origin, rest(road, p, 0.01)) for p in ((11.4, 10.6), (11.3, 9.0), (11.2, 7.4), (11.4, 5.8), (11.6, 4.3))]
     cones += [cone(p) for p in row]
     bars = [spar([row[k].at(0, 0, 0.62) for k in pair], 0.015, 8) for pair in ((1, 2), (3, 4))]
     stand, tip = Place(road, (2.5, 4.3), (1, 0), origin), Place(road, (8.3, 3.0), (1, 0), origin)
     pipes = [tube([stand.at(0, 0, -0.4), stand.at(0, 0, 1.75)], [0.04, 0.04], 10), spar([stand.at(-0.2, 0, 1.02), tip.at(0, 0, 1.05)], 0.03, 10), tube([tip.at(0, 0, -0.4), tip.at(0, 0, 1.1)], [0.04, 0.04], 10)]
-    return {"steel": join(pipes), "wire": join(bars), "concrete": join(near), "paint_green": join(green), "v_tin_brown": join(posts), "cobble": foot, "masonry": join(back), "orange": join(cones)}
+    return {"steel": join(pipes), "wire": join(bars), "concrete": join([*near, back["concrete"]]), "paint_green": join(green), "v_tin_brown": join(posts), "cobble": foot, "v_kenchi_moss": back["v_kenchi_moss"], "litter": back["litter"], "orange": join(cones)}
 
 
 def cone(spot):
@@ -305,7 +486,7 @@ def pass_gate(road, origin=ORIGIN):
         steel += [spot.box(x, 0, 0.12, 0.05, 0.05, 1.08) for x in (inner, outer)]
         steel += [spot.box(x, 0, 0.15, 0.018, 0.018, 1.0) for x in np.arange(mid - wide / 2 + 0.13, mid + wide / 2 - 0.05, 0.13)]
         steel.append(tube([spot.at(side * half, 0, 2.5), spot.at(inner, 0, 1.22)], [0.008, 0.008], 5))
-    x0 = half + 2.4
+    x0 = GATE_BOARD
     side = -1 if (spot.at(1, 0) - spot.at(0, 0)) @ (to_track(np.r_[world(road, (20.0, 5.0)), 0.0][None], origin)[0] - spot.foot) > 0 else 1
     steel += [tube([spot.at(side * (x0 + d), 0, -0.6), spot.at(side * (x0 + d), 0, 2.6)], [0.03, 0.03], 8) for d in (-0.4, 0.4)]
     steel += [tube([spot.at(-side * (half + 1.0 + d), 0, -0.6), spot.at(-side * (half + 1.0 + d), 0, 2.2)], [0.025, 0.025], 8) for d in (-0.3, 0.3)]

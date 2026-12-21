@@ -67,3 +67,25 @@ def test_every_written_part_is_known():
     rows = [r for r in landmarks.load("data/landmarks.csv") if r["kind"] == "trailside"]
     assert rows and {r["style"].partition("/")[0] for r in rows} <= known
     assert "trailside" in landmarks.KINDS and "trailside" not in street.PARTS
+
+
+def test_a_grate_can_slant_the_other_way_and_sit_on_the_paving(road):
+    made = trailside.skew_grate(road, 60, -1.5, 0.3, 1.0, origin=ZERO)
+    sound(made)
+    p = made["grate"][0]
+    flat = np.c_[p[:, 0], -p[:, 2]]
+    i = cKDTree(road.centre).query(flat)[1]
+    across = ((flat - road.centre[i]) * (road.left[i] - road.right[i])).sum(1)
+    assert road.s[i][across.argmax()] < road.s[i][across.argmin()]
+    assert np.allclose(p[:, 1] - trailside.paved_height(road, 60, flat), 0.012, atol=1e-6)
+    assert abs(p[:, 1] - road.heights[i].mean(1)).max() < 0.2
+
+
+def test_a_screen_takes_its_posts_and_bars_and_a_weir_is_overgrown(road):
+    plain = trailside.screen(road, 100, "left", origin=ZERO)
+    tall = trailside.screen(road, 100, "left", 1.0, 1.6, 2.4, 3, 4, origin=ZERO)
+    assert len(plain["steel"][0]) == 9 * 24 and len(tall["steel"][0]) == 7 * 24
+    made = trailside.weir(road, 110, "left", origin=ZERO)
+    assert {"weirface", "leaf_dark", "oak_bark"} <= set(made)
+    leaves = made["leaf_dark"][0]
+    assert not inside_road(road, np.c_[leaves[:, 0], -leaves[:, 2]]).any()

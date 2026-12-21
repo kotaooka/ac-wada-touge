@@ -15,6 +15,14 @@ TILE = 3.1
 STEP = 0.5
 TRACK = 9.8
 PROUD = 0.01
+DEEP = 0.6
+RAMP = 7.0
+STEEP = 0.25
+FALL = 0.04
+MEET = 0.6
+JOIN = 2.5
+BLEND = 0.6
+SKIN = 0.03
 LOOKS = {"asphalt": ("lane", "ROAD", 0.0), "gravel": ("gravel", "ROAD", 0.0), "grassy": ("grasstrack", "SHOULDER", -0.05)}
 ACROSS = np.array([-1.0, -0.98, -0.5, 0.0, 0.5, 0.98, 1.0])
 
@@ -28,6 +36,9 @@ def load(path):
         row["points"] = np.array([k[:2] for k in knots])
         if len(knots[0]) > 2:
             row["widths"] = np.array([k[2] for k in knots])
+        row["style"], _, flag = (row.get("style") or "asphalt").partition("+")
+        row["graded"] = flag == "graded"
+        row["flush"] = flag == "flush"
     return rows
 
 
@@ -82,16 +93,85 @@ def opposite(road, row, spots):
     return beside & (shift * side < 0)
 
 
-def carve(rows, points, road=None):
+def crossfall(z, cols, half):
+    inner = abs(cols) <= 0.5
+    level = gaussian_filter1d(np.median(z[:, inner], axis=1), 3, mode="nearest")
+    tilt = gaussian_filter1d(np.polyfit(cols[inner], z[:, inner].T, 1)[0], 3, mode="nearest")
+    return level, np.clip(tilt, -FALL * half, FALL * half)
+
+
+def joined(road, spots, z):
+    spots = np.asarray(spots, float).reshape(-1, 2)
+    shift, beside, half = across(road, spots)
+    i = cKDTree(road.centre).query(spots)[1]
+    rim = np.where(shift > 0, road.heights[i, -1], road.heights[i, 0])
+    f = np.clip((abs(shift) - half) / JOIN, 0, 1)
+    return np.where(beside, rim + (np.ravel(z) - rim) * f * f * (3 - 2 * f), np.ravel(z)).reshape(np.shape(z))
+
+
+def lane(dem, row):
+    line, cols = middle(row), columns(row)
+    half, out = halves(row, line), left_normal(line)
+    flat = line[:, None] + out[:, None] * cols[None, :, None] * half[:, None, None]
+    return line, out, half, *crossfall(dem.sample(flat[..., 0], flat[..., 1]), cols, half)
+
+
+def meet(row, points, dem, road=None):
     out = np.array(points, float)
-    low = np.zeros(len(out), bool)
+    line, left, half, level, tilt = lane(dem, row)
+    gap, k = cKDTree(line).query(out[:, :2])
+    side = ((out[:, :2] - line[k]) * left[k]).sum(1)
+    past = np.sqrt(np.maximum(gap**2 - side**2, 0.0))
+    beyond = np.where(abs(side) > half[k], np.hypot(abs(side) - half[k], past), np.maximum(abs(side) - half[k], past))
+    near = np.isfinite(level[k]) & (beyond < MEET + BLEND)
+    if road is not None and near.any():
+        near[near] = ~opposite(road, row, out[near])
+    top = level[k] + tilt[k] * np.clip(side / half[k], -1, 1)
+    if road is not None:
+        top = joined(road, out[:, :2], top)
+    share = np.clip(1 - (beyond - MEET) / BLEND, 0, 1)
+    out[near, 2] = (out[:, 2] * (1 - share) + (top - SKIN) * share)[near]
+    return out
+
+
+def carve(rows, points, road=None, dem=None):
+    out = np.array(points, float)
+    low = np.zeros(len(out))
     for row in rows:
+        if row.get("flush") and dem is not None:
+            out = meet(row, out, dem, road)
+            continue
         under = covered([row], out, 0.2)
         if road is not None and under.any():
             under[under] = ~opposite(road, row, out[under])
-        low |= under
-    out[low, 2] -= HIDE
+        deep = np.full(int(under.sum()), HIDE)
+        if row.get("graded"):
+            deep[:] = DEEP
+            if road is not None and under.any():
+                shift, beside, half = across(road, out[under])
+                deep += np.where(beside, DEEP * fade(abs(shift) - half), 0.0)
+        low[under] = np.maximum(low[under], deep)
+    out[:, 2] -= low
     return out
+
+
+def fade(beyond):
+    f = np.clip(1 - np.asarray(beyond, float) / RAMP, 0, 1)
+    return f * f * (3 - 2 * f)
+
+
+def graded(road, dem, flat, z, cols, sigma=4.0):
+    tilt, level = (gaussian_filter1d(f, sigma, mode="nearest") for f in np.polyfit(cols[1:-1], z[:, 1:-1].T, 1))
+    out = level[:, None] + tilt[:, None] * cols[None]
+    spots = flat.reshape(-1, 2)
+    shift, beside, half = across(road, spots)
+    i = cKDTree(road.centre).query(spots)[1]
+    left = shift > 0
+    edge = np.where(left[:, None], road.left[i], road.right[i])
+    rim = np.where(left, road.heights[i, -1], road.heights[i, 0])
+    over, beyond = levelled(dem, edge) - rim, np.maximum(abs(shift) - half, 0.0)
+    out = out - (np.where(beside & np.isfinite(over), over, 0.0) * fade(beyond)).reshape(out.shape)
+    return np.minimum(out, np.where(beside, rim + STEEP * beyond + 1.5 * np.maximum(beyond - 1.5, 0.0), np.inf).reshape(out.shape))
 
 
 def rim(road):
@@ -129,9 +209,15 @@ def ribbon(road, dem, row, origin=ORIGIN):
         raise ValueError(f"no elevation data under {row['name']}")
     ground = z
     style = row.get("style", "asphalt")
-    smooth = levelled(dem, flat) if "widths" in row else gaussian_filter1d(gaussian_filter1d(z, 3, axis=0, mode="nearest"), 0.7, axis=1, mode="nearest")
+    if row.get("graded"):
+        smooth = graded(road, dem, flat, z, across)
+    elif row.get("flush"):
+        level, tilt = crossfall(z, across, halves(row, line))
+        smooth = joined(road, flat, level[:, None] + tilt[:, None] * across[None])
+    else:
+        smooth = levelled(dem, flat) if "widths" in row else gaussian_filter1d(gaussian_filter1d(z, 3, axis=0, mode="nearest"), 0.7, axis=1, mode="nearest")
     z = smooth + LIFT + LOOKS[style][2]
-    z[:, [0, -1]] -= 0.5
+    z[:, [0, -1]] -= 2 * DEEP if row.get("graded") else 0.5
     flat, z, hidden = mouth(road, row, flat, z)
     q = flat.reshape(-1, 2)
     z = np.where(hidden, ground - HIDE, z)
@@ -147,6 +233,14 @@ def ribbon(road, dem, row, origin=ORIGIN):
     return p, uv, np.tile([0.0, 1.0, 0.0], (len(p), 1)), t
 
 
-def meshes(road, dem, rows):
-    return [Mesh(f"1{LOOKS[row['style']][1]}_SIDE_{n:02d}", *part[:2], part[3], LOOKS[row["style"]][0], normal=part[2])
-            for n, row in enumerate(rows) for part in [ribbon(road, dem, row)]]
+def meshes(road, dem, rows, origin=ORIGIN):
+    outer, inner = [], []
+    for n, row in enumerate(rows):
+        p, uv, normal, t = ribbon(road, dem, row, origin)
+        look, key, _ = LOOKS[row["style"]]
+        flat = np.c_[p[:, 0] + origin[0], origin[1] - p[:, 2]]
+        on = (inside_road(road, flat)[t].sum(1) > 1) | inside_road(road, flat[t].mean(1))
+        outer.append(Mesh(f"1{key}_SIDE_{n:02d}", p, uv, t[~on], look, normal=normal))
+        if on.any():
+            inner.append(Mesh(f"SIDEMOUTH_{n:02d}", p, uv, t[on], look, normal=normal))
+    return outer + inner

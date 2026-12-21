@@ -282,3 +282,22 @@ def curve_mirror(foot, facing, centre=2.35, radius=0.4, reach=0.25, tilt=0.14):
     made["orange"] = join([post, made["orange"]])
     made["steel"] = mirror_mount(foot + UP * centre, unit(facing), head - axis * 0.112, 0.0445)
     return made
+
+
+def double_mirror(foot, facing, centre=2.35, radius=0.4, apart=0.5, reach=0.2, splay=0.32, tilt=0.14):
+    look, side, _ = frame(facing)
+    top = foot + UP * centre
+    orange, glass, steel = [mirror_post(foot, centre + 0.3)], [], []
+    for sign in (-1, 1):
+        axis = unit(look + side * sign * splay - UP * tilt)
+        head = top + side * sign * apart + look * reach
+        made = mirror_head(head, axis, radius)
+        orange.append(made["orange"])
+        glass.append(made["mirror"])
+        apex = head - axis * 0.112
+        root = top + side * sign * apart
+        steel.append(rod(root, apex, 0.024, 10))
+        steel.append(lathe(apex - axis * 0.012, axis, [0.06, 0.06], [0.0, 0.032], 10))
+    steel.append(rod(top - side * (apart + 0.03), top + side * (apart + 0.03), 0.024, 10))
+    steel += [lathe(top + UP * z, UP, [0.0445, 0.0515, 0.0515, 0.0445], [-0.02, -0.02, 0.02, 0.02], 12) for z in (-0.06, 0.06)]
+    return {"orange": join(orange), "mirror": join(glass), "steel": join(steel)}

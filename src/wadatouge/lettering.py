@@ -85,6 +85,24 @@ def write(draw, font, text, at, high, ink, pen="road", anchor="mm", wide=None, g
         x += wide_ + gap * high
 
 
+TURNED = "ー〜～…─"
+
+
+def upright(draw, font, letter, at, high, ink, pen="road", wide=None):
+    if letter not in TURNED:
+        write(draw, font, letter, at, high, ink, pen, "mm", wide)
+        return
+    face = load(str(font), pen, int(high))
+    letter = spell(face, letter)
+    if wide:
+        high = min(high, high * wide / draw.textlength(letter, font=face))
+        face = load(str(font), pen, int(high))
+    side = int(high * 2)
+    stamp = Image.new("L", (side, side), 0)
+    ImageDraw.Draw(stamp).text((side / 2, side / 2), letter, font=face, fill=255, anchor="mm", stroke_width=stroke(font, pen, high), stroke_fill=255)
+    draw.bitmap((int(at[0] - side / 2), int(at[1] - side / 2)), stamp.transpose(Image.Transpose.TRANSPOSE), fill=ink)
+
+
 def painted(image, font, text, area, ink, pen="maru_m", seed=0, down=False, shake=0.05, fill=0.86, thin=0.0, squeeze=1.0):
     rng = np.random.default_rng(seed)
     x0, y0, x1, y1 = area
@@ -99,6 +117,8 @@ def painted(image, font, text, area, ink, pen="maru_m", seed=0, down=False, shak
         side = int(high * 3.2)
         stamp = Image.new("L", (side, side), 0)
         ImageDraw.Draw(stamp).text((side / 2, side / 2), letter, font=face, fill=255, anchor="mm", stroke_width=bold, stroke_fill=255)
+        if down and letter in TURNED:
+            stamp = stamp.transpose(Image.Transpose.TRANSPOSE)
         grow = 1 + rng.uniform(-shake, shake)
         size = (max(int(side / 2 * grow * squeeze), 1), max(int(side / 2 * grow), 1))
         stamp = stamp.resize(size, Image.Resampling.LANCZOS).rotate(rng.uniform(-shake, shake) * 70, resample=Image.Resampling.BICUBIC)

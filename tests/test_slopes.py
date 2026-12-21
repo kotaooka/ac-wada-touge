@@ -96,3 +96,47 @@ def test_a_sheet_with_a_sharp_shelf_is_turned_one_way_throughout():
     p, _, _, t = slopes.grid_mesh(points, np.zeros((6, 5, 2)), np.array([0.0, 0.3, -1.0]))
     face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
     assert (face @ np.array([0.0, 0.3, -1.0]) > 0).all()
+
+
+def test_a_slope_skin_starts_behind_a_pull_off():
+    road, dem = straight_road(), Bank()
+    wall = {"kind": "wall", "start": 10.0, "end": 50.0, "side": "left", "style": "net", "size": ""}
+    bay = {"kind": "pulloff", "start": 20.0, "end": 40.0, "side": "left", "style": "dirt", "size": "2.0"}
+    plain = slopes.cover(road, dem, wall, [wall])
+    made = slopes.cover(road, dem, wall, [wall, bay])
+    front = slopes.REACH[0] + slopes.STEP * made["first"]
+    middle, outside = slice(30, 44), slice(4, 12)
+    assert front[middle].min() > 1.9 and front[middle].max() < 2.6
+    assert np.allclose(made["first"][outside], plain["first"][outside], atol=0.5)
+    other = {**bay, "side": "right"}
+    assert np.allclose(slopes.cover(road, dem, wall, [wall, other])["first"], plain["first"])
+
+
+def test_a_taper_row_brings_the_top_of_a_wall_down_to_nothing_in_a_straight_line():
+    road, dem = straight_road(), Bank()
+    wall = {"kind": "wall", "start": 10.0, "end": 50.0, "side": "left", "style": "masonry", "size": ""}
+    taper = {"kind": "taper", "start": 10.0, "end": 20.0, "side": "left", "style": "", "size": ""}
+    plain = slopes.cover(road, dem, wall, [wall])
+    made = slopes.cover(road, dem, wall, [wall, taper])
+    assert made["top"][0] < 0.01 and made["runs"][0][0] == 0
+    assert np.allclose(np.diff(made["top"][:21]), np.diff(made["top"][:21]).mean(), atol=1e-6)
+    assert np.allclose(made["top"][20:], plain["top"][20:])
+    assert np.allclose(slopes.cover(road, dem, wall, [wall, {**taper, "side": "right"}])["top"], plain["top"])
+    part = slopes.layout(road, dem, wall, [wall, taper])[0]
+    assert part["h"][0, -1] < 0.05 and abs(part["h"][20, -1] - plain["top"][20]) < 0.01
+    down = slopes.cover(road, dem, wall, [wall, {**taper, "start": 40.0, "end": 50.0, "style": "down"}])
+    assert down["top"][-1] < 0.01 and np.allclose(down["top"][:60], plain["top"][:60])
+
+
+def test_a_taper_row_with_a_slope_lays_the_ground_above_the_low_end_back_as_a_bank():
+    road, dem = straight_road(), Bank()
+    wall = {"kind": "wall", "start": 10.0, "end": 50.0, "side": "left", "style": "masonry", "size": ""}
+    taper = {"kind": "taper", "start": 10.0, "end": 20.0, "side": "left", "style": "", "size": "1"}
+    x, y = np.meshgrid(np.arange(5, 55, 0.5), np.arange(2.2, 9.0, 0.25))
+    ground = np.c_[x.ravel(), y.ravel(), dem.sample(x.ravel(), y.ravel())]
+    sunk = slopes.sink(road, dem, [wall, taper], ground)
+    plain = slopes.sink(road, dem, [wall, {**taper, "size": ""}], ground)
+    near = (abs(ground[:, 0] - 12.0) < 1.0) & (ground[:, 1] > 4.0) & (ground[:, 1] < 5.0)
+    assert (sunk[near, 2] < plain[near, 2] - 0.3).all()
+    assert (np.diff(sunk[near & (ground[:, 0] == 12.0), 2]) > 0.2).all()
+    assert np.allclose(sunk[ground[:, 0] > 25], plain[ground[:, 0] > 25])

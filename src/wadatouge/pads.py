@@ -1,6 +1,6 @@
 import numpy as np
 
-from . import roadworks, sideroad, street, village
+from . import roadworks, sideroad, street, summit, village
 from .mesh import inside_polygon
 from .roadside import outward
 
@@ -36,7 +36,8 @@ def prints(road, rows, dem, land=None):
 
 
 def cuts(road, rows, dem):
-    return [p for p in prints(road, rows, dem) if p["walled"]]
+    fronts = street.wall_fronts(road, rows)
+    return [{**p, "keep": fronts} for p in prints(road, rows, dem) if p["walled"]] + summit.benches(road)
 
 
 def kept(sides):

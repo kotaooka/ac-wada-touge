@@ -1,16 +1,21 @@
 import numpy as np
 
+from . import hardware, village
 from .landmarks import box, quad
 from .mesh import inside_road
 from .scenery import join, tube
 from .seat import rested as laid
 from .street import pipe
-from .village import UP, Ground, building, collect, draped, flat, look, wall
+from .village import UNSEEN, UP, Ground, building, collect, draped, flat, look, wall
 
 BRIDGE = (((61.6, 59.65), (67.6, 56.95)), ((60.4, 55.45), (66.4, 52.85)))
 HEDGE_WALL = (((88.2, 48.9), (90.6, 49.7), (93.2, 51.1)), 1.1), (((93.2, 51.1), (96.2, 52.9), (98.6, 54.4)), 1.7)
 BROWN_WALL = ((79.0, 45.6), (80.8, 45.75), (84.3, 47.25), (87.9, 48.75))
+LANE_ENDS = (("3528", (45.5, 2.6), 41.3, 18.0), ("3486", (23.5, 22.5), 105.0, 12.0))
+ROAD_END = (3598.5, 130.0)
 TERRACE = {"a": (102.1, 56.6), "b": (106.1, 59.2)}
+APRON_RAIL = ((34.2, 63.95), (37.1, 65.3))
+APRON_CAN = (33.7, 63.85)
 
 
 def facing(foot, degrees):
@@ -81,24 +86,26 @@ def speed_sign(ground, x, y, degrees):
     return {k: join(v) for k, v in made.items()}
 
 
+STRIP = [(0.5 - 0.0716, 1), (0.5 + 0.0716, 1), (0.5 + 0.0716, 0.5), (0.5 - 0.0716, 0.5)]
+
+
 def waypost(ground, x, y, degrees):
     foot, way, right = facing(ground.put([(x, y)])[0], degrees)
-    made = {"v_newwood": [box(foot - UP * 0.3, right, (0.15, 2.0, 0.15))], "v_way": [], "v_eaves": [], "v_paper": []}
-    for sign, high, part in ((-1, 1.2, (0.0, 0.25)), (1, 1.5, (0.25, 0.5))):
-        centre = foot + right * sign * 0.37
-        c = [centre + right * x * 0.3 + way * 0.04 + UP * (high + y) for x, y in ((-1, 0), (1, 0), (1, 0.22), (-1, 0.22))]
+    made = {"v_newwood": [box(foot - UP * 0.3, right, (0.15, 2.0, 0.15))], "v_way": [], "v_eaves": []}
+    for face, along, high, part in ((way, -right, 1.2, (0.0, 0.25)), (right, -way, 1.5, (0.25, 0.5))):
+        centre = foot + along * 0.37
+        c = [centre + along * x * 0.3 + face * 0.1 + UP * (high + y) for x, y in ((1, 0), (-1, 0), (-1, 0.22), (1, 0.22))]
         uv = [(0, part[1]), (1, part[1]), (1, part[0]), (0, part[0])]
         front = quad(c, uv=uv, double=False)
-        if front[2][0] @ way < 0:
+        if front[2][0] @ face < 0:
             front = quad([c[k] for k in (1, 0, 3, 2)], uv=uv, double=False)
         made["v_way"].append(front)
-        made["v_eaves"].append(box(centre + UP * high, right, (0.6, 0.22, 0.03)))
+        made["v_eaves"].append(box(centre + face * 0.075 + UP * high, along, (0.6, 0.22, 0.03)))
     low = [foot + way * 0.08 + right * x * 0.045 + UP * y for x, y in ((-1, 0.3), (1, 0.3), (1, 0.85), (-1, 0.85))]
-    front = quad(low, uv=[(0, 1), (1, 1), (1, 0.5), (0, 0.5)], double=False)
+    front = quad(low, uv=STRIP, double=False)
     if front[2][0] @ way < 0:
-        front = quad([low[k] for k in (1, 0, 3, 2)], uv=[(0, 1), (1, 1), (1, 0.5), (0, 0.5)], double=False)
+        front = quad([low[k] for k in (1, 0, 3, 2)], uv=STRIP, double=False)
     made["v_way"].append(front)
-    made.pop("v_paper")
     return {k: join(v) for k, v in made.items()}
 
 
@@ -108,7 +115,7 @@ def banner(ground, x, y, degrees, name, wide=0.5, high=1.7, low=0.55):
     swing = [0.0, 0.05, 0.02, 0.07, 0.04]
     rows = np.linspace(low, low + high, 5)
     made = {name: [], "paint_green": [tube([edge, edge + UP * (low + high + 0.12)], [0.014, 0.012], 8)], "paint_white": [pipe(np.array([edge + UP * (low + high + 0.04), edge + right * (wide + 0.1) + UP * (low + high + 0.04)]), 0.009, 5)],
-            "v_base": [tube([foot - right * 0.2, foot - right * 0.2 + UP * 0.07, foot - right * 0.2 + UP * 0.1], [0.2, 0.19, 0.06], 14)]}
+            "v_base": [tube([edge, edge + UP * 0.07, edge + UP * 0.1], [0.2, 0.19, 0.06], 14)]}
     for k in range(4):
         c = [foot + right * e * wide / 2 + way * (swing[k + j] * (0.4 if e < 0 else 1)) + UP * rows[k + j] for e, j in ((-1, 0), (1, 0), (1, 1), (-1, 1))]
         v = [1 - (rows[k + j] - low) / high for j in (0, 0, 1, 1)]
@@ -227,14 +234,13 @@ def shelter_inside(ground):
     inside = np.degrees(np.arctan2(*back[::-1]))
     table, red, green = middle + back * 2.5, middle + back * 1.7 - way * 1.15, middle + back * 2.2 + way * 1.2
     made = [long_table(ground, *table, turn, 3.7, 0.8, "v_plyold"), seat(ground, *red, turn, 1.5, "v_red", "v_bench_red", "v_red"), seat(ground, *green, turn + 180, 1.7, "v_plyold", "paint_green")]
-    post = b + back * 0.3 - way * 0.2
-    foot, way3, right = facing(ground.put([post])[0], inside + 180)
-    made.append(card(foot + way3 * 0.09, way3, right, "v_phone", 0.32, 1.3, 0.55))
     from .village import HOUSES
     braces, deep = [], HOUSES["shelter"]["deep"] - 0.3
     a, b = np.array(HOUSES["shelter"]["a"]), np.array(HOUSES["shelter"]["b"])
     way = (b - a) / np.hypot(*(b - a))
     back = np.array([-way[1], way[0]])
+    foot, way3, right = facing(ground.put([b + back * 0.3 - way * 0.2])[0], inside + 180)
+    made.append(card(foot + way3 * 0.1, way3, right, "v_phone", 0.32, 1.3, 0.55))
     for p, q in (((b + back * 0.4 - way * 0.2), (b + back * 1.7 - way * 0.2)), ((b + back * (deep - 0.1) - way * 0.2), (b + back * (deep - 1.4) - way * 0.2)), ((a + back * deep + way * 0.3), (a + back * deep + way * 1.8))):
         f, g = ground.put([p, q])
         braces.append(pipe(np.array([f + UP * 0.3, g + UP * 2.4]), 0.05, 4))
@@ -251,10 +257,21 @@ def shed_front(ground):
     foot = ground.put([a + way * 0.2 + back * shape["deep"] / 2])[0]
     out, across = -flat(way), flat(back)
     post = ground.put([a - way * 0.3 + back * 0.2])[0]
-    tyre = ground.put([a + way * 0.5 - back * 0.5])[0]
+    tyre = ground.put([a + way * 0.7 - back * 0.27])[0]
     ring = np.linspace(-np.pi / 8, 2 * np.pi + np.pi / 8, 19)
-    hoop = np.array([tyre + UP * 0.1 + np.array([np.cos(t), 0, np.sin(t)]) * 0.25 for t in ring])
-    return {"v_shutter_black": box(foot + UP * 2.35 + out * 0.2, across, (3.1, 0.42, 0.3)), "paint_yellow": tube([post - UP * 0.2, post + UP * 1.15], [0.05, 0.05], 12), **rested(ground, {"wire": pipe(hoop, 0.1, 8)})}
+    hoop = np.array([tyre + UP * 0.085 + np.array([np.cos(t), 0, np.sin(t)]) * 0.19 for t in ring])
+    made = {"v_shutter_black": box(foot + UP * 2.35 + out * 0.2, across, (3.1, 0.42, 0.3)), "paint_yellow": tube([post - UP * 0.2, post + UP * 1.15], [0.05, 0.05], 12), **rested(ground, {"wire": pipe(hoop, 0.085, 8)}, search=0.0)}
+    ends = np.array(APRON_RAIL)
+    line = ground.put(np.linspace(ends[0], ends[1], 9))
+    line[:, 1] = line[:, 1].max()
+    inward = np.array([ends[1, 1] - ends[0, 1], ends[0, 0] - ends[1, 0]])
+    side = hardware.rail(line, np.tile(flat(inward / np.hypot(*inward)), (len(line), 1)))
+    made["rail"] = join(side["rail"] + side["rail_post"])
+    can = ground.put([APRON_CAN])[0]
+    top = can + UP * 0.78 + flat(way) * 0.1
+    made["paint_green"] = tube([can - UP * 0.1, top], [0.085, 0.085], 14)
+    made["paint_white"] = tube([top, top + UP * 0.05, top + UP * 0.07], [0.09, 0.09, 0.01], 14)
+    return made
 
 
 def port_boxes(ground):
@@ -322,14 +339,38 @@ def stamp_table(ground):
     return {k: join(v) for k, v in made.items()}
 
 
+def lane_end(ground, spot, turn, wide):
+    x, y = spot
+    way = look(turn)
+    across = np.cross(UP, way)
+    flat_across = np.array([across[0], -across[2]])
+    made = [stood(ground, *(np.array([x, y]) + flat_across * e), turn, "sign_closed_small", 0.45, 1.8, 0.25, "steel", "steel") for e in (-0.85, 0.85)]
+    foot = ground.put([(x, y)])[0] - way * 0.7
+    made.append({UNSEEN: box(foot - UP * 0.5, across, (wide, 3.0, 0.3))})
+    return merged(*made)
+
+
+def road_end(ground, road):
+    s, wide = ROAD_END
+    k = int(np.argmin(abs(road.s - s)))
+    foot, left, right = ground.put(np.array([road.centre[k], road.left[k], road.right[k]]) - village.CORNER)
+    across = left - right
+    return {UNSEEN: box(foot - UP * 30.0, across * [1, 0, 1], (wide, 45.0, 0.3))}
+
+
+STREET_SIGN = (70.75, 49.35, 55.0)
+
+
 def gather(road, dem, origin):
     g = Ground(road, dem, origin)
     made = []
-    made += [street_sign(g, 70.75, 49.35, 5.0), ahead_sign(g, 71.75, 48.5, -5.0), waypost(g, 71.3, 48.95, 0.0), yield_sign(g, 72.15, 48.1, -110.0)]
+    made += [street_sign(g, *STREET_SIGN), ahead_sign(g, 71.75, 48.5, -5.0), waypost(g, 72.3, 48.6, STREET_SIGN[2] - 90.0), yield_sign(g, 72.45, 47.83, -110.0)]
     made += [banner(g, 70.5, 50.0, 20.0, "v_flag"), banner(g, 88.15, 49.45, 125.0, "v_nobori", 0.45, 1.9)]
     made += [postbox(g, 68.35, 44.85, -41.0), notice(g, 69.95, 46.35, -41.0), seat(g, 89.75, 49.95, 115.0, 1.9, "v_oldwood", "v_oldwood", "v_red")]
     made += [stood(g, 63.55, 37.3, 35.0, "v_parking", 1.55, 0.8, 0.35, "v_oldwood", "v_oldwood"), stood(g, 63.3, 37.0, 35.0, "v_fishfarm", 0.95, 0.72, 1.45, "steel", "steel")]
-    made += [speed_sign(g, 136.62, 84.7, 38.0), shop_front(g), shelter_inside(g), shed_front(g), port_boxes(g), extinguisher(g), stamp_table(g), cone(g, 104.3, 76.0)]
+    made += [speed_sign(g, 136.62, 84.7, 38.0), shop_front(g), shelter_inside(g), *[lane_end(g, *row[1:]) for row in LANE_ENDS], shed_front(g), port_boxes(g), extinguisher(g), stamp_table(g), cone(g, 104.3, 76.0)]
+    if road is not None:
+        made.append(road_end(g, road))
     parts = {}
     for group in made:
         for name, part in group.items():
