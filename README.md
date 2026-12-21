@@ -22,6 +22,8 @@ The real place: [see it on Google Maps](https://maps.app.goo.gl/gzvGzTCtqSuqiVud
    - To install by hand, copy the `content` folder in the zip over your Assetto Corsa folder
 3. Choose "Wada Pass" in the track list
 
+The track is also on [OVERTAKE](https://www.overtake.gg/downloads/wada-pass-tokyo-side.90060/).
+
 If `content/tracks/ko_wada_pass` already exists, it is replaced.
 
 ## What you need
@@ -117,9 +119,9 @@ It comes as a separate zip (`wada_distance-<version>.zip`), and the track works 
 
 - If you share or change the track, keep the Tokyo Metropolitan Government and OpenStreetMap credits
 
-## On real roads
+## Please drive responsibly
 
-This track is for driving in the simulator. The real Wada Pass is a narrow public road used by residents, hikers and cyclists. On real roads, obey the traffic laws and drive safely.
+This track is for sim racing only. The real Wada Pass is a narrow public road used by residents, hikers and cyclists. On public roads, always obey traffic laws and drive safely.
 
 ## License
 
