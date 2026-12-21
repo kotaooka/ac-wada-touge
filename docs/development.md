@@ -1,0 +1,104 @@
+# 開発の手順
+
+コースは `src/wadatouge` のプログラムが、手元に置いた元データ（`cache/`）と `data/` の一覧から書き出します。
+元データと書き出した mod はリポジトリに入れていません。
+
+## 用意するもの
+
+- Windows、Python 3.10 以上、[uv](https://docs.astral.sh/uv/)
+- Blender（葉と草の絵 `cache/branches/*.png` を作り直すときだけ。`tools/blender/`）
+- Assetto Corsa と Custom Shaders Patch（確かめるとき）
+
+```powershell
+uv sync
+```
+
+## 作る
+
+```powershell
+uv run python tools/make.py all
+```
+
+| 段 | 何をするか | 読むもの | 書くもの |
+|---|---|---|---|
+| `road` | 路面の形を整える（待避所、路面を平らにする所、ヘアピンの内側など） | `cache/road_before_level.pkl`、`data/landmarks.csv` | `cache/road.pkl` |
+| `terrain` | 地形のメッシュを作る | `cache/road.pkl`、`cache/dem_filled.npz` | `cache/terrain.pkl` |
+| `track` | コースを書き出し、影の焼き込み（VAO）を作る | 上の 2 つ、`data/*.csv`、`cache/cc0`、`cache/branches`、`cache/fonts`、`cache/trees.npy`、`cache/dem.npz` | `build/ko_wada_pass` |
+
+- `data/landmarks.csv` の `pulloff`・`level`・`edge` の行を変えたら `road` から、それ以外は `track` だけで足ります
+- `track` は数分かかります。テクスチャは `cache/built` に覚えていて、絵を作る部分のコードが変わったときだけ作り直します
+- ゲームに入れるときは、環境変数 `AC_GAME` に Assetto Corsa のフォルダを入れて `--install` を付けます。同じ名前のコースを置き換えます。ゲームが動いている間は止まります
+
+```powershell
+$env:AC_GAME = "C:\Program Files (x86)\Steam\steamapps\common\assettocorsa"
+```
+
+```powershell
+uv run python tools/make.py track --install
+```
+
+配る zip は次で作ります（`dist/` に、コースの zip と距離表示アプリの zip が別々に出ます）。
+
+```powershell
+uv run python tools/pack.py
+```
+
+README の図（標高データと道の端、断面）は次で作り直します（`docs/images/` に出ます）。
+
+```powershell
+uv run --with matplotlib python tools/figures.py
+```
+
+## 元データ（`cache/`）について
+
+`tools/make.py` は、次のファイルが `cache/` にあることを前提にしています。**これらを生の配布データから作る部分は、まだ 1 つのコマンドにまとまっていません。** 使う関数は次のとおりです。
+
+| ファイル | 中身 | 作る関数 |
+|---|---|---|
+| `dem.npz`、`dem_filled.npz` | 東京都の 0.25 m 標高（27 図郭）をつないだものと、木の下などの穴を埋めたもの | `grid.py`、`fill.fill_gaps` |
+| `road_before_level.pkl` | 標高から求めた路面の中心・両端・高さ | `source.join_ways`（OSM の線）→ `road.extract_road` |
+| `trees.npy` | 点群から拾った木の位置と高さ | `points.crop_sheet` で切り出した点群から |
+| `cc0/ph` | Poly Haven のテクスチャとモデル | `assets.py`（一覧 `TEXTURES`・`MODELS`） |
+| `fonts` | Google Fonts の書体（OFL） | `assets.py`（一覧 `FONTS`） |
+| `branches/*.png` | 葉・草の絵 | `tools/blender/branches.py`、`weeds.py` |
+| `osm.json` | Overpass API で取った道と橋 | `source.load_ways` |
+
+看板の文字は `lettering.PENS` の順に書体を探します。HG 系の書体（Office に付くもの）や Noto Sans JP、Bahnschrift が PC に入っていればそれを使い、無ければ `cache/fonts` の OFL の書体で代わりに描きます。入っている書体によって看板の見た目が少し変わります。
+
+東京都の点群データの取得には、配布元の規約への同意が要ります。
+
+## 確かめる
+
+```powershell
+uv run pytest -q
+```
+
+```powershell
+uvx ruff check src tests tools
+```
+
+- `tools/colliders.py build/ko_wada_pass`：当たり判定の点検（道の外へ出られる所、段、判定の無い物）
+- `tools/vao.py build/ko_wada_pass --check`：VAO のファイルの点検
+- `tools/check_road.py`：路面の高さを元の標高と照らす
+- `tools/ac_run.py`：ゲームを起動して決めた位置のスクリーンショットを撮る（`tools/ac_app` の Lua アプリを使う）
+
+## コードの地図
+
+- 距離 `s` は頂上から下り方向の m。`data/landmarks.csv` の `left`／`right` も下り方向で見た側
+- 座標：東 = +X、上 = +Y、北 = -Z
+- `road`・`mesh`・`surface`・`paint`・`kn5`・`texture`・`track`：路面、地形、書き出し、設定ファイル
+- `landmarks`・`roadside`・`slopes`・`signs`・`trailside`・`walls`・`bridges`：`data/landmarks.csv` の行から道ばたの物を置く
+- `summit`・`pass_signs`・`passart`・`passhouse`：頂上
+- `village`・`street`・`facades`・`shopfronts`・`corner`・`roadend`・`towndetail`・`townwalls`：ふもとの集落
+- `scenery`・`thicket`・`verge`：木、草、路肩
+- `hit`：当たり判定用の見えない箱と外周の壁
+- `lights`・`fx`：CSP の設定（街灯、雨、草、水、霧）
+- `ailine`・`aispline`・`cameras`：AI の走行ライン、リプレイカメラ
+- `tools/vao.py`：VAO（頂点ごとの影）を作る
+
+## 決まり
+
+- 路面のメッシュの名前は `1ROAD_…` のように「数字 + `surfaces.ini` の KEY」で始める。それ以外の名前には当たり判定が付かない
+- CSP の `TRACK_OCCLUDER_BOX` は入れない（建物や看板がちらつく原因になった）
+- 入れてよい素材は、東京都の点群（CC BY 4.0）、OpenStreetMap（ODbL）、CC0 の素材、OFL の書体だけ。写真・ストリートビュー・動画は見て確かめるだけで、画像を mod に入れない。他の mod の形や絵は使わない
+- 電話番号、会社のロゴや商品名、人の名前や顔は入れない
