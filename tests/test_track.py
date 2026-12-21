@@ -1,4 +1,6 @@
 import json
+import pickle
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -113,5 +115,19 @@ def test_a_race_starts_in_single_file_on_the_road_before_the_start_line(road, na
         assert np.sign(m[2, 0]) == sign
         along.append(road.s[k])
     assert sign * (layout["start"] - along[0]) > 8
-    assert np.allclose(sign * -np.diff(along), 7.0, atol=0.6)
+    assert np.allclose(sign * -np.diff(along), layout.get("gap", 7.0), atol=0.6)
     assert not np.allclose(nodes["AC_PIT_0"][3], nodes["AC_START_0"][3]) or layout["spawn"] == "road"
+
+
+def test_the_downhill_race_grid_stands_on_the_flat_at_the_pass():
+    path = Path(__file__).resolve().parents[1] / "cache" / "road.pkl"
+    if not path.exists():
+        pytest.skip("実測の路面が無い")
+    with open(path, "rb") as file:
+        real = pickle.load(file)
+    middle = real.surface(np.array([0.5]))[:, 0]
+    for i in range(4):
+        s = LAYOUTS["downhill"]["grid"] - i * LAYOUTS["downhill"]["gap"]
+        fall = np.interp(s - 2.5, real.s, middle) - np.interp(s + 2.5, real.s, middle)
+        assert abs(fall) / 5.0 < 0.04
+    assert LAYOUTS["downhill"]["grid"] - 3 * LAYOUTS["downhill"]["gap"] >= -15.0

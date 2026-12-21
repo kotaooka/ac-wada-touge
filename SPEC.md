@@ -124,7 +124,7 @@ PC 版 AC で、実在の峠道を 1 台で走って楽しむ人。
 ## 動かす環境
 
 - 走る側：Windows の AC 1.16.4、Custom Shaders Patch 0.3.2-preview2 以降。夜と天気には Sol か Pure
-- 作る側：Windows、Python 3.10 以上（uv）。Blender は葉と草の絵を作り直すときと、確認用の画像に使う
+- 作る側：Windows、Python 3.11 以上（uv）。Blender は葉と草の絵を作り直すときと、確認用の画像に使う
 
 ## 技術
 

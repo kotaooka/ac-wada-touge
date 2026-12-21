@@ -24,7 +24,7 @@ LAYOUTS = {
         "title": "Wada Pass - Downhill",
         "text": "和田峠（標高 約 690 m）からふもとのゲートへ下る。",
         "english": "Runs down from the top of the pass (about 690 m) to the gate at the bottom.",
-        "start": 34.0, "finish": 3190.0, "pit": 28.0, "spacing": 6.5, "sign": 1, "spawn": "lot", "grid": 22.0, "stop": 3545.0, "via": ((-12.0, 0.2), (-4.0, 0.5)),
+        "start": 34.0, "finish": 3190.0, "pit": 28.0, "spacing": 6.5, "sign": 1, "spawn": "lot", "grid": 3.0, "gap": 6.0, "stop": 3545.0, "via": ((-12.0, 0.2), (-4.0, 0.5)),
     },
     "uphill": {
         "title": "Wada Pass - Uphill",
@@ -88,7 +88,7 @@ def layout_nodes(road, layout, origin=ORIGIN):
     spots = spawn_spots(road, layout, origin)
     grid = spots
     if "grid" in layout:
-        grid = [place(road, layout["grid"] - sign * i * GRID_GAP, 0.5, origin, 0.5, sign) for i in range(PITS)]
+        grid = [place(road, layout["grid"] - sign * i * layout.get("gap", GRID_GAP), 0.5, origin, 0.5, sign) for i in range(PITS)]
     for i, ((p, d), (q, e)) in enumerate(zip(spots, grid, strict=True)):
         out += [Node(f"AC_PIT_{i}", frame(p, d)), Node(f"AC_START_{i}", frame(q, e))]
     p, d = spots[0]
