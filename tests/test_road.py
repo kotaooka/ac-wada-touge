@@ -218,3 +218,21 @@ def test_the_inside_of_a_hairpin_is_smoothed_and_the_outside_is_kept():
     assert np.array_equal(made.heights[s < 5], road.heights[s < 5]) and np.array_equal(made.heights[s > 55], road.heights[s > 55])
     assert np.array_equal(made.left, road.left) and np.array_equal(made.right, road.right) and np.array_equal(made.s, s)
     assert fanned(road, []) is road
+
+
+def test_a_flat_spot_carries_the_firm_half_across_to_the_soft_side():
+    from wadatouge.road import flattened
+
+    x = np.arange(0, 60.25, 0.5)
+    centre = np.c_[x, 0 * x]
+    across = np.linspace(-2.0, 2.0, 17)
+    heights = np.tile(10.0 + 0.02 * across, (len(x), 1))
+    lumpy = heights.copy()
+    lumpy[:, :5] += np.linspace(0.2, 0.04, 5)
+    road = Road(centre, centre + [0, 2.0], centre - [0, 2.0], lumpy, np.zeros(len(x), bool), along=x)
+    made = flattened(road, [("right", 10.0, 50.0, 4.0)])
+    inside = (x > 15) & (x < 45)
+    assert np.allclose(made.heights[inside], heights[inside])
+    assert np.array_equal(made.heights[x <= 10], lumpy[x <= 10])
+    assert np.array_equal(made.heights[:, 8:], lumpy[:, 8:])
+    assert flattened(road, []) is road

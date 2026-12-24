@@ -13,15 +13,17 @@ from .grid import ORIGIN
 from .mesh import dense_edge, inside_road, to_track
 from .roadside import kept, left_open, outward, seen_rails, spans, valley_side
 from .scenery import join
-from .street import pipe, reach
+from .street import STEEP, beside, pipe, reach
 from .walls import SIZE, blotch, greyed, load, mossed, net, ramp
 
 STEP = 0.15
 REACH = np.arange(0.3, 10.01, STEP)
 SHELF = 0.3
+SETBACK = 0.08
 TILE = 3.0
 LIFT = 0.1
 LOW = 0.25
+ABRUPT = 0.8
 UP = np.array([0.0, 1.0, 0.0])
 BACK = 0.35
 BEHIND = 0.3
@@ -38,18 +40,49 @@ HOLLOW = 0.35
 TOE_BACK = 0.12
 END = 0.1
 CUT = 3.0
+BLEND = 3.0
+BEHIND_JOIN = 0.25
+TRUNK_ROOM = 0.6
+RISER = 3.0
+BANKED = 8.0
+BURIED = 0.6
+FADE = 2.5
+RETURN = 3.0
+SUNK = 0.35
+ASIDE = 1.2
 SKINS = {
-    "net": {"foot": 0.7, "rough": 0.13, "look": "rockface"},
+    "net": {"foot": 0.0, "rough": 0.13, "look": "rockface", "least": 1.0},
+    "footed": {"foot": 0.7, "rough": 0.13, "look": "rockface"},
     "frame": {"foot": 0.7, "rough": 0.11, "look": "rockface", "beams": True},
-    "lattice": {"foot": 0.0, "rough": 0.0, "look": "footwall", "straight": True, "beams": True, "grid": (2.0, 1.0, 0.3, 0.2)},
+    "lowframe": {"foot": 0.0, "rough": 0.11, "look": "rockface", "beams": True, "grid": (1.5, 0.75, 0.24, 0.15, 1.75)},
+    "lattice": {"foot": 0.0, "rough": 0.0, "look": "footwall", "straight": True, "beams": True, "grid": (2.4, 1.9, 0.36, 0.22)},
+    "mosswall": {"foot": 0.0, "rough": 0.0, "look": "footwall", "straight": True},
     "mortar": {"foot": 0.0, "rough": 0.07, "look": "shotcrete"},
     "concrete": {"foot": 0.0, "rough": 0.0, "look": "concrete", "straight": True, "cap": True},
     "blocks": {"foot": 0.0, "rough": 0.0, "look": "blocks", "straight": True, "cap": True},
+    "mossblocks": {"foot": 0.0, "rough": 0.0, "look": "blocks", "straight": True},
     "masonry": {"foot": 0.0, "rough": 0.03, "look": "masonry", "straight": True},
 }
 
 
-CAP = {"lattice": 3.4, "masonry": 1.5, "blocks": 2.4, "concrete": 2.2}
+CAP = {"lattice": 3.4, "masonry": 1.5, "blocks": 2.4, "concrete": 2.2, "mosswall": 2.6}
+
+
+def asked(rows, row, along):
+    out = np.full(len(along), np.nan)
+    limits = [other for other in rows if other["kind"] == "height" and other["side"] == row["side"]]
+    for other, beyond in [(o, 0.0) for o in limits] + [(o, 0.6) for o in limits]:
+        given = [float(x) for x in other["size"].split(";")]
+        inside = np.isnan(out) & (along >= other["start"] - beyond) & (along <= other["end"] + beyond)
+        out[inside] = np.interp(along[inside], [other["start"], other["end"]], [given[0], given[-1]])
+    return out
+
+
+def reaching(rise, first, last, high):
+    over = np.maximum.accumulate(rise, axis=1) >= high[:, None]
+    met = over.any(axis=1)
+    limit = gaussian_filter1d(np.where(met, over.argmax(axis=1), last).astype(float), 2.0, mode="nearest")
+    return np.where(np.isfinite(high), np.maximum(limit, first + 1), last), met
 
 
 def spread(rise, style):
@@ -89,6 +122,8 @@ def profile(rise, first, last, straight, foot, top=None, lean=None):
         return np.linspace(t0, max(t[-1], t0 + 0.15) if lean is None else t0 + lean * (high + 0.3), 48), np.linspace(-0.3, high, 48)
     h = np.maximum(np.maximum.accumulate(h), foot)
     h[0] = max(foot, min(h[0], LOW)) if foot else h[0]
+    if not foot:
+        h = np.minimum(h, LOW + RISER * (t - t[0]))
     return t, h
 
 
@@ -100,23 +135,29 @@ def cover(road, dem, row, rows=()):
     if len(edge) < 4:
         return None
     first, last, there = spread(rise, row["style"])
+    along = road.s[(road.s >= start) & (road.s <= row["end"])]
+    high = asked(rows, row, along)
+    last, met = reaching(rise, first, last, high)
+    met = met & (last <= room - CLEAR)
     last = np.minimum(last, room - CLEAR)
-    there = there * (last > first + 2)
-    if kind["foot"]:
-        there = there * (np.array([np.interp(b, np.arange(rise.shape[1]), r) for b, r in zip(last, rise)]) > kind["foot"] + STUB)
     straight = bool(kind.get("straight"))
+    there = there * ((last > first + 2) | (straight & met & (rise[:, 0] >= ABRUPT)))
+    least = kind.get("least", kind["foot"] + STUB if kind["foot"] else 0)
+    if least:
+        there = there * (np.array([np.interp(b, np.arange(rise.shape[1]), r) for b, r in zip(last, rise)]) > least)
     top = np.array([np.interp(b, np.arange(rise.shape[1]), r) for b, r in zip(last, rise)])
+    top = np.where(met, high, top)
     if straight:
         first, last, top = (gaussian_filter1d(v, EVEN, mode="nearest") for v in (first, last, top))
     else:
         last = gaussian_filter1d(last, EVEN, mode="nearest")
     last = np.maximum(last, first + 1)
     lean = gaussian_filter1d(np.clip((REACH[0] + STEP * last - toe(first)) / (np.maximum(top, 0.3) + 0.3), *LEAN), 3 * EVEN, mode="nearest") if straight else np.zeros(len(last))
-    top, there, least, bank = tapered(rows, row, road.s[(road.s >= start) & (road.s <= row["end"])], top, there)
+    top, there, least, bank = tapered(rows, row, along, top, there)
     count = np.arange(len(there))
     on = there > 0.5 * np.clip(np.minimum(count, count[::-1]) / 3.0 + 0.2, 0, 1)
     runs = [(a, b) for a, b in np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0])).reshape(-1, 2) if b - a >= min(SHORTEST, len(on))]
-    return {"edge": edge, "away": away, "level": level, "rise": rise, "first": first, "last": last, "top": top, "lean": lean, "runs": runs, "count": len(on), "least": least, "bank": bank}
+    return {"edge": edge, "away": away, "level": level, "rise": rise, "first": first, "last": last, "top": top, "lean": lean, "runs": runs, "count": len(on), "along": along, "least": least, "bank": bank}
 
 
 def tapered(rows, row, along, top, there):
@@ -144,6 +185,55 @@ def meets(road, dem, row, rows, near, far):
     return False
 
 
+def neighbour(road, dem, row, rows, near, far):
+    for other in skinned(rows):
+        if other is row or other["side"] != row["side"] or abs(other[far] - row[near]) >= 1.5 or not SKINS[plain(other["style"])].get("straight"):
+            continue
+        parts = layout(road, dem, other, rows)
+        if parts:
+            part, i = (parts[-1], -1) if far == "end" else (parts[0], 0)
+            return part["t"][i], part["h"][i]
+    return None
+
+
+def flush(row, rows, near, far):
+    return any(other is not row and other["side"] == row["side"] and abs(other[far] - row[near]) < 1.5 and SKINS[plain(other["style"])].get("straight") for other in skinned(rows))
+
+
+def drawn_back(t, h, beside, from_start):
+    count = np.arange(len(t)) if from_start else np.arange(len(t))[::-1]
+    share = np.clip(1 - count * 0.5 / BLEND, 0, 1)
+    share = share * share * (3 - 2 * share)
+    shift = np.maximum(np.interp(h, beside[1], beside[0]) + BEHIND_JOIN * np.clip(h / 0.8, 0, 1) - t, 0)
+    return t + shift * share[:, None]
+
+
+def burial(count, joined):
+    away = np.full(count, FADE)
+    for met, line in ((joined[0], np.arange(count)), (joined[1], np.arange(count)[::-1])):
+        if not met:
+            away = np.minimum(away, line * 0.5)
+    share = np.clip(1 - away / min(FADE, max(count * 0.125, 0.5)), 0, 1)
+    return BURIED * share * share * (3 - 2 * share), away
+
+
+def covered(road, dem, rows):
+    return [part for row in skinned(rows) for part in layout(road, dem, row, rows)]
+
+
+def uprooted(parts, spots):
+    out = np.array(spots, float)
+    for part in parts:
+        edge, away, way = part["edge"], part["away"], part["way"]
+        _, i = cKDTree(edge + away * (part["t"][:, -1:] / 2)).query(out)
+        off = out - edge[i]
+        across, along = (off * away[i]).sum(1), abs((off * way[i]).sum(1))
+        crest = part["t"][i, -1]
+        on = (along < 0.6) & (across > part["front"][i] - 0.3) & (across < crest + TRUNK_ROOM)
+        out[on] += away[i[on]] * (crest[on] + TRUNK_ROOM + 0.1 - across[on])[:, None]
+    return out
+
+
 def footing(rise, first):
     front = np.maximum(REACH[0] + STEP * first - 0.24, SHELF - 0.04)
     at = np.round((front - REACH[0]) / STEP).astype(int)
@@ -169,16 +259,31 @@ def layout(road, dem, row, rows=()):
     out = []
     for a, b in found["runs"]:
         whole = (a == 0, b == found["count"])
-        if kind["foot"]:
+        if kind["foot"] or kind.get("least"):
             a, b = grounded(rise, first, a, b)
             whole = (whole[0] and a == 0, whole[1] and b == found["count"])
         joined = tuple(bool(at) and meets(road, dem, row, rows, near, far) for at, near, far in ((whole[0], "start", "end"), (whole[1], "end", "start")))
+        hidden = tuple(met and (not straight or flush(row, rows, near, far)) for met, near, far in ((joined[0], "start", "end"), (joined[1], "end", "start")))
         lines = [profile(rise[i], first[i], last[i], straight, kind["foot"], max(top[i], found["least"][i]), lean[i] if straight else None) for i in range(a, b)]
         t, h = np.array([x[0] for x in lines]), np.array([x[1] for x in lines])
-        front = np.maximum(REACH[0] + STEP * first[a:b] - 0.24, SHELF - 0.04) if kind["foot"] else t[:, 0]
+        toes = t[:, 0].copy()
+        if not straight:
+            h = np.minimum(h, np.maximum(beside(rows, row["side"], found["along"][a:b, None], t, within=True), kind["foot"]))
+        for at, near, far in ((joined[0], "start", "end"), (joined[1], "end", "start")):
+            adjoining = neighbour(road, dem, row, rows, near, far) if at and not straight else None
+            if adjoining:
+                t = drawn_back(t, h, adjoining, near == "start")
+        bare = not straight and not kind["foot"] and not kind.get("beams")
+        buried, away_from_end = burial(len(t), joined) if bare else (np.zeros(len(t)), None)
+        if bare:
+            low = away_from_end[:, None] * 1.6 + np.maximum(t - t[:, :1], 0) * 0.7 - LOW
+            h = np.where(away_from_end[:, None] < FADE, np.minimum(h, low), h)
+        t, h = t + buried[:, None], h - buried[:, None] * 0.5
+        front = np.maximum(REACH[0] + STEP * first[a:b] - 0.24, SHELF - 0.04) if kind["foot"] or kind.get("least") else toes
+        front = front + t[:, 0] - toes
         way = np.c_[-away[a:b, 1], away[a:b, 0]]
         way *= np.where((way * np.gradient(edge[a:b], axis=0)).sum(1) < 0, -1.0, 1.0)[:, None]
-        out.append({"edge": edge[a:b], "away": away[a:b], "way": way, "level": level[a:b], "rise": rise[a:b], "first": first[a:b], "t": t, "h": h, "front": front, "joined": joined, "bank": found["bank"][a:b]})
+        out.append({"edge": edge[a:b], "away": away[a:b], "way": way, "level": level[a:b], "rise": rise[a:b], "first": first[a:b], "t": t, "h": h, "front": front, "joined": joined, "hidden": hidden, "bank": found["bank"][a:b], "bare": bare, "buried": buried})
     return out
 
 
@@ -194,9 +299,11 @@ def shelf(road, rows, dem):
         for part in layout(road, dem, row, rows):
             edge, away, level, t, front = (part[n] for n in ("edge", "away", "level", "t", "front"))
             before = front - 0.05
-            natural = np.array([np.interp(x - REACH[0], REACH - REACH[0], r) for x, r in zip(before, part["rise"])])
-            out.append(dense_edge(np.c_[edge + away * before[:, None], level + np.clip(natural, 0, LOW)]))
-            out.append(dense_edge(np.c_[edge + away * (front + BEHIND)[:, None], level - 0.1]))
+            rising = returning(part)
+            for x, cap in ((before, LOW), (front + BEHIND, -0.1)):
+                natural = np.array([np.interp(v, REACH, r) for v, r in zip(x, part["rise"])])
+                held = np.clip(natural, min(cap, 0), cap)
+                out.append(dense_edge(np.c_[edge + away * x[:, None], level + held + rising * np.maximum(natural - held, 0)]))
             crest = edge + away * (t[:, -1] + BEHIND)[:, None]
             out.append(dense_edge(np.c_[crest, np.maximum(np.nan_to_num(dem.sample(*crest.T), nan=-1e9), level + part["h"][:, -1] - 0.1)]))
             for i, sign in ((0, -1.0), (-1, 1.0)):
@@ -229,7 +336,7 @@ def sections(road, dem, side, start, end, rows=()):
         rise[bad, column] = rise[bad, column - 1]
     rise = np.nan_to_num(rise)
     for row in rows:
-        if row["kind"] == "pulloff" and row["side"] == side:
+        if row["kind"] in ("pulloff", "bench") and row["side"] == side:
             deep = reach(row, road.s[k]) * ((road.s[k] >= row["start"]) & (road.s[k] <= row["end"]))
             cut = np.maximum(REACH[None] - deep[:, None], 0) * CUT
             rise = np.where(deep[:, None] > 0, np.minimum(rise, cut), rise)
@@ -245,11 +352,12 @@ def extent(rise, low):
         hit = np.flatnonzero(row[:22] >= low)
         if not len(hit):
             continue
-        a = hit[0]
-        stop = np.flatnonzero((grade[i, a:] < 0.6) | (row[a:] > 8.0))
-        b = a + (stop[0] if len(stop) else count - 1 - a)
-        if row[b] - row[a] > 0.3:
-            first[i], last[i], there[i] = a, b, 1.0
+        for a in hit:
+            stop = np.flatnonzero((grade[i, a:] < 0.6) | (row[a:] > 8.0))
+            b = a + (stop[0] if len(stop) else count - 1 - a)
+            if row[b] - row[a] > 0.3:
+                first[i], last[i], there[i] = 0 if row[0] >= ABRUPT else a, b, 1.0
+                break
     if there.any():
         fill = np.flatnonzero(there > 0)
         first, last = (np.interp(np.arange(len(rise)), fill, v[fill]) for v in (first, last))
@@ -263,7 +371,7 @@ def extent(rise, low):
 def lower(points, part, free=None):
     edge, away, way, level, t, h, front = (part[n] for n in ("edge", "away", "way", "level", "t", "h", "front"))
     count = len(edge)
-    reach = np.arange(0.1, t[:, -1].max() + (2.6 if part["bank"].any() else 0.6), STEP)
+    reach = np.arange(0.1, t[:, -1].max() + BANKED, STEP)
     spots = (edge[:, None] + away[:, None] * reach[None, :, None]).reshape(-1, 2)
     low, high = spots.min(0) - 1, spots.max(0) + 1
     near = np.flatnonzero((points[:, 0] > low[0]) & (points[:, 0] < high[0]) & (points[:, 1] > low[1]) & (points[:, 1] < high[1]))
@@ -272,20 +380,74 @@ def lower(points, part, free=None):
     d, j = cKDTree(spots).query(points[near, :2], distance_upper_bound=0.9)
     near, j = near[np.isfinite(d)], j[np.isfinite(d)] // len(reach)
     best = np.full(len(near), np.inf)
+    behind = ((points[near, :2] - edge[j]) * away[j]).sum(1) > front[j]
     first, last = (-0.75 if part["joined"][0] else END), (0.75 if part["joined"][1] else -END)
+    rising = returning(part)
     for step in (-1, 0, 1):
         c = np.clip(j + step, 0, count - 1)
         off = points[near, :2] - edge[c]
         across, along = (off * away[c]).sum(1), (off * way[c]).sum(1)
-        ok = (True if free is None else free[near]) & (across > front[c] + 0.2) & (across < t[c, -1] + 0.2) & (abs(along) < 0.75) & ((c > 0) | (along > first)) & ((c < count - 1) | (along < last))
+        beside_it = (True if free is None else free[near]) & (abs(along) < 0.75) & ((c > 0) | (along > first)) & ((c < count - 1) | (along < last))
+        ok = beside_it & behind & (across > front[c] + 0.2) & (across < t[c, -1] + 0.2)
         f = np.clip((across - BACK - t[c, 0]) / (t[c, -1] - t[c, 0]), 0, 1) * (t.shape[1] - 1)
         a = np.minimum(f.astype(int), t.shape[1] - 2)
         height = h[c, a] * (1 - (f - a)) + h[c, a + 1] * (f - a)
-        best = np.minimum(best, np.where(ok, level[c] + np.maximum(height - BACK, -0.4), np.inf))
+        cap = np.where(ok, level[c] + np.maximum(height - BACK, -0.4), np.inf)
+        if part["bare"]:
+            before = beside_it & (across > 0.05) & (across <= front[c] + 0.2)
+            cap = np.where(before, np.minimum(cap, level[c] + LOW - 0.15), cap)
         above = across - t[c, -1] - 0.2
-        bank = (True if free is None else free[near]) & (part["bank"][c] > 0) & (above >= 0) & (abs(along) < 0.75) & ((c > 0) | (along > first)) & ((c < count - 1) | (along < last))
-        best = np.minimum(best, np.where(bank, level[c] + h[c, -1] + above * part["bank"][c], np.inf))
+        bank = beside_it & (above >= 0) & (above < BANKED)
+        cap = np.where(bank, np.minimum(cap, level[c] + h[c, -1] + above * np.where(part["bank"][c] > 0, part["bank"][c], STEEP)), cap)
+        best = np.minimum(best, cap + rising[c] * np.maximum(points[near, 2] - cap, 0))
     points[near, 2] = np.minimum(points[near, 2], best)
+    trimmed(points, part, free)
+
+
+def returning(part):
+    count = len(part["edge"])
+    out = np.zeros(count)
+    if part["bare"]:
+        for met, line in ((part["joined"][0], np.arange(count)), (part["joined"][1], np.arange(count)[::-1])):
+            if not met:
+                share = np.clip(1 - (line - 1) * 0.5 / min(RETURN, max(count * 0.125, 0.5)), 0, 1)
+                out = np.maximum(out, share * share * (3 - 2 * share))
+    return out
+
+
+def trimmed(points, part, free=None):
+    if part["bare"]:
+        return
+    for i, sign in ((0, -1.0), (-1, 1.0)):
+        if part["joined"][i] or part["bank"][i] > 0:
+            continue
+        off = points[:, :2] - part["edge"][i]
+        out, across = (off * part["way"][i]).sum(1) * sign, (off * part["away"][i]).sum(1)
+        t, h = part["t"][i], part["h"][i]
+        near = (out > -END) & (out < h[-1] / ASIDE + 0.5) & (across > SHELF) & (across < t[-1] + BANKED)
+        near &= True if free is None else free
+        face = np.maximum(np.interp(across[near], t, h), 0.0) + np.maximum(across[near] - t[-1], 0) * STEEP
+        points[near, 2] = np.minimum(points[near, 2], part["level"][i] + face + 0.02 + ASIDE * np.maximum(out[near], 0))
+
+
+def banked_up(points, part):
+    if not part["bare"] or not any(part["joined"]):
+        return
+    edge, away, way, level, front, h = (part[n] for n in ("edge", "away", "way", "level", "front", "h"))
+    spots = edge + away * (front / 2)[:, None]
+    gap, i = cKDTree(spots).query(points[:, :2], distance_upper_bound=1.2)
+    near = np.flatnonzero(np.isfinite(gap))
+    c = i[near]
+    off = points[near, :2] - edge[c]
+    across, along = (off * away[c]).sum(1), (off * way[c]).sum(1)
+    last = len(edge) - 1
+    inside = ((c > 0) | (along > -0.4)) & ((c < last) | (along < 0.4))
+    share = np.where((c == 0) | (c == last), 0.6, 1.0)
+    inside &= (part["joined"][0] & (c * 0.5 <= BLEND)) | (part["joined"][1] & ((last - c) * 0.5 <= BLEND))
+    ok = inside & (part["buried"][c] < 0.2) & (front[c] > SHELF + SETBACK) & (across > SHELF + 0.02) & (across < front[c] + BEHIND + 0.05)
+    k, c = near[ok], c[ok]
+    height = share[ok] * np.maximum(h[c, 0] + 0.08, 0) * np.clip((across[ok] - SHELF) / (front[c] - SHELF - 0.05), 0, 1.3)
+    points[k, 2] = np.maximum(points[k, 2], level[c] + height)
 
 
 def sink(road, dem, rows, points, depth=0.7):
@@ -299,10 +461,14 @@ def sink(road, dem, rows, points, depth=0.7):
     i = np.where(np.isfinite(gap), i, 0)
     brink = both[i, 2]
     along = road.s[both[i, 3].round().astype(int)]
+    raising = []
     for row in skinned(rows):
         own = (left == (row["side"] == "left")) & (along > row["start"] - 2) & (along < row["end"] + 2)
         for part in layout(road, dem, row, rows):
             lower(out, part, ~close | own)
+            raising.append(part)
+    for part in raising:
+        banked_up(out, part)
     for side, flag in seen_rails(road.s, valley_side(road, dem), rows).items():
         level = brink - 0.03 + np.maximum(gap - RAIL_ROOM, 0) * 3.0
         for start, end in spans(road.s, flag, open_at=left_open(road.s, side, rows), keep=kept(road.s, side, rows)):
@@ -455,23 +621,25 @@ def piece(part, row, origin, seed, tuck=True):
     bumps = sum(gaussian_filter(rng.standard_normal(points.shape[:2]), s, mode="nearest") * w for s, w in ((5, 6.0), (2, 2.0), (0.8, 0.8)))
     bumps = np.clip(bumps / max(bumps.std(), 1e-6) * 0.5, -1, 1)
     hold = np.clip(np.minimum(np.arange(rows), np.arange(rows)[::-1]) / 2.0, 0, 1)[None]
-    skin = base + normal * (kind["rough"] * bumps * hold)[..., None]
+    skin = base + normal * (kind["rough"] * bumps * hold - SUNK * returning(part)[:, None])[..., None]
     uv = np.stack(np.broadcast_arrays(along[:, None] / TILE, -arc / TILE), -1)
     low = bed(part) if kind["foot"] else np.full(len(level), -0.3)
     floor = level + np.minimum(-1.0, low - 0.5)
     square = bool(kind.get("straight"))
     reach = 0.0 if kind["foot"] else BEYOND
-    cover, marks = shell(skin, uv, out3, True, part["joined"], square, TOE_BACK if kind["foot"] else 0.0, 0.9 + kind["foot"], reach)
-    ends = cheeks(cover[1:-1] if square else cover, out3, floor, part["joined"])
+    cover, marks = shell(skin, uv, out3, True, part["hidden"], square, TOE_BACK if kind["foot"] else 0.0, 0.9 + kind["foot"], reach)
+    ends = cheeks(cover[1:-1] if square else cover, out3, floor, part["hidden"])
     made = {kind["look"]: [grid_mesh(cover, marks, -np.r_[out3[:1], out3, out3[-1:]][:, None]), *ends] if tuck else [grid_mesh(skin, uv, -out3[:, None])]}
     if kind["foot"]:
-        made["footwall"] = [foot(edge, away, level, part["first"], there, kind["foot"], along, origin, part["joined"], floor, low)]
+        made["footwall"] = [foot(edge, away, level, part["first"], there, kind["foot"], along, origin, part["hidden"], floor, low)]
     if kind.get("beams"):
-        made["beam"] = beams(skin, normal, length, along, *kind.get("grid", ()))
+        grid = kind.get("grid", ())
+        made["beam"] = beams(skin, normal, length, along, *grid)
+        made["unseen"] = [shield(skin, normal, arc, *grid[3:])]
     if kind.get("cap"):
         made["beam"] = [ribbon(base[:, -1] + out3 * COPING[2], UP * np.ones((len(base), 3)), COPING[0], COPING[1], 0.16, closed=True)]
     if netted(row["style"]):
-        made.update(netting(skin, normal, along, arc, there, out3, part["joined"], shut=square, drop=0.9 + kind["foot"], reach=reach))
+        made.update(netting(skin, normal, along, arc, there, out3, part["hidden"], shut=square, drop=0.9 + kind["foot"], reach=reach))
     return {k: join(v) for k, v in made.items()}
 
 
@@ -512,10 +680,10 @@ def foot(edge, away, level, first, there, high, along, origin, joined=(False, Fa
     return join(parts)
 
 
-def beams(base, normal, length, along, across=2.0, rise=1.5, wide=0.36, proud=0.2):
+def beams(base, normal, length, along, across=2.0, rise=1.5, wide=0.36, proud=0.2, tall=None):
     count, rows = base.shape[:2]
     parts = []
-    levels = [*np.arange(0.3, length.max() - 0.4, rise), None]
+    levels = [*np.arange(0.3, length.max() - 0.4, rise), None] if tall is None else np.arange(0.2, min(tall + 0.01, length.max()), rise)
     for level in levels:
         at = np.full(count, rows - 1.0) if level is None else np.clip(level / np.maximum(length, 1e-6), 0, 1) * (rows - 1)
         low = np.clip(np.floor(at).astype(int), 0, rows - 2)
@@ -528,8 +696,24 @@ def beams(base, normal, length, along, across=2.0, rise=1.5, wide=0.36, proud=0.
     for at in np.arange(across / 2, along[-1], across):
         i = int(np.argmin(abs(along - at)))
         if length[i] > 0.8:
-            parts.append(ribbon(base[i], normal[i], wide, proud, closed=True))
+            at = np.arange(rows) if tall is None else np.linspace(0, min(tall / length[i], 1) * (rows - 1), rows)
+            path, facing = (np.stack([np.interp(at, np.arange(rows), v[i, :, j]) for j in range(3)], 1) for v in (base, normal))
+            parts.append(ribbon(path, facing, wide, proud, closed=True))
     return parts
+
+
+def shield(skin, normal, arc, proud=0.2, tall=None):
+    front = skin + normal * proud
+    if tall is not None:
+        k = int(np.clip((arc <= tall + 0.25).sum(1).max(), 2, front.shape[1]))
+        skin, normal, front = skin[:, :k], normal[:, :k], front[:, :k]
+    front, rear = np.concatenate([front, skin[:, -1:]], 1), np.concatenate([skin, skin[:, -1:]], 1)
+    front = np.concatenate([rear[:1], front, rear[-1:]])
+    facing = np.concatenate([normal, normal[:, -1:]], 1)
+    p, uv, n, t = grid_mesh(front, np.zeros((*front.shape[:2], 2)), facing[np.r_[0, np.arange(len(facing)), -1]])
+    way = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    back = (way * n[t].mean(1) * [1, 0, 1]).sum(1) < 0
+    return p, uv, n, np.where(back[:, None], t[:, ::-1], t)
 
 
 def gather(road, dem, rows, origin=ORIGIN):

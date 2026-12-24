@@ -1,6 +1,6 @@
 [project]
 name = "wadatouge"
-version = "0.1.0"
+version = "0.2.0"
 description = "Builds the Wada Pass (Tokyo side) Assetto Corsa track from open map data"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -155,6 +155,11 @@ def carve(rows, points, road=None, dem=None):
     return out
 
 
+def eased(road, flat, reach=1.5):
+    shift, beside, half = across(road, flat.reshape(-1, 2))
+    return np.where(beside, np.clip((abs(shift) - half) / reach, 0.5, 1), 1.0).reshape(flat.shape[:-1])
+
+
 def fade(beyond):
     f = np.clip(1 - np.asarray(beyond, float) / RAMP, 0, 1)
     return f * f * (3 - 2 * f)
@@ -216,7 +221,7 @@ def ribbon(road, dem, row, origin=ORIGIN):
         smooth = joined(road, flat, level[:, None] + tilt[:, None] * across[None])
     else:
         smooth = levelled(dem, flat) if "widths" in row else gaussian_filter1d(gaussian_filter1d(z, 3, axis=0, mode="nearest"), 0.7, axis=1, mode="nearest")
-    z = smooth + LIFT + LOOKS[style][2]
+    z = smooth + (LIFT * eased(road, flat) if row.get("flush") else LIFT) + LOOKS[style][2]
     z[:, [0, -1]] -= 2 * DEEP if row.get("graded") else 0.5
     flat, z, hidden = mouth(road, row, flat, z)
     q = flat.reshape(-1, 2)

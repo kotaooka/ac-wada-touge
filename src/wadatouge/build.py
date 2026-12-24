@@ -16,6 +16,7 @@ from . import (
     corner,
     facades,
     fx,
+    hardware,
     hit,
     junction,
     landmarks,
@@ -53,6 +54,7 @@ from .grid import ORIGIN
 from .kn5 import Material, Mesh
 from .mesh import (
     inside_polygon,
+    inside_road,
     road_meshes,
     split_by_chunk,
     to_track,
@@ -286,7 +288,7 @@ def stem(part):
     return float(np.hypot(low[:, 0], low[:, 2]).max()) if len(low) else 0.0
 
 
-def trees(road, dem, table, seed=3, rows=(), pads=(), sides=()):
+def trees(road, dem, table, seed=3, rows=(), pads=(), sides=(), skins=()):
     table = table[~village.occupied(table, 0.8)]
     table = table[~sideroad.covered(sides, table, 1.0)]
     rng = np.random.default_rng(seed)
@@ -300,6 +302,8 @@ def trees(road, dem, table, seed=3, rows=(), pads=(), sides=()):
     spots = spots[np.isfinite(spots[:, 0])]
     spots = np.c_[landmarks.clear_walls(road, rows, spots[:, :2]), spots[:, 2]]
     spots = spots[np.isfinite(spots[:, 0])]
+    spots = np.c_[slopes.uprooted(skins, spots[:, :2]), spots[:, 2]]
+    spots = spots[~inside_road(road, spots[:, :2])]
     spots = spots[~signs.hidden(road, rows, spots[:, :2])]
     d, i = cKDTree(road.centre).query(spots[:, :2])
     s = road.s[i]
@@ -337,6 +341,36 @@ def side_roads(road, dem, rows):
     return [Material(n, "ksPerPixel", flat, {"txDiffuse": f"{n}.dds"}) for n in ("gravel", "lane", "grasstrack", "v_slab", "v_gravel", "v_asphalt")], sideroad.meshes(road, dem, rows)
 
 
+def guard_tip(tip, way, facing, deep=0.06, inside=0.4, steps=8):
+    a = np.linspace(0, np.pi, steps + 1)[:, None]
+    middle, wide = tip - facing * hardware.TURN, hardware.TURN + deep
+    look = facing * np.cos(a) + way * np.sin(a)
+    bend = middle + look * wide
+    closing = np.stack([bend[-1], tip - way * inside - facing * deep])
+    return [street.towards(street.strip(line, np.array([0.0, -0.5, 0.0]), np.array([0.0, 0.9, 0.0])), np.repeat(out, 2, axis=0)) for line, out in ((bend, look), (closing, np.stack([-facing] * 2)))]
+
+
+def guards(path, facing, base, ends=(True, True)):
+    out = []
+    for wanted, k, near in zip(ends, (0, -1), (1, -2), strict=True):
+        if wanted:
+            way = (path[k] - path[near]) * [1.0, 0.0, 1.0]
+            out += guard_tip(path[k] + np.array([0.0, base[k], 0.0]), way / np.linalg.norm(way), facing[k] / np.linalg.norm(facing[k]))
+    for shift in (-0.06, 0.06):
+        line = path + facing * shift + np.array([0.0, 1.0, 0.0]) * base[:, None]
+        out.append(street.towards(street.strip(line, np.array([0.0, -0.5, 0.0]), np.array([0.0, 0.9, 0.0])), np.repeat(facing * np.sign(shift), 2, axis=0)))
+    return out
+
+
+def short_guards(road, rows):
+    out = []
+    for row in rows:
+        if row["kind"] == "trailside" and row["style"] == "shortrail":
+            kerb = [{"kind": "kerb", "side": row["side"], "start": row["start"] - 1.0, "end": row["end"] + 1.0}] if float(row.get("size") or 0) else ()
+            out += guards(*roadside.rail_line(road, row["side"], row["start"], row["end"], rows=kerb))
+    return out
+
+
 def rails(road, dem, rows=()):
     drop = roadside.seen_rails(road.s, roadside.valley_side(road, dem), rows)
     parts = {"rail": [], "rail_post": []}
@@ -347,15 +381,13 @@ def rails(road, dem, rows=()):
             for name, made in roadside.rail_parts(road, side, start, end, rows=rows).items():
                 parts[name] += made
             path, facing, base = roadside.rail_line(road, side, start, end, rows=rows)
-            for shift in (-0.06, 0.06):
-                line = path + facing * shift + np.array([0.0, 1.0, 0.0]) * base[:, None]
-                guard.append(street.strip(line, np.array([0.0, -0.5, 0.0]), np.array([0.0, 0.9, 0.0])))
+            guard += guards(path, facing, base, roadside.open_ends(start, end, rows))
     for row in rows:
         if row["kind"] == "fence":
             high, base, gap = street.numbers(row, 1.2, 0.0, street.GAP)[:3]
             if base < 0.6:
-                path, _, _ = street.line(road, row["side"], row["start"], row["end"], gap)
-                guard.append(street.strip(path, np.array([0.0, base - 0.2, 0.0]), np.array([0.0, base + high, 0.0])))
+                path, facing, _ = street.line(road, row["side"], row["start"], row["end"], gap)
+                guard.append(street.towards(street.strip(path, np.array([0.0, base - 0.2, 0.0]), np.array([0.0, base + high, 0.0])), np.repeat(facing, 2, axis=0)))
     meshes = [m for name, group in parts.items() for m in scenery.merge(f"OBJ_{name}", "rail", group)]
     meshes += scenery.merge("1WALL_RAILHIT", "rail", guard, renderable=False, shadows=False)
     steel = {**PLAIN, "ksAmbient": 0.3, "ksDiffuse": 0.3, "ksSpecular": 0.25, "ksSpecularEXP": 30}
@@ -479,6 +511,7 @@ def placing(road, terrain, dem, sides=()):
     return surface.rendered(road, terrain, sideroad.meshes(road, dem, sides), raw=dem)
 
 
+DIM = {"rockface": 0.68, "shotcrete": 0.62, "blocks": 0.65, "footwall": 0.65, "beam": 0.7}
 HOLLOW = ("wire", "leaf", "leaf_dark", "chain", "lamp_glow", "lamp_warm", "v_line", "v_tomare", "v_redpave", "v_hole", "manhole", "grate", "streamwater", "unseen")
 
 
@@ -538,7 +571,7 @@ def fixtures(road, rows, dem=None, sides=(), ground=None):
         rows = [street.behind_walls(rows, row) if row["kind"] == "pole" else row for row in rows]
     gathered = () if dem is None else (
         ("markings", markings.gather(road, dem, sides)), ("slopes", slopes.gather(road, dem, rows)), ("bridges", bridges.gather(road, dem, ORIGIN)),
-        ("corner", corner.gather(road, land, ORIGIN)), ("works", roadworks.gather(road, land, ORIGIN)), ("town", towndetail.gather(road, land, ORIGIN)), ("tw", townwalls.gather(road, land, ORIGIN)), ("end", roadend.gather(road, land, ORIGIN, sides)))
+        ("corner", corner.gather(road, land, ORIGIN)), ("works", roadworks.gather(road, land, ORIGIN)), ("town", towndetail.gather(road, land, ORIGIN)), ("tw", townwalls.gather(road, land, ORIGIN, rows)), ("end", roadend.gather(road, land, ORIGIN, sides)))
     for tag, made in gathered:
         for material, parts in made.items():
             for n, part in enumerate(parts):
@@ -652,16 +685,21 @@ def named(names, material):
 
 
 def objects(road, rows, dem=None, sides=(), ground=None):
-    groups = {}
-    for _, material, part in sources(road, rows, dem, sides, ground):
+    groups, bent = {}, []
+    for tag, material, part in sources(road, rows, dem, sides, ground):
         groups.setdefault(material, []).append(part)
+        if tag.startswith("trailside/shortrail"):
+            bent.append(id(part))
     unseen = groups.pop(corner.UNSEEN, [])
     apron = groups.pop(village.APRON, [])
     grates = groups.get("grate", []) if ground is not None else []
     names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "streambed": "1GROUND_BED", "grate": "1GRATE" if ground is None else "OBJ_grate", "concrete": "1KERB_CONC", "kerb": "1KERB_EDGE", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT", "rubble": "1WALL_RUBBLE", "weirface": "1WALL_WEIR", "tagwall": "1WALL_TAG", "bluewall": "1WALL_TEA", "bark": "1WALL_TOILET", "tea_log": "1WALL_TEALOG", "sutra": "1WALL_SUTRA", "rockface": "1WALL_ROCK", "footwall": "1WALL_FOOT", "shotcrete": "1WALL_SPRAY"}
     meshes = [m for k, parts in groups.items() for m in scenery.merge(named(names, k), k, [(*part[:3], hit.whole(part[0], part[3])) for part in parts] if named(names, k)[0] == "1" else parts)]
     level = None if ground is None else (lambda x, z: ground.sample(x + ORIGIN[0], ORIGIN[1] - z))
-    unseen = unseen + hit.boxes([part for k in BOXED for part in groups.get(k, [])], level) + (shut(road, sides, level) if level else [])
+    faces = [part for k, parts in groups.items() if named(names, k)[0] == "1" for part in parts] + unseen
+    unseen = unseen + hit.boxes([part for k in BOXED if not k.startswith("drum_") for part in groups.get(k, []) if id(part) not in bent], level) + short_guards(road, rows) + [made for k in BOXED if k.startswith("drum_") for made in hit.boxes(groups.get(k, []), level)] + (shut(road, sides, level) if level else [])
+    joints = [(row["side"], at) for row in rows if row["kind"] == "wall" for at in (row["start"], row["end"]) if at > 20]
+    unseen = unseen + hit.plugs(road, faces, joints, ground=getattr(ground, "soup", None))
     meshes += scenery.merge("1WALL_UNSEEN", "concrete", unseen, renderable=False, shadows=False)
     meshes += scenery.merge("OBJ_APRON", "v_slab", apron)
     meshes += scenery.merge("1GRATE", "grate", [(np.c_[p[:, 0], level(p[:, 0], p[:, 2]) + GRATE_PROUD, p[:, 2]], uv, n, t) for p, uv, n, t in grates], renderable=False, shadows=False)
@@ -685,7 +723,8 @@ def objects(road, rows, dem=None, sides=(), ground=None):
             materials.append(Material(k, "ksPerPixelReflection", values, {"txDiffuse": "mirror.dds"}))
         else:
             bumpy = k in slopes.BUMPY or k in stonework.BUMPY or k in cladding.BUMPY or k in ("kerb", "grate")
-            materials.append(Material(k, "ksPerPixelNM" if bumpy else "ksPerPixel", paint if k in SHINY or "glass" in k else dull, {"txDiffuse": f"{k}.dds", **({"txNormal": f"{k}_nm.dds"} if bumpy else {})}))
+            values = paint if k in SHINY or "glass" in k else {**dull, "ksAmbient": 0.35 * DIM.get(k, 1.0), "ksDiffuse": 0.35 * DIM.get(k, 1.0)}
+            materials.append(Material(k, "ksPerPixelNM" if bumpy else "ksPerPixel", values, {"txDiffuse": f"{k}.dds", **({"txNormal": f"{k}_nm.dds"} if bumpy else {})}))
     return materials, meshes
 
 

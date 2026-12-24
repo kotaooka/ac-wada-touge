@@ -62,7 +62,7 @@ def test_a_wall_is_as_high_as_written_and_the_ground_stays_behind_it(road):
     gaps = np.array([0.2, 0.5, 0.9, 1.3, 4.0])
     hill = np.c_[road.left[i] + way * gaps[:, None], np.full(5, road.heights[i].mean() + 5)]
     cut = street.carve(road, [row], hill)
-    level = road.heights[i].mean()
+    level = road.heights[i, -1]
     assert (cut[:4, 2] < level).all() and cut[4, 2] == hill[4, 2]
     assert np.array_equal(street.carve(road, [row | {"side": "right"}], hill), hill)
 
@@ -111,7 +111,7 @@ def test_stairs_along_a_wall_keep_inside_its_leaning_face_and_take_a_stone_edgin
     out = (road.left[i] - road.right[i]) / road.width[i]
     along = np.array([-out[1], out[0]])
     rel = np.c_[p[:, 0], -p[:, 2]] - road.left[i]
-    level = road.heights[i].mean()
+    level = road.heights[i, -1]
     end = (abs(rel @ along) < 0.4) & (p[:, 1] > level + 1.0)
     assert end.any() and (rel[end] @ out).min() > 0.3 + street.BATTER * 1.0 - 0.05
     walls = [{"kind": "wall", "start": 64.8, "end": 80.0, "side": "left", "style": "v_drystone", "size": "1.2;0.3;1.2"}, row]
@@ -144,3 +144,85 @@ def test_a_pull_off_is_levelled_also_where_the_road_narrows_beside_it():
     level = 10.0 - 0.1 * spots[:, 0]
     assert np.all(made[:3, 2] < level[:3]) and np.all(made[:3, 2] > level[:3] - 0.15)
     assert np.array_equal(made[3:], spots[3:])
+
+
+def test_the_ground_stays_up_behind_the_taller_of_two_stepped_walls(road):
+    low = {"kind": "wall", "side": "left", "start": 40.0, "end": 80.0, "style": "concrete", "size": "1.5;0.3;1.5"}
+    high = {**low, "size": "2.5;0.8;2.5"}
+    i = int(np.argmin(abs(road.s - 60.0)))
+    level = road.heights[i, -1]
+    out = (road.left[i] - road.right[i]) / road.width[i]
+    behind = road.left[i] + out * (0.8 + street.BATTER * 2.5 + street.CAP + 0.2)
+    spot = np.array([[*behind, level + 5.0]])
+    alone = street.carve(road, [high], spot)[0, 2]
+    assert abs(alone - (level + 2.45)) < 0.05
+    for rows in ([low, high], [high, low]):
+        assert street.carve(road, rows, spot)[0, 2] == alone
+
+
+def test_a_plate_goes_on_the_front_one_of_two_stepped_walls():
+    low = {"kind": "wall", "side": "left", "start": 40.0, "end": 80.0, "style": "concrete", "size": "1.5;0.3;1.5"}
+    high = {**low, "size": "2.5;0.8;2.5"}
+    alone = street.wall_face([low], 60.0, "left", 1.3)
+    assert street.wall_face([low, high], 60.0, "left", 1.3) == alone
+    assert street.wall_face([high, low], 60.0, "left", 1.3) == alone
+
+
+def test_a_front_step_and_the_wall_behind_it_each_come_down_at_their_own_ends():
+    low = {"kind": "wall", "side": "left", "start": 40.0, "end": 80.0, "style": "concrete", "size": "1.5;0.3;1.5"}
+    high = {**low, "start": 38.0, "size": "2.5;0.85;2.5"}
+    rows = [low, high]
+    assert street.crest(low, rows, 40.0) < 0.5 and street.crest(low, rows, 80.0) < 0.5
+    assert street.crest(high, rows, 80.0) < 0.7
+    beside = {**high, "start": 80.0, "end": 90.0}
+    assert abs(street.crest(high, [*rows, beside], 80.0) - 2.5) < 1e-6
+
+
+def test_the_ground_above_a_stepped_wall_rises_as_a_bank_and_not_as_a_cliff(road):
+    low = {"kind": "wall", "side": "left", "start": 40.0, "end": 80.0, "style": "concrete", "size": "1.5;0.3;1.5"}
+    high = {**low, "size": "2.5;0.8;2.5"}
+    i = int(np.argmin(abs(road.s - 60.0)))
+    level = road.heights[i, -1]
+    out = (road.left[i] - road.right[i]) / road.width[i]
+    away = 0.8 + street.BATTER * 2.5 + street.CAP + np.arange(0.1, 3.0, 0.1)
+    spots = np.c_[road.left[i] + out * away[:, None], np.full(len(away), level + 5.0)]
+    made = street.carve(road, [low, high], spots)[:, 2]
+    assert abs(made[0] - (level + 2.45)) < 0.05
+    assert np.diff(made).max() < 0.25 and made[-1] > level + 4.9
+
+
+def test_the_ground_beside_the_end_of_a_wall_rises_from_it_without_a_step(road):
+    wall = {"kind": "wall", "side": "left", "start": 40.0, "end": 60.0, "style": "concrete", "size": "1.5"}
+    edge, away, z = street.outward(road, "left")
+    k = np.flatnonzero((road.s > 60.1) & (road.s < 66.0))
+    for beyond in (1.4, 3.0):
+        made = street.carve(road, [wall], np.c_[edge[k] + away[k] * beyond, z[k] + 6.0])[:, 2] - z[k]
+        assert made[0] < 3.5 and made[-1] > 5.9
+        assert np.diff(made[road.s[k] < 64.5]).max() < 1.2
+
+
+def test_a_hollow_between_a_wall_and_the_bank_is_filled_and_a_valley_is_not(road):
+    wall = {"kind": "wall", "side": "left", "start": 40.0, "end": 80.0, "style": "concrete", "size": "1.5"}
+    edge, away, z = street.outward(road, "left")
+    k = np.flatnonzero((road.s > 50.0) & (road.s < 70.0))
+    beyond = np.arange(1.3, 6.0, 0.4)
+    spots = (edge[k][:, None] + away[k][:, None] * beyond[None, :, None]).reshape(-1, 2)
+    for far, floor in ((4.0, 1.25), (0.0, None)):
+        ground = np.tile(np.where(beyond > 4.0, far, 0.2), len(k)) + np.repeat(z[k], len(beyond))
+        made = (street.carve(road, [wall], np.c_[spots, ground])[:, 2] - np.repeat(z[k], len(beyond))).reshape(len(k), -1)
+        assert made[10:-10].min() > floor if floor else np.allclose(made, np.minimum(np.where(beyond > 4.0, far, 0.2), 9), atol=0.01)
+
+
+def test_an_upright_pipe_is_round():
+    points, *_ = street.pipe([[0.0, 0.0, 0.0], [0.0, 0.8, 0.0]], 0.02, 8)
+    assert np.ptp(points, axis=0) == pytest.approx([0.04, 0.8, 0.04], abs=1e-6)
+
+
+def test_a_wall_with_no_run_keeps_its_full_height_to_a_square_end(road):
+    row = {"kind": "wall", "start": 40.0, "end": 80.0, "side": "left", "style": "v_boulder", "size": "1.2;0.1;1.2;0;0.8"}
+    assert street.crest(row, [row], 40.0) == pytest.approx(1.2)
+    assert street.crest(row, [row], 80.0) < 0.4
+    p, uv, _, _ = street.wall_parts(road, row, [row])["v_boulder"]
+    for corners, marks in ((p[-16:-12], uv[-16:-12]), (p[-8:-4], uv[-8:-4])):
+        for i, j in ((0, 1), (1, 2), (2, 3), (3, 0), (0, 2)):
+            assert np.linalg.norm(marks[i] - marks[j]) * street.TILE == pytest.approx(np.linalg.norm(corners[i] - corners[j]), rel=0.02)

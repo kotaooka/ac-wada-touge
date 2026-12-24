@@ -70,7 +70,7 @@ The position and size of the buildings and the car park come from the laser poin
 | Width | 4.1 m at the median, 2.5 m at the narrowest |
 | Road surface against Tokyo's 0.25 m grid | Within 0.06 m at 95 % of points. Up to 0.38 m at a few places where the surface was smoothed |
 | Road surface against the GSI 1 m elevation | −0.04 m at the median, within 0.13 m at 95 % of points |
-| Roadside objects (guardrails, mirrors, signs and so on) | 471. Of these, 413 were checked on photos and 56 were placed by estimate |
+| Roadside objects (guardrails, mirrors, signs and so on) | 476. Of these, 419 were checked on photos and 55 were placed by estimate |
 
 Each roadside object is listed in [`data/landmarks.csv`](data/landmarks.csv) with its kind, position and evidence. The numbers come from `tools/evidence.py` and `tools/check_road.py`.
 

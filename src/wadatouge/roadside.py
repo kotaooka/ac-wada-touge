@@ -132,10 +132,13 @@ def rail_line(road, side, start, end, origin=ORIGIN, rows=()):
     return to_track(np.c_[line, level], origin)[::2], np.c_[-out[:, 0], np.zeros(k.sum()), out[:, 1]][::2], seat[::2] * KERB_TOP
 
 
+def open_ends(start, end, rows=()):
+    return tuple(all(abs(s - row["start"]) > JOINED for row in rows if row["kind"] == "junction") for s in (start, end))
+
+
 def rail_parts(road, side, start, end, origin=ORIGIN, spacing=2.0, rows=()):
     path, facing, base = rail_line(road, side, start, end, origin, rows)
-    ends = tuple(all(abs(s - row["start"]) > JOINED for row in rows if row["kind"] == "junction") for s in (start, end))
-    return hardware.rail(path, facing, spacing, ends=ends, base=base)
+    return hardware.rail(path, facing, spacing, ends=open_ends(start, end, rows), base=base)
 
 
 def guardrail(road, dem, side, start, end, origin=ORIGIN, spacing=2.0, rows=()):

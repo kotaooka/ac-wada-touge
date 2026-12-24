@@ -26,6 +26,7 @@ uv run python tools/make.py all
 | `track` | コースを書き出し、影の焼き込み（VAO）を作る | 上の 2 つ、`data/*.csv`、`cache/cc0`、`cache/branches`、`cache/fonts`、`cache/trees.npy`、`cache/dem.npz` | `build/ko_wada_pass` |
 
 - `data/landmarks.csv` の `pulloff`・`level`・`edge` の行を変えたら `road` から、それ以外は `track` だけで足ります
+- `level` 行の `flat` は、路面の片側の盛り上がり（落ち葉や土を拾ったもの）を反対側の傾きでならします。`bench` 行は法面の足元を奥へ下げます（変えたら `terrain` から）
 - `track` は数分かかります。テクスチャは `cache/built` に覚えていて、絵を作る部分のコードが変わったときだけ作り直します
 - ゲームに入れるときは、環境変数 `AC_GAME` に Assetto Corsa のフォルダを入れて `--install` を付けます。同じ名前のコースを置き換えます。ゲームが動いている間は止まります
 
@@ -88,7 +89,10 @@ uvx ruff check src tests tools
 - 座標：東 = +X、上 = +Y、北 = -Z
 - `road`・`mesh`・`surface`・`paint`・`kn5`・`texture`・`track`：路面、地形、書き出し、設定ファイル
 - `landmarks`・`roadside`・`slopes`・`signs`・`trailside`・`walls`・`bridges`：`data/landmarks.csv` の行から道ばたの物を置く
+  - `height` の行は法面の上端の高さ（路面からの m）。`3.0;4.5` のように 2 つ書くと、始まりから終わりまで直線で変わる
+  - 大きさを書いた `wall` を同じ区間に 2 行置き、奥の壁の「前の距離」を大きくすると 2 段の壁になる
 - `summit`・`pass_signs`・`passart`・`passhouse`：頂上
+- `oldsheds`：3300 m の 2 棟の古い小屋
 - `village`・`street`・`facades`・`shopfronts`・`corner`・`roadend`・`towndetail`・`townwalls`：ふもとの集落
 - `scenery`・`thicket`・`verge`：木、草、路肩
 - `hit`：当たり判定用の見えない箱と外周の壁

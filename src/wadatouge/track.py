@@ -198,7 +198,7 @@ def write_track(folder, road, materials, meshes, textures, layouts=LAYOUTS, orig
             "pitboxes": str(PITS),
             "run": "a to b",
             "author": "kotaooka",
-            "version": "0.1.0",
+            "version": "0.2.0",
             "url": "https://github.com/kotaooka/ac-wada-touge",
         }
         (ui / "ui_track.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")

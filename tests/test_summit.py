@@ -157,3 +157,31 @@ def test_the_low_wall_has_an_opening_and_the_forest_way_runs_out_of_sight(roads)
     assert (np.diff(rise[gate:]) > -1e-3).all()
     names = [pad["name"] for pad in summit.benches(road)]
     assert "gate board" in names and any(n.startswith("forest hollow") for n in names)
+
+
+def test_the_small_stone_is_three_quarters_of_the_big_one_with_its_rope_on_the_face(roads):
+    road = roads[1]
+    made = passhouse.small_stone(road, ZERO)
+    p, _, n, t = made["sutra"]
+    assert np.ptp(p[:, 1]) == pytest.approx(1.42, abs=0.06)
+    big = passhouse.monument(road, ZERO)["stele"][0]
+    assert 0.7 < np.ptp(p[:, 1]) / np.ptp(big[:, 1]) < 0.82
+    a, b, c = (p[t[:, k]] for k in range(3))
+    face = np.cross(b - a, c - a)
+    assert ((face * n[t].mean(1)).sum(1) > 0).all()
+    volume = (a * np.cross(b, c)).sum() / 6
+    assert 0.1 < volume < 0.3
+    rope = np.concatenate([q[0] for q in made["rope"]])
+    level = rope[:, 1] - p[:, 1].min()
+    assert 0.75 < level.min() and level.max() < 1.15
+    for q in rope[::40]:
+        assert np.linalg.norm(p - q, axis=1).min() < 0.25
+
+
+def test_the_small_stone_base_is_not_undercut_at_the_ground(roads):
+    road = roads[1]
+    p = passhouse.small_stone(road, ZERO)["cobble"][0][0]
+    level = p[:, 1] - summit.frame(road)[3]
+    out = np.hypot(*(p[:, [0, 2]] - p[:, [0, 2]].mean(0)).T)
+    assert out[level < 0.16].max() > 0.93 * out.max()
+    assert level.min() < 0.05

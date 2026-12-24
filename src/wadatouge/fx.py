@@ -12,9 +12,9 @@ WATER = ("streamwater",)
 GLASS = ("v_glass_?",)
 STONE = (
     "concrete", "kerb", "masonry", "blocks", "cobble", "rubble", "footwall", "shotcrete", "rockface", "granite", "weirface", "plinth", "grate", "manhole",
-    "v_stone?", "v_kenchi?", "v_drystone", "v_base", "v_bconc", "v_wcobble", "v_wrubble", "v_wgutter", "v_wcoping", "v_redpave", "streambed",
+    "v_stone?", "v_boulder", "v_kenchi?", "v_drystone", "v_base", "v_bconc", "v_bmoss", "v_blitter", "v_wrubble", "v_wgutter", "v_wcoping", "v_redpave", "streambed",
 )
-SOAKED = (*ROADS, "concrete", "kerb", "masonry", "blocks", "cobble", "footwall", "shotcrete", "weirface", "v_bconc", "v_base", "v_wgutter", "v_wcoping", "v_tarpgreen", "tea_tarp", "banner")
+SOAKED = (*ROADS, "concrete", "kerb", "masonry", "blocks", "cobble", "footwall", "shotcrete", "weirface", "v_bconc", "v_bmoss", "v_blitter", "v_base", "v_wgutter", "v_wcoping", "v_tarpgreen", "tea_tarp", "banner")
 SMOOTH = (
     *GLASS, "v_machine_lit_?", "v_vend_?", "tea_bay_?", "mirror", "rail", "steel", "chain", "orange", "cone_red", "paint_?", "drum_?", "diamond_?", "round_?", "sign_?", "plate_?",
     "v_tin_?", "v_shutter?", "v_sheet", "v_panels", "v_buspanel", "v_phone", "tea_sheet", "tea_shutter", "redroof", "lamp_glow", "lamp_warm",

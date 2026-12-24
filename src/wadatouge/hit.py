@@ -1,10 +1,15 @@
 import numpy as np
-from scipy.ndimage import binary_dilation, binary_erosion, label
+from scipy.ndimage import binary_dilation, binary_erosion, grey_opening, label
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
+from .grid import ORIGIN
 from .landmarks import box
+from .mesh import to_track
+from .roadside import outward
+from .slopes import grid_mesh
+from .surface import Soup
 
 CELL = 1.0
 STEP = 0.1
@@ -18,6 +23,9 @@ JOINED = 0.22
 SMALL = 1.5
 LEDGE = 0.25
 SHARE = 8000
+HEIGHTS = np.array([0.15, 0.3, 0.6, 1.0, 1.4])
+REACH = 6.0
+WIDEST = 12
 TURNS = np.deg2rad(np.arange(0.0, 180.0, 3.0))
 UP = np.array([0.0, 1.0, 0.0])
 FLOORS = ("1GROUND", "1ROAD", "1GRAVEL", "1SHOULDER", "1KERB", "1GRATE")
@@ -118,6 +126,51 @@ def boxes(parts, level=None, cell=CELL, band=BAND, layers=LAYERS):
         bottom -= SINK if layer[own][0] == 0 else 0.0
         middle, way, long, deep = frame(flat[own])
         made.append(box(np.array([middle[0], bottom, middle[1]]), np.array([way[0], 0.0, way[1]]), (long, max(top - bottom, 0.05), deep)))
+    return made
+
+
+def profile(road, side, soups, at, origin):
+    edge, away, z = outward(road, side)
+    s = np.arange(at[0] + 0.0137, at[1], 0.1)
+    spot, way = (np.c_[np.interp(s, road.s, v[:, 0]), np.interp(s, road.s, v[:, 1])] for v in (edge, away))
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    foot = to_track(np.c_[spot, np.interp(s, road.s, z)], origin)
+    out = np.c_[way[:, 0], np.zeros(len(s)), -way[:, 1]]
+    start = foot[:, None] + UP * HEIGHTS[None, :, None] - out[:, None] * 0.3
+    lines = start.reshape(-1, 3), (start + out[:, None] * REACH).reshape(-1, 3)
+    far = np.min([np.nan_to_num(soup.reached(*lines), nan=np.inf) for soup in soups], axis=0).reshape(len(s), -1)
+    return foot, out, np.where(np.isfinite(far), far * REACH - 0.3, REACH)
+
+
+def plugs(road, parts, joints, origin=ORIGIN, ground=None):
+    made = []
+    for side in ("left", "right"):
+        spans = []
+        for at in sorted(a for where, a in joints if where == side):
+            if spans and at - 2.5 < spans[-1][1]:
+                spans[-1][1] = at + 2.5
+            else:
+                spans.append([at - 2.5, at + 2.5])
+        if not spans:
+            continue
+        near = cKDTree(to_track(np.c_[road.centre, road.heights.mean(1)], origin)[[int(np.argmin(abs(road.s - x))) for a, b in spans for x in np.arange(a, b + 0.1, 2.5)]])
+        kept = [(np.asarray(p[0], float), t[near.query(np.asarray(p[0], float)[t].mean(1))[0] < 14.0]) for p in parts for t in [whole(p[0], p[3])] if len(t)]
+        base = np.cumsum([0] + [len(p) for p, _ in kept[:-1]])
+        soup = Soup(np.concatenate([p for p, _ in kept]), np.concatenate([t + b for (_, t), b in zip(kept, base, strict=True)]))
+        for span in spans:
+            foot, out, far = profile(road, side, [soup] if ground is None else [soup, ground], span, origin)
+            open_at = grey_opening(far, (WIDEST, 1))
+            gap = (far - open_at > 0.15) & (open_at < 3.0)
+            runs = np.flatnonzero(np.diff(np.r_[0, gap.any(axis=1).astype(int), 0])).reshape(-1, 2)
+            for a, b in runs:
+                k = np.arange(max(a - 1, 0), min(b + 1, len(foot)))
+                tall = int((open_at[k] < 3.0).all(axis=0).cumprod().sum())
+                if tall < 2:
+                    continue
+                deep = np.minimum(far, open_at)[k][:, :tall] + 0.03
+                sheet = foot[k][:, None] + UP * HEIGHTS[None, :tall, None] + out[k][:, None] * deep[..., None]
+                sheet = np.concatenate([sheet[:, :1] - UP * (HEIGHTS[0] + 0.3), sheet], 1)
+                made.append(grid_mesh(sheet, np.zeros((*sheet.shape[:2], 2)), -out[k][:, None]))
     return made
 
 

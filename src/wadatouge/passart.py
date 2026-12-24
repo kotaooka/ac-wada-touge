@@ -66,14 +66,14 @@ def monument_pictures(font):
     made = {"stele": carved(picture(face), letters, 0.72)}
 
     letters = Image.new("L", (512, 1024), 0)
-    column(ImageDraw.Draw(letters), font, "大乗妙典石経塔", 262, 300, 950, 104, 255, "chisel")
-    made["sutra"] = carved(picture(lichen(rock(820, (1024, 512), (126, 126, 116), 0.15), 827)), letters, 0.55)
+    column(ImageDraw.Draw(letters), font, "大乗妙典石経塔", 236, 245, 1000, 92, 255, "chisel")
+    made["sutra"] = carved(picture(lichen(rock(820, (1024, 512), (116, 111, 97), 0.12), 827, 1.1, (152, 151, 136))), letters, 0.5)
     made["granite"] = picture(lichen(rock(840, (512, 512), (84, 80, 70), 0.55), 848, 0.45))
     made["plinth"] = picture(lichen(rock(850, (512, 512), (96, 84, 74), 0.35), 858, 0.55, (178, 172, 146)))
     made["cobble"] = picture(rock(860, (512, 512), (84, 85, 82), 0.35))
     v, u = np.mgrid[0:256, 0:256]
     cord = 0.72 + 0.28 * np.abs(np.sin((v + u * 2) / 256 * 2 * np.pi * 4))
-    made["rope"] = picture(grain(870, (256, 256), (134, 110, 74), (2, 8), 0.16) * cord[..., None])
+    made["rope"] = picture(grain(870, (256, 256), (190, 152, 104), (2, 8), 0.16) * cord[..., None])
     image, draw = blank((128, 512), (58, 44, 34))
     draw.polygon([(64, 24), (32, 70), (54, 70), (54, 110), (74, 110), (74, 70), (96, 70)], fill=(206, 168, 44))
     draw.rectangle((24, 130, 104, 400), fill=(212, 208, 194))

@@ -368,7 +368,7 @@ def gather(road, dem, origin):
     made += [banner(g, 70.5, 50.0, 20.0, "v_flag"), banner(g, 88.15, 49.45, 125.0, "v_nobori", 0.45, 1.9)]
     made += [postbox(g, 68.35, 44.85, -41.0), notice(g, 69.95, 46.35, -41.0), seat(g, 89.75, 49.95, 115.0, 1.9, "v_oldwood", "v_oldwood", "v_red")]
     made += [stood(g, 63.55, 37.3, 35.0, "v_parking", 1.55, 0.8, 0.35, "v_oldwood", "v_oldwood"), stood(g, 63.3, 37.0, 35.0, "v_fishfarm", 0.95, 0.72, 1.45, "steel", "steel")]
-    made += [speed_sign(g, 136.62, 84.7, 38.0), shop_front(g), shelter_inside(g), *[lane_end(g, *row[1:]) for row in LANE_ENDS], shed_front(g), port_boxes(g), extinguisher(g), stamp_table(g), cone(g, 104.3, 76.0)]
+    made += [speed_sign(g, 127.55, 76.7, 38.0), shop_front(g), shelter_inside(g), *[lane_end(g, *row[1:]) for row in LANE_ENDS], shed_front(g), port_boxes(g), extinguisher(g), stamp_table(g), cone(g, 104.3, 76.0), cone(g, 75.3, 43.9), cone(g, 72.0, 41.3), cone(g, 68.9, 38.8)]
     if road is not None:
         made.append(road_end(g, road))
     parts = {}
