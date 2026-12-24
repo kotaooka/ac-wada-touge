@@ -16,15 +16,17 @@ GIRDER = 0.98
 REACH = 1.6
 KERB_IN = 0.05
 TUCK = 0.04
+VERGE = 0.5
 DROP = 0.012
 BRIDGES = (
     {"name": "gully", "left": {"open": (1086.0, 1089.6), "deck": (1084.6, 1091.0), "rail": "beam"}, "right": {"open": (1084.6, 1090.0), "deck": (1083.6, 1091.0), "rail": "beam"}},
     {"name": "upper", "left": {"open": (1148.0, 1154.5), "deck": (1147.0, 1155.5), "rail": "beam"}, "right": {"open": (1139.5, 1145.5), "deck": (1138.5, 1146.5), "rail": "beam"}},
     {"name": "culvert", "left": None, "right": {"open": (1616.0, 1621.5), "deck": (1615.0, 1622.5), "rail": "beam"}},
     {"name": "lower", "left": {"open": (3455.6, 3463.4), "deck": (3454.8, 3464.2), "rail": "pipe"}, "right": {"open": (3447.6, 3455.0), "deck": (3447.0, 3455.6), "rail": "pipe"}},
-    {"name": "village", "left": {"open": (3513.3, 3516.3), "deck": (3510.8, 3517.2), "rail": "picket", "plate": True}, "right": {"open": (3510.6, 3514.6), "deck": (3508.8, 3515.2), "rail": "picket"}},
+    {"name": "village", "left": {"open": (3513.3, 3516.3), "deck": (3510.8, 3517.2), "rail": "picket", "plate": True, "leaves": (3506.3, 3517.2)}, "right": {"open": (3510.6, 3514.6), "deck": (3508.8, 3515.2), "rail": "picket", "leaves": (3505.8, 3519.0)}},
 )
 KERB = {"beam": (0.72, 0.2), "pipe": (0.45, 0.25), "picket": (0.45, 0.17)}
+SKINS = {"beam": ("v_bconc", "v_bconc"), "pipe": ("v_bconc", "v_bconc"), "picket": ("v_bmoss", "v_blitter")}
 
 
 class Edge:
@@ -236,12 +238,38 @@ def filler(true, edge, spec):
     s = samples(*spec["deck"], 0.25)
     near, inward = true.at(s)
     far, out = edge.at(s)
-    p = np.stack([near - inward * TUCK, far + out * (KERB_IN + 0.01)], 1).reshape(-1, 3) - UP * DROP
-    wide = np.linalg.norm(p[1::2] - p[::2], axis=1)
+    return ribbon(s, near - inward * TUCK - UP * DROP, far + out * (KERB_IN + 0.01) - UP * DROP)
+
+
+def ribbon(s, near, far):
+    p = np.stack([near, far], 1).reshape(-1, 3)
+    wide = np.linalg.norm(far - near, axis=1)
     uv = np.stack([np.c_[s, np.zeros(len(s))], np.c_[s, wide]], 1).reshape(-1, 2) / TILE
     i = np.arange(len(p)).reshape(-1, 2)
     t = np.concatenate([np.c_[i[:-1, 0], i[:-1, 1], i[1:, 1]], np.c_[i[:-1, 0], i[1:, 1], i[1:, 0]]])
     return wound(p, uv, np.tile(UP, (len(p), 1)), t)
+
+
+def leaves(true, edge, spec):
+    start, end = spec["deck"]
+    first, last = spec["leaves"]
+    parts = []
+    for a, b in ((first, start), (start, end), (end, last)):
+        if b - a < 0.3:
+            continue
+        s = samples(a, b, 0.25)
+        near, out = true.at(s)
+        if a == start:
+            far = edge.at(s)[0] + edge.at(s)[1] * (KERB_IN + 0.01)
+        else:
+            far = near + out * (VERGE * np.clip((s - a if a == first else b - s) / (b - a), 0.04, 1.0) ** 0.5)[:, None]
+            at, k = (start, -1) if a == first else (end, 0)
+            joint = edge.at(np.array([at]))
+            joint = joint[0][0] + joint[1][0] * (KERB_IN + 0.01)
+            if (joint - near[k]) @ out[k] > VERGE / 2:
+                far[k] = joint
+        parts.append(ribbon(s, near - out * TUCK + UP * 0.006, far + UP * 0.022))
+    return parts
 
 
 def drains(edge, spec):
@@ -303,7 +331,7 @@ def picket_rail(edge, spec):
             c = foot + look * 0.24 - along * 0.067
             corners = [c + look * 0.05 + UP * 0.12, c - look * 0.05 + UP * 0.12, c - look * 0.05 + UP * 0.74, c + look * 0.05 + UP * 0.74]
             p, _, n, t = face(corners, -along)
-            u = (p - corners[1]) @ look / 0.1
+            u = 0.5 + (p - c) @ np.cross(along, UP) / 0.1
             plate.append((p, np.c_[u, 1 - (p[:, 1] - corners[0][1]) / 0.62], n, t))
     posts = max(round((end - start) / 2.1), 1)
     for s in np.linspace(start + 0.1, end - 0.1, posts + 1)[1:-1]:
@@ -394,7 +422,7 @@ def joints(road, bridge, origin=ORIGIN):
 
 
 def built(road, bridge, dem, origin=ORIGIN):
-    made = {"v_bconc": [], "bjoint": joints(road, bridge, origin)}
+    made = {"bjoint": joints(road, bridge, origin)}
     for name in ("left", "right"):
         spec = bridge[name]
         if not spec:
@@ -402,7 +430,9 @@ def built(road, bridge, dem, origin=ORIGIN):
         true = edge = Edge(road, name, origin)
         if spec["rail"] == "picket":
             edge = Chord(edge, *spec["deck"])
-        made["v_bconc"] += [*kerb(edge, spec), filler(true, edge, spec)]
+        block, gap = SKINS[spec["rail"]]
+        made.setdefault(block, []).extend(kerb(edge, spec))
+        made.setdefault(gap, []).extend(leaves(true, edge, spec) if "leaves" in spec else [filler(true, edge, spec)])
         if spec["rail"] != "beam":
             made["bjoint"] += drains(edge, spec)
         if spec["rail"] == "pipe":
@@ -527,7 +557,7 @@ def pictures(folder):
         "v_bconc": cast(concrete, 61, 1.08, tint=(1.0, 0.97, 0.92), moss=0.2),
         "v_bunder": cast(concrete, 63, 0.5, tint=(0.96, 1.0, 0.92), moss=0.55),
         "v_brail": painted((170, 196, 210), 65, 0.45),
-        "v_bpicket": painted((142, 190, 192), 67, 0.3),
+        "v_bpicket": painted((96, 122, 125), 67, 0.3),
         "streambed": Image.fromarray(np.clip(wet, 0, 255).astype(np.uint8)),
         "streamwater": flowing(),
         "bjoint": seam(),

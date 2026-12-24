@@ -17,6 +17,11 @@ BATTER = 0.28
 CAP = 0.5
 TERRACE = 3.5
 BANK = 0.8
+STEEP = 1.5
+STEP_FLAT = 0.6
+BESIDE = 5.0
+FILLED = 6.0
+DEEPEST = 2.5
 TILE = 3.0
 POLE_HIGH = 8.0
 WIRE_HEIGHTS = (7.7, 7.7, 6.6)
@@ -62,7 +67,8 @@ def pipe(path, radius, sides=6):
     way = np.gradient(path, axis=0)
     way /= np.linalg.norm(way, axis=1, keepdims=True)
     side = np.cross(way, [0.0, 1.0, 0.0])
-    side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-6)
+    side[np.linalg.norm(side, axis=1) < 1e-3] = [1.0, 0.0, 0.0]
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
     up = np.cross(side, way)
     a = np.linspace(0, 2 * np.pi, sides + 1)
     n = np.cos(a)[None, :, None] * side[:, None] + np.sin(a)[None, :, None] * up[:, None]
@@ -90,7 +96,8 @@ def crest(row, rows, s):
     last = more[0] if more else tall
     runs = (more[1] if len(more) > 1 else 0.8, more[2] if len(more) > 2 else 0.8)
     h = tall + (last - tall) * np.clip((s - row["start"]) / max(row["end"] - row["start"], 1e-6), 0, 1)
-    near = np.minimum(np.inf if touching(rows, row, row["start"]) else (s - row["start"]) / runs[0], np.inf if touching(rows, row, row["end"]) else (row["end"] - s) / runs[1])
+    square = [not run or touching(rows, row, row[end]) for run, end in zip(runs, ("start", "end"))]
+    near = np.minimum(np.inf if square[0] else (s - row["start"]) / runs[0], np.inf if square[1] else (row["end"] - s) / runs[1])
     return h * np.clip(near + 0.25, 0, 1)
 
 
@@ -103,9 +110,11 @@ def coping(path, top, back, facing, up, proud=0.03, thick=0.14):
     ])
 
 
-def revetment(road, side, start, end, height, gap=GAP, origin=ORIGIN, taper=(True, True), profile=None, cap=None):
+def shaped(road, side, start, end, height, gap=GAP, origin=ORIGIN, taper=(True, True), profile=None, turn=None):
     path, facing, s = line(road, side, start - 1.0, end + 1.0, gap, origin)
     at = np.unique(np.r_[start, s[(s > start + 0.05) & (s < end - 0.05)], np.arange(start, end, 0.5)[1:], end])
+    if turn is not None:
+        at = at[(at < end - 1.0) | (at == end)]
     path = np.stack([np.interp(at, s, path[:, j]) for j in range(3)], 1)
     facing = np.stack([np.interp(at, s, facing[:, j]) for j in range(3)], 1)
     facing /= np.linalg.norm(facing, axis=1, keepdims=True)
@@ -117,13 +126,35 @@ def revetment(road, side, start, end, height, gap=GAP, origin=ORIGIN, taper=(Tru
     up = np.array([0.0, 1.0, 0.0])
     foot, top = -up * 0.5 + facing * min(0.5 * BATTER, gap - 0.03), up * h - facing * BATTER * h
     back = top - facing * CAP
+    if turn is not None:
+        way = path[-1] - path[-2]
+        way /= np.linalg.norm(way)
+        for part, more in ((foot, 0.0), (top, 0.0), (back, CAP * np.hypot(1.0, turn))):
+            part[-1] += way * (turn * (part[-1] @ facing[-1]) - more)
+    return path, facing, h, foot, top, back
+
+
+def corner_section(road, row, rows=(), origin=ORIGIN):
+    tall, gap = numbers(row, 2.0, GAP)[:2]
+    path, _, _, foot, top, back = shaped(road, row["side"], row["start"], row["end"], tall, gap, origin, profile=lambda s: crest(row, rows, s), turn=turned(row))
+    return path[-1] + foot[-1], path[-1] + top[-1], path[-1] + back[-1]
+
+
+def turned(row):
+    given = numbers(row)
+    return given[5] if len(given) > 5 else None
+
+
+def revetment(road, side, start, end, height, gap=GAP, origin=ORIGIN, taper=(True, True), profile=None, cap=None, turn=None):
+    path, facing, h, foot, top, back = shaped(road, side, start, end, height, gap, origin, taper, profile, turn)
+    up = np.array([0.0, 1.0, 0.0])
     each = np.repeat(facing, 2, axis=0)
     ends = []
     for k in (0, -1):
         corners = [path[k] + foot[k], path[k] + top[k], path[k] + back[k], path[k] + back[k] - up * (h[k, 0] + 0.5)]
-        tall = (h[k, 0] + 0.5) / TILE
-        ends.append(quad(corners, ((0, 0), (0, -tall), (CAP / TILE, -tall), (CAP / TILE, 0)), double=True))
-    face = [towards(strip(path, foot, top), each), towards(strip(path, top, back), up), towards(strip(path, back, back - up * (h + 0.5)), -each)]
+        off = np.array(corners) - corners[0]
+        ends.append(quad(corners, np.c_[-(off @ facing[k]), -off[:, 1]] / TILE, double=True))
+    face = [towards(strip(path, foot, top), each), towards(strip(path + top, 0 * top, back - top), up), towards(strip(path, back, back - up * (h + 0.5)), -each)]
     return (join(face), join([coping(path, top, back, facing, up), *ends])) if cap else join([*face, *ends])
 
 
@@ -132,6 +163,8 @@ def touching(rows, row, at):
         if other is row or other["side"] != row["side"]:
             continue
         if not (other["kind"] == "wall" and other.get("size")) and other["kind"] != "stairs":
+            continue
+        if other["kind"] == "wall" and abs(numbers(other, 2.0, GAP)[1] - numbers(row, 2.0, GAP)[1]) >= 0.3:
             continue
         if other["start"] - 0.6 <= at <= other["end"] + 0.6:
             return True
@@ -158,28 +191,99 @@ def behind_walls(rows, row, clear=0.35):
     return row
 
 
+def stepped(rows, row, s, height):
+    out = np.zeros(len(s), bool)
+    for other in rows:
+        if other is row or other["kind"] != "wall" or not other.get("size") or other["side"] != row["side"]:
+            continue
+        out |= (s >= other["start"]) & (s <= other["end"]) & (crest(other, rows, s) > height + 0.1)
+    return out
+
+
+def walled(rows, side, s):
+    out = np.zeros(len(s), bool)
+    for row in rows:
+        if row["side"] == side and (row["kind"] == "stairs" or (row["kind"] == "wall" and row.get("size"))):
+            out |= (s >= row["start"]) & (s <= row["end"])
+    return out
+
+
+def beside(rows, side, s, beyond, within=False):
+    s, beyond = np.asarray(s, float), np.asarray(beyond, float)
+    out = np.full(np.broadcast(s, beyond).shape, np.inf)
+    for row in rows:
+        if row["kind"] != "wall" or not row.get("size") or row["side"] != side:
+            continue
+        away = np.maximum(row["start"] - s, s - row["end"])
+        away = np.maximum(away, 1e-6) if within else away
+        height = crest(row, rows, np.clip(s, row["start"], row["end"]))
+        gap = numbers(row, 2.0, GAP)[1]
+        lean = np.maximum(BATTER * height, 0.05)
+        shape = height * np.clip((beyond - gap) / lean, 0, 1) + np.maximum(beyond - gap - lean - CAP - STEP_FLAT, 0) * STEEP
+        out = np.where((away > 0) & (away < BESIDE), np.minimum(out, shape + away * STEEP), out)
+    return out
+
+
+def filled(rows, row, s, beyond, high, top, band):
+    out = np.full(len(s), -np.inf)
+    behind = (beyond > band - 0.3) & (beyond < band + FILLED)
+    for at in np.arange(row["start"], row["end"] + 0.5, 0.5):
+        close = np.flatnonzero(behind & (abs(s - at) < 1.0))
+        met = close[high[close] >= top[close] - 0.15]
+        if not len(met):
+            continue
+        reach = beyond[met].min()
+        ends = [abs(at - row[k]) for k in ("start", "end") if not touching(rows, row, row[k])]
+        own = close[(abs(s[close] - at) <= 0.26) & (beyond[close] < reach)]
+        if not len(own) or (top[own] - high[own]).max() > DEEPEST:
+            continue
+        out[own] = np.minimum(top[own] - 0.15, min(ends, default=np.inf) * 0.8)
+    return out
+
+
+def alongside(road, side, points, reach=15.0):
+    edge, away, z = outward(road, side)
+    level = gaussian_filter1d(z, 2, mode="nearest")
+    d = cKDTree(road.centre).query(points[:, :2], distance_upper_bound=reach)[0]
+    near = np.flatnonzero(np.isfinite(d))
+    k = cKDTree(edge).query(points[near, :2])[1]
+    beyond = ((points[near, :2] - edge[k]) * away[k]).sum(1)
+    own = beyond > -0.5
+    return near[own], road.s[k[own]], beyond[own], level[k[own]]
+
+
 def carve(road, rows, points):
     out = np.array(points, float)
+    given = [row for row in rows if row["kind"] == "wall" and row.get("size")]
+    for side in ("left", "right"):
+        spots, s, beyond, level = alongside(road, side, out)
+        high = out[spots, 2] - level
+        for row in given:
+            if row["side"] != side:
+                continue
+            size = numbers(row)
+            near = (s >= row["start"]) & (s <= row["end"])
+            height = crest(row, rows, s) if len(size) > 2 else np.full(len(s), size[0])
+            gap = numbers(row, 2.0, GAP)[1]
+            band = gap + BATTER * height + CAP
+            flat, slope = (TERRACE, BANK) if landing(rows, row) else (STEP_FLAT, STEEP)
+            alone = ~stepped(rows, row, s, height)
+            if not landing(rows, row):
+                low = np.flatnonzero(near & alone & (beyond < band + FILLED + 1))
+                high[low] = np.maximum(high[low], filled(rows, row, s[low], beyond[low], high[low], height[low], band[low]))
+            cap = np.full(len(s), np.inf)
+            cap = np.where(near & (beyond > 0.1) & (beyond < band), -0.03 - 0.27 * (beyond > gap), cap)
+            cap = np.where(near & (beyond <= 0.1) & (high > 0.25), 0.0, cap)
+            cap = np.where(near & alone & (beyond >= band), height + np.maximum(beyond - band - flat, 0) * slope - 0.05, cap)
+            high = np.minimum(high, cap)
+        clear = ~walled(rows, side, s) & ((beyond > 0.1) | (high > 0.25))
+        high = np.where(clear, np.minimum(high, beside(rows, side, s, beyond) - 0.05), high)
+        changed = high != out[spots, 2] - level
+        out[spots[changed], 2] = (level + high)[changed]
     d, i = cKDTree(road.centre).query(out[:, :2])
     across = (road.left[i] - road.right[i]) / road.width[i][:, None]
     shift = ((out[:, :2] - road.centre[i]) * across).sum(1)
     beyond = abs(shift) - road.width[i] / 2
-    level = road.heights[i].mean(1)
-    for row in rows:
-        if row["kind"] != "wall" or not row.get("size"):
-            continue
-        given = numbers(row)
-        height = crest(row, rows, road.s[i]) if len(given) > 2 else np.full(len(out), given[0])
-        gap = given[1] if len(given) > 2 else GAP
-        near = (d < 15) & (road.s[i] >= row["start"]) & (road.s[i] <= row["end"]) & ((shift > 0) == (row["side"] == "left"))
-        band = gap + BATTER * height + CAP
-        flat = TERRACE if landing(rows, row) else 1.5
-        under, behind = near & (beyond > 0.1) & (beyond < band), near & (beyond >= band) & (beyond < band + flat)
-        out[under, 2] = np.minimum(out[under, 2], level[under] - 0.03 - 0.27 * (beyond[under] > gap))
-        out[behind, 2] = np.minimum(out[behind, 2], (level + height)[behind] - 0.05)
-        if flat > 1.5:
-            bank = near & (beyond >= band + flat)
-            out[bank, 2] = np.minimum(out[bank, 2], (level + height + (beyond - band - flat) * BANK)[bank] - 0.05)
     for row in rows:
         if row["kind"] == "stairs":
             near, top = (rise_cut if row["style"].startswith("up/") else stair_cut)(road, row, road.s[i], beyond, shift > 0)
@@ -335,7 +439,9 @@ def stairs(road, row, origin=ORIGIN):
 
 
 def reach(row, s):
-    deep = numbers(row, 3.0)[0]
+    deep, *turns = numbers(row, 3.0)
+    if turns:
+        return np.interp(s, turns[::2], turns[1::2])
     return deep * np.clip(np.minimum(s - row["start"], row["end"] - s) / 3.0 + 0.15, 0, 1)
 
 
@@ -351,17 +457,17 @@ def pulloffs(road, rows):
     return out
 
 
-def level_off(road, rows, points, blend=1.5, fall=0.03):
+def level_off(road, rows, points, soft=1.5, fall=0.03):
     out = np.array(points, float)
     d, i = cKDTree(road.centre).query(out[:, :2])
     across = (road.left[i] - road.right[i]) / road.width[i][:, None]
     shift = ((out[:, :2] - road.centre[i]) * across).sum(1)
     beyond = abs(shift) - road.width[i] / 2
     for row in rows:
-        if row["kind"] != "pulloff":
+        if row["kind"] not in ("pulloff", "bench"):
             continue
         left = row["side"] == "left"
-        deep = reach(row, road.s[i])
+        deep, blend = reach(row, road.s[i]), 0.5 if len(numbers(row, 3.0)) > 1 else soft
         beside = (d < 20) & (road.s[i] >= row["start"]) & (road.s[i] <= row["end"]) & ((shift > 0) == left)
         close = np.flatnonzero(beside & (beyond > -3.0) & (beyond < deep + blend))
         past, brink = beyond.copy(), road.heights[i, -1 if left else 0]
@@ -617,20 +723,21 @@ def rockfall(road, side, start, end, high=4.0, base=0.0, gap=GAP, net=True, orig
     return {**({"chain": join(mesh)} if net else {}), "steel_old": join(steel + braces(feet, high))}
 
 
-def shoulder(road, side, start, end, wide=0.7, origin=ORIGIN):
+def shoulder(road, side, start, end, wide=0.7, deep=0.8, origin=ORIGIN):
     path, facing, _ = line(road, side, start, end, 0.0, origin)
     up = np.array([0.0, 1.0, 0.0])
     near, far = -facing * 0.02 + up * 0.015, up * 0.03 - facing * wide
     return {"concrete": join([
         towards(strip(path, near, far), up),
         towards(strip(path, near - up * 0.3, near), np.repeat(facing, 2, axis=0)),
-        towards(strip(path, far, far - up * 0.8), -np.repeat(facing, 2, axis=0)),
+        towards(strip(path, far, far - up * deep), -np.repeat(facing, 2, axis=0)),
     ])}
 
 
 def wall_face(rows, s, side, high):
-    for row in rows:
-        if row["kind"] != "wall" or not row.get("size") or row["side"] != side or not row["start"] <= s <= row["end"]:
+    walls = [row for row in rows if row["kind"] == "wall" and row.get("size")]
+    for row in sorted(walls, key=lambda row: numbers(row, 2.0, GAP)[1]):
+        if row["side"] != side or not row["start"] <= s <= row["end"]:
             continue
         gap = numbers(row, 2.0, GAP)[1]
         tall = float(crest(row, rows, s))
@@ -646,7 +753,7 @@ def wall_parts(road, row, rows=()):
         return {}
     tall, gap = numbers(row, 2.0, GAP)[:2]
     capped = row["style"] in CAPPED
-    made = revetment(road, row["side"], row["start"], row["end"], tall, gap, profile=lambda s: crest(row, rows, s), cap=capped)
+    made = revetment(road, row["side"], row["start"], row["end"], tall, gap, profile=lambda s: crest(row, rows, s), cap=capped, turn=turned(row))
     return {row["style"]: made[0], "concrete": made[1]} if capped else {row["style"]: made}
 
 
@@ -671,7 +778,7 @@ def house_parts(road, row, pad=None):
 PARTS = {
     "wall": wall_parts,
     "fence": fence_parts,
-    "shoulder": lambda road, r: shoulder(road, r["side"], r["start"], r["end"], *numbers(r, 0.7)),
+    "shoulder": lambda road, r: shoulder(road, r["side"], r["start"], r["end"], *numbers(r, 0.7, 0.8)),
     "railing": lambda road, r: bridge_rail(road, r["side"], r["start"], r["end"], r["style"], *numbers(r, 1.0)),
     "pole": lambda road, r: pole(road, r["start"], r["side"], r["style"], *numbers(r, 0.6)),
     "manhole": lambda road, r: manhole(road, r["start"], *numbers(r, 0.0)),

@@ -22,6 +22,7 @@ KNOTS = np.array([[0.0, 0.004], [0.06, BEAM_DEEP], [0.095, BEAM_DEEP], [0.145, V
 H_SIZE = 0.15
 ROPE = 0.009
 STEEL_HIGH = 2.0
+TURN = 0.16
 
 
 def wound(p, uv, n, t):
@@ -137,7 +138,7 @@ def beam(path, facing, u):
     return join([skin(path, facing, section(4), u), skin(path - facing * SHEET, facing, section(2), u, back=True)])
 
 
-def terminal(tip, way, facing, u, sign, turn=0.16, steps=8):
+def terminal(tip, way, facing, u, sign, turn=TURN, steps=8):
     a = np.linspace(0, np.pi, steps + 1)
     path = tip + way * turn * np.sin(a)[:, None] - facing * turn * (1 - np.cos(a))[:, None]
     normal = facing * np.cos(a)[:, None] + way * np.sin(a)[:, None]

@@ -400,6 +400,21 @@ def fanned(road, spans, ramp=10.0, rounds=800):
     return Road(road.centre, road.left, road.right, heights, road.filled, road.start, road.top, road.along)
 
 
+def flattened(road, spans):
+    if not spans:
+        return road
+    heights, along = road.heights.copy(), road.s
+    x = np.linspace(-0.5, 0.5, heights.shape[1])
+    for side, start, end, ramp in spans:
+        firm, soft = (x >= 0, x < 0) if side == "right" else (x <= 0, x > 0)
+        tilt = ((heights - heights[:, x == 0])[:, firm] * x[firm]).sum(1) / (x[firm] ** 2).sum()
+        level = heights[:, x == 0] + tilt[:, None] * x[None]
+        w = np.clip(np.minimum(along - start, end - along) / ramp, 0, 1)
+        w = (w * w * (3 - 2 * w))[:, None] * soft[None]
+        heights += w * (level - heights)
+    return Road(road.centre, road.left, road.right, heights, road.filled, road.start, road.top, road.along)
+
+
 def flipped(road):
     flat = road.position(np.linspace(0, 1, road.heights.shape[1]))
     a, b, c, d = flat[:-1, :-1], flat[1:, :-1], flat[1:, 1:], flat[:-1, 1:]

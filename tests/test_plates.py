@@ -49,3 +49,11 @@ def test_every_numbered_plate_lies_on_a_face_and_looks_at_the_road(course):
         assert level @ toward / np.linalg.norm(level) / np.linalg.norm(toward) > 0.85, tag
         assert normal[1] > -0.05, tag
         assert len(parts["steel"][0]) == 24, tag
+
+
+@pytest.mark.skipif(not all(p.exists() for p in NEEDED), reason="needs the built course data")
+def test_every_piece_beside_the_road_is_a_whole_mesh(course):
+    _, _, items = course
+    assert any(tag.startswith("eaves/") for tag, *_ in items)
+    for tag, _, part in items:
+        assert len(part) == 4 and np.asarray(part[0]).ndim == 2 and np.asarray(part[3]).ndim == 2, tag

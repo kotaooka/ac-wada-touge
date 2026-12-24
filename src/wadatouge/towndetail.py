@@ -312,6 +312,27 @@ def inn_trim(ground):
     return {"v_eaves": join(wood), "v_tin_brown": hood}
 
 
+def rafters(ground, name, gap=0.45):
+    at, under, along, back, long, deep = local(ground, name)
+    out = HOUSES[name]["out"]
+    wood = []
+    for x in np.arange(0.12, long - 0.05, gap):
+        for y0, y1 in ((0.0, out + 0.05), (deep, deep - out - 0.05)):
+            wood.append(beam([at(x, y0, under(y0) - 0.1), at(x, y1, under(y1) - 0.1)], along, 0.06, 0.09))
+    for y in (out, deep / 2, deep - out):
+        for x0, x1 in ((0.0, 0.4), (long, long - 0.4)):
+            wood.append(beam([at(x0, y, under(y) - 0.17), at(x1, y, under(y) - 0.17)], back, 0.1, 0.14))
+    return {"v_eaves": join(wood)}
+
+
+def balcony(ground):
+    at, _, along, _, long, _ = local(ground, "blue")
+    y = HOUSES["blue"]["out"] - 0.45
+    bars = [box(at(x, y, 3.35), along, (0.03, 0.8, 0.03)) for x in np.arange(0.8, long - 0.7, 0.16)]
+    bars += [box(at(long / 2, y, z), along, (long - 1.5, 0.05, 0.05)) for z in (3.35, 4.12)]
+    return {"steel_old": join(bars), "v_eaves": box(at(long / 2, y + 0.2, 3.24), along, (long - 1.4, 0.1, 0.6))}
+
+
 def shelter_frame(ground):
     at, under, along, _, long, deep = local(ground, "shelter")
     low = HOUSES["shelter"]["high"][0]
@@ -356,7 +377,7 @@ def gather(road, dem, origin):
     from .corner import Ground
     ground = Ground(road, dem, origin)
     parts = {}
-    for group in (valance(ground), last_bus(ground), lean_to(ground), *heap(ground), *warnings(ground), inn_trim(ground), shelter_frame(ground), east_front(ground), toilet_front(ground)):
+    for group in (valance(ground), last_bus(ground), lean_to(ground), *heap(ground), *warnings(ground), inn_trim(ground), *[rafters(ground, name) for name in ("south", "blue", "lane end tall")], balcony(ground), shelter_frame(ground), east_front(ground), toilet_front(ground)):
         for name, part in group.items():
             collect(parts, name, part)
     return parts

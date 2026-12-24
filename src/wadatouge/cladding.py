@@ -46,6 +46,7 @@ LOOKS = {
     "v_base": ("concrete_wall_007", 2.0, (128, 126, 118), 0.5, 1024, {"streaks": 0.3, "stains": 0.2, "moss": -0.7}),
     "v_slab": ("concrete_wall_007", 2.0, (136, 132, 121), 0.5, 1024, {"stains": 0.3}),
     "v_bconc": ("concrete_wall_007", 2.0, (132, 126, 114), 0.5, 512, {"streaks": 0.3, "stains": 0.2, "moss": -0.7}),
+    "v_bmoss": ("concrete_wall_007", 2.0, (56, 51, 40), 0.5, 512, {"streaks": 0.3, "stains": 0.3, "moss": -0.15}),
     "v_bunder": ("concrete_wall_007", 2.0, (66, 66, 58), 0.5, 1024, {"streaks": 0.3, "stains": 0.2, "moss": 0.05}),
     "v_shed": ("corrugated_iron_02", 2.0, (64, 70, 74), 0.6, 512, {"streaks": 0.2}),
     "v_tin_white": ("worn_corrugated_iron", 2.0, (144, 145, 140), 0.8, 512, {"rust": 0.2, "streaks": 0.2}),
@@ -56,6 +57,7 @@ LOOKS = {
     "v_tin_red": ("box_profile_metal_sheet", 2.0, (96, 34, 30), 0.8, 512, {"rust": 0.3, "streaks": 0.2}),
     "v_tin_pink": ("box_profile_metal_sheet", 2.0, (112, 72, 67), 0.5, 512, {"rust": 0.15, "streaks": 0.2}),
     "v_tin_grey": ("box_profile_metal_sheet", 2.0, (104, 108, 110), 0.1, 512, {"rust": 0.2, "streaks": 0.2}),
+    "v_tin_moss": ("box_profile_metal_sheet", 2.0, (112, 118, 86), 0.1, 512, {"rust": 0.2, "streaks": 0.25}),
     "v_tin_dark": ("box_profile_metal_sheet", 1.0, (66, 68, 70), 0.1, 512, {"rust": 0.1, "streaks": 0.15}),
     "v_tin_blue": ("box_profile_metal_sheet", 2.0, (92, 119, 143), 0.1, 512, {"rust": 0.15, "streaks": 0.2}),
     "v_tin_sky": ("box_profile_metal_sheet", 3.0, (122, 168, 180), 0.1, 512, {"rust": 0.15, "streaks": 0.2}),
@@ -71,7 +73,7 @@ LOOKS = {
     "streambed": ("river_small_rocks", 1.6, (58, 56, 47), 0.6, 1024, {"wet": 0.25}),
 }
 BUMPY = (
-    "v_shed", "v_tin_white", "v_tin_brown", "greywall", "tea_sheet", "redroof", "v_tin_red", "v_tin_pink", "v_tin_grey", "v_tin_dark", "v_tin_blue", "v_tin_sky",
+    "v_shed", "v_tin_white", "v_tin_brown", "greywall", "tea_sheet", "redroof", "v_tin_red", "v_tin_pink", "v_tin_grey", "v_tin_moss", "v_tin_dark", "v_tin_blue", "v_tin_sky",
     "v_shutter", "v_shutter_dark", "v_shutter_black", "tea_shutter", "v_kawara", "v_kawara_brown", "v_kawara_grey", "v_shingle", "v_orange", "v_siding",
     "v_oldwood", "v_black", "v_darkwood", "streambed",
 )
@@ -177,8 +179,18 @@ def grating(folder, wide=1024, high=256, seed=2400):
     return face, lean * 127.5 + 127.5
 
 
+def littered(folder, size=512, seed=2500):
+    road = recoloured(photo(folder, "concrete_wall_007", "Diffuse", size), (46, 45, 43), 0.3)
+    leaves = photo(folder, "forest_leaves_04", "Diffuse", size)
+    leaves = (leaves * 0.2 + leaves.mean(-1, keepdims=True) * 0.8) / leaves.mean() * np.array([43.0, 36.0, 28.0])
+    deep = ramp(cloud(seed, 26, size) * 0.7 + cloud(seed + 1, 5, size) * 0.5, -0.7, 0.5)[..., None]
+    return road * (1 - deep) + leaves * deep
+
+
 def pictures(folder, only=None):
     out = {}
+    if only is None or "v_blitter" in only:
+        out["v_blitter"] = picture(littered(folder))
     if only is None or "grate" in only:
         out["grate"], out["grate_nm"] = (picture(a) for a in grating(folder))
     for i, name in enumerate(LOOKS):

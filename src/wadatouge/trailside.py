@@ -5,7 +5,7 @@ from . import seat
 from .grid import ORIGIN
 from .landmarks import box, quad, stand
 from .lettering import fitted, load, weathered
-from .mesh import to_track
+from .mesh import dense_edge, to_track
 from .roadside import guardrail
 from .scenery import broadleaf, bush, join, put, tube
 from .signs import SPOTS as SIGNS
@@ -45,7 +45,7 @@ def paved_height(road, s, flat, reach=10.0):
     v0, v1 = (b - a)[:, :2], (c - a)[:, :2]
     den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]
     good = abs(den) > 1e-12
-    out = road_height(road, flat)
+    out, brink = np.zeros(len(flat)), np.concatenate([dense_edge(p[:, side], 0.02) for side in (0, -1)])
     for n, spot in enumerate(flat):
         v2 = spot - a[:, :2]
         u = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1])[good] / den[good]
@@ -53,6 +53,8 @@ def paved_height(road, s, flat, reach=10.0):
         hit = np.flatnonzero((u >= -1e-6) & (w >= -1e-6) & (u + w <= 1 + 1e-6))
         if len(hit):
             out[n] = (a[good][hit, 2] + u[hit] * (b - a)[good][hit, 2] + w[hit] * (c - a)[good][hit, 2]).max()
+        else:
+            out[n] = brink[np.hypot(*(brink[:, :2] - spot).T).argmin(), 2]
     return out
 
 

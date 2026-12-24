@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
-from . import hardware, seat
+from . import hardware, oldsheds, seat
 from .corner import card, cone, merged, rested
 from .facades import planks, ribs, squared
 from .landmarks import box, quad, stand
@@ -24,7 +24,6 @@ WHITE_HOUSE = {"a": (-88.9, 110.6), "b": (-79.4, 106.2), "deep": 7.2, "high": (5
 WHITE_PENT = {"a": (-89.2, 110.0), "b": (-79.2, 105.4), "deep": 1.3, "high": (2.6, 2.9), "ridge": 1.0, "walls": None, "roof": "v_tin_brown"}
 GARAGE = (3355.0, 3360.6, 0.45)
 SHUTTERS = ((0.22, 2.42), (2.86, 2.42))
-SHEDS = ((3281.0, 3285.4, 0.3, 2.4), (3287.6, 3291.3, 0.25, 2.2), (3291.6, 3299.8, 0.2, 3.4))
 CAMERA = (3229.0, 4.6)
 GATE = 3190.0
 POCKET = (2833.4, 2841.3, 5.4)
@@ -296,19 +295,6 @@ def tin_fence(road, side, start, end, high=2.0, gap=1.0, origin=None, ground=Non
     return {"v_hoarding": join(faces), "v_oldwood_up": join(posts)}
 
 
-def iron_door(road, s, side, gap=0.5, wide=1.35, high=2.05, origin=None):
-    foot, look, right, _ = at_road(road, s, side, gap, origin)
-    bars = [box(foot + right * x * wide / 2 - UP * 0.3, right, (0.1, high + 0.4, 0.12)) for x in (-1, 1)] + [box(foot + UP * high, right, (wide + 0.1, 0.1, 0.12))]
-    inner = foot + look * 0.03
-    for x in (-0.46, 0.0, 0.46):
-        bars.append(box(inner + right * x * wide * 0.96 + UP * 0.08, right, (0.045, high - 0.16, 0.045)))
-    bars += [box(inner + UP * h, right, (wide - 0.12, 0.045, 0.045)) for h in (0.08, 0.62, 1.16, 1.5, high - 0.14)]
-    bars.append(box(inner + look * 0.05 + UP * 1.12 + right * 0.1, right, (0.26, 0.035, 0.035)))
-    a, b = foot - right * wide * 0.47, foot + right * wide * 0.47
-    mesh = quad([a + UP * 0.1, b + UP * 0.1, b + UP * (high - 0.1), a + UP * (high - 0.1)], uv=[(0, 3), (2, 3), (2, 0), (0, 0)])
-    return {"steel": join(bars), "chain": mesh}
-
-
 def swing_gate(road, side, start, end, gap=0.42, high=1.45, origin=None, ground=None):
     path, facing, _ = line(road, side, start, end, gap, origin)
     a, b = path[0], path[-1]
@@ -374,11 +360,8 @@ def beside(road, side, start, end, gap):
 
 def houses(road):
     made = {}
-    looks = (("v_plyold", "v_tin_grey", (("front", 0.25, 1.5, 0.05, 1.5, "v_hole"), ("front", 2.1, 1.5, 0.05, 1.5, "v_oldwood_up"))),
-             ("v_oldwood_up", "v_tin_brown", (("front", 0.3, 1.3, 0.05, 1.5, "v_hole"), ("front", 2.0, 1.6, 0.25, 1.3, "v_plyold"))),
-             ("v_oldwood_up", "v_tin_brown", (("front", 2.3, 1.2, 0.05, 1.55, "v_oldwood"), ("front", 0.3, 1.0, 0.1, 1.5, "v_orangecloth"), ("end_a", 0.3, 1.0, 0.1, 1.5, "v_orangecloth"), ("end_b", 0.3, 1.0, 0.1, 1.5, "v_orangecloth"))))
-    for n, ((start, end, gap, deep), (walls, roof, holes)) in enumerate(zip(SHEDS, looks, strict=True)):
-        made[f"old shed {n}"] = {**beside(road, "right", start, end, gap), "deep": deep, "high": (2.1, 1.88), "ridge": 1.0, "out": 0.28, "over": 0.12, "skirt": 3.0, "plinth": False, "walls": walls, "roof": roof, "holes": holes}
+    for n, (start, end, gap, deep) in enumerate(oldsheds.PADS):
+        made[f"old shed {n}"] = {**beside(road, "right", start, end, gap), "deep": deep, "high": (2.1, 1.88), "ridge": 1.0, "skirt": 3.0, "walls": "v_oldwood_up", "roof": "v_tin_brown", "own": True}
     lost = {**beside(road, "right", 2812.5, 2819.5, 5.2), "deep": 4.2, "high": (2.7, 4.9), "out": 0.5, "over": 0.5, "walls": "v_green", "roof": "v_shingle",
             "holes": (("front", 1.2, 2.6, 0.9, 1.1, "v_glass_wood"), ("end_a", 0.7, 2.0, 0.9, 1.1, "v_glass_wood"), ("end_b", 0.7, 2.0, 0.9, 1.1, "v_glass_wood"))}
     garage = {**beside(road, "left", GARAGE[0], GARAGE[1], GARAGE[2]), "deep": 4.6, "high": (2.9, 2.9), "flat": True, "out": 0.1, "over": 0.1, "seat": -0.2, "walls": "v_base", "roof": "v_slab",
@@ -519,7 +502,7 @@ def balcony(ground):
 
 def gather(road, dem, origin):
     g = Ground(road, dem, origin)
-    made = [iron_door(road, 1717.4, "left", origin=origin), swing_gate(road, "right", 3184.6, 3189.6, gap=0.3, origin=origin, ground=g)]
+    made = [swing_gate(road, "right", 3184.6, 3189.6, gap=0.3, origin=origin, ground=g)]
     made += [posted(road, 3142.3, "right", "rockfall", 0.45, 1.15, 0.15, 0.95, origin, lean=-20.0), posted(road, 2857.2, "right", "plate_nopark", 0.5, 0.56, 1.35, 0.6, origin, out=0.07), posted(road, 2860.2, "right", "rockfall", 0.62, 1.4, 0.08, 0.8, origin, lean=3.0)]
     made += [
         posted(road, 3190.9, "left", "sign_notice", 0.5, 1.55, 0.12, 0.55, origin, post="paint_blue", lean=1.5),
@@ -527,10 +510,10 @@ def gather(road, dem, origin):
         posted(road, 3199.4, "left", "sign_nopark", 0.42, 1.35, 0.25, 1.5, origin, lean=1.5), posted(road, 3201.4, "left", "sign_patrol", 0.5, 1.5, 0.25, 1.7, origin),
     ]
     made = [seat.settled(part, dem, origin=origin) for part in made]
-    made += [strapped(road, GATE, "right", "sign_narrow", 0.55, 1.45, 0.95, 0.7, origin), tower(g), *({k: join(v) for k, v in building(g, h).items()} for h in houses(road).values())]
+    made += [strapped(road, GATE, "right", "sign_narrow", 0.55, 1.45, 0.95, 0.7, origin), tower(g), *({k: join(v) for k, v in building(g, h).items()} for h in houses(road).values() if not h.get("own")), oldsheds.gather(road, origin)]
     made += [*barrier_corner(road, origin, g), *ditch_cones(road, origin, g), balcony(g), garage_front(road, g)]
-    made += [seat.settled(camera_post(road, origin), dem, origin=origin), low_fence(road, "left", 3391.0, 3398.3, 0.25, 0.62, "v_tin_sky", origin), pocket(road, g, origin)]
-    foot, *_ = at_road(road, 3291.45, "right", 0.3, origin)
+    made += [seat.settled(camera_post(road, origin), dem, origin=origin), low_fence(road, "left", 3391.0, 3398.3, 0.25, 0.62, "v_tin_sky", origin), low_fence(road, "left", 3403.6, 3411.6, 0.25, 0.62, "v_tin_sky", origin), pocket(road, g, origin)]
+    foot, *_ = at_road(road, 3299.8, "right", 0.35, origin)
     made.append(cone(Fixed(foot, g), 0, 0))
     parts = {}
     for group in made:

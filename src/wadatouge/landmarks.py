@@ -9,7 +9,7 @@ from .mesh import to_track
 from .roadside import outward
 from .scenery import join, spar, tube
 
-KINDS = ("pulloff", "wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "level", "edge", "clearing", "shoulder", "trailside", "junction", "stairs", "taper")
+KINDS = ("pulloff", "wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "level", "edge", "clearing", "shoulder", "trailside", "junction", "stairs", "taper", "height", "bench", "toe")
 
 
 def load(path):
@@ -21,12 +21,16 @@ def load(path):
 
 
 def level_spots(rows):
-    sizes = [(row, [float(x) for x in (row["size"] or "4").split(";")]) for row in rows if row["kind"] == "level" and row["style"] != "fan"]
+    sizes = [(row, [float(x) for x in (row["size"] or "4").split(";")]) for row in rows if row["kind"] == "level" and row["style"] not in ("fan", "flat")]
     return [(row["start"], row["end"], size[0] / 100, *size[1:]) for row, size in sizes]
 
 
 def fan_spots(rows):
     return [(row["side"], row["start"], row["end"], *(float(x) for x in (row["size"] or "6").split(";"))) for row in rows if row["kind"] == "level" and row["style"] == "fan"]
+
+
+def flat_spots(rows):
+    return [(row["side"], row["start"], row["end"], *(float(x) for x in (row["size"] or "4").split(";"))) for row in rows if row["kind"] == "level" and row["style"] == "flat"]
 
 
 def edge_fixes(rows):
@@ -42,7 +46,7 @@ def edge_insets(rows):
     return [(r["side"], r["start"], r["end"], *size) for r, size in sizes]
 
 
-LOW_WALLS = ("lattice", "masonry", "blocks")
+LOW_WALLS = ("lattice", "masonry", "blocks", "mosswall")
 
 
 def wall_style(rows, s, left, banks=False):

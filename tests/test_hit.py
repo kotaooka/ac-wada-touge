@@ -122,6 +122,7 @@ def test_kerbs_are_named_for_the_kerb_surface_and_fiddly_things_lose_their_own_c
     for material in ("steel", "rail", "orange", "v_bpicket", "drum_a", "way_wood", "v_flag", "v_nobori"):
         assert build.named(names, material) == f"OBJ_{material}"
     assert build.named(names, "v_kenchi") == "1WALL_v_kenchi"
+    assert build.named(build.STREWN, "v_blitter").startswith("1LEAF_") and "KEY=LEAF" in surfaces_text()
     assert not set(build.BOXED) & set(build.LOOSE) and not set(build.BOXED) & set(build.HOLLOW)
 
 
@@ -156,3 +157,91 @@ def test_loose_ground_raises_dust_under_the_tyres():
     dirt = {row[0]: row[3] for row in SURFACES}
     assert dirt["GRAVEL"] >= 0.5 and dirt["SHOULDER"] >= 0.8 and dirt["GROUND"] == 1
     assert dirt["ROAD"] == dirt["KERB"] == dirt["GRATE"] == 0
+
+
+def test_a_slit_between_two_walls_is_closed_and_a_wide_opening_is_left():
+    from test_slopes import straight_road
+
+    from wadatouge.surface import Soup
+
+    def pane(x0, x1, z):
+        p = np.array([[x0, 9.0, z], [x1, 9.0, z], [x1, 13.0, z], [x0, 13.0, z]])
+        return p, np.zeros((4, 2)), np.tile([0.0, 0.0, 1.0], (4, 1)), np.array([[0, 1, 2], [0, 2, 3]])
+
+    road = straight_road()
+    panes = [pane(5.0, 20.0, -2.6), pane(20.4, 35.0, -2.7), pane(39.0, 55.0, -2.6)]
+    plugs = hit.plugs(road, panes, [("left", 20.0), ("left", 35.0), ("left", 39.0)], origin=(0.0, 0.0))
+    points, tris = plugs[0][0], plugs[0][3]
+    assert len(plugs) == 1 and points[:, 0].min() > 19.5 and points[:, 0].max() < 20.9
+    face = np.cross(points[tris[:, 1]] - points[tris[:, 0]], points[tris[:, 2]] - points[tris[:, 0]])
+    assert (face[:, 2] > 0).all()
+    gap = Soup(points, tris).reached([[20.23, 10.53, 0.0]], [[20.23, 10.53, -6.0]]) * 6.0
+    assert 2.55 < gap[0] < 2.8
+
+
+def test_the_two_sheets_of_a_rail_face_the_road_and_the_valley():
+    from wadatouge import build
+
+    path = np.c_[np.arange(5.0), np.zeros(5), np.zeros(5)]
+    for facing in ([0.0, 0.0, 1.0], [0.0, 0.0, -1.0]):
+        made = build.guards(path, np.tile(facing, (5, 1)), np.zeros(5), ends=(False, False))
+        for (p, _, _, t), way in zip(made, (-1.0, 1.0), strict=True):
+            face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+            assert (face @ np.array(facing) * way > 0).all()
+
+
+def test_a_short_rail_is_felt_where_it_is_seen():
+    from test_slopes import straight_road
+
+    from wadatouge import trailside
+    from wadatouge.grid import ORIGIN
+
+    road = straight_road()
+    row = {"kind": "trailside", "style": "shortrail", "side": "left", "start": 20.0, "end": 26.0, "size": "1"}
+    felt = np.concatenate([p for p, *_ in build.short_guards(road, [row])])
+    seen = trailside.short_rail(road, "left", 20.0, 26.0, 1.0)["rail"][0]
+    front = (ORIGIN[1] - felt[:, 2]).min(), (ORIGIN[1] - seen[:, 2]).min()
+    assert abs(front[0] - front[1]) < 0.08 and front[0] > 2.0
+
+
+def test_the_curled_tip_of_a_rail_is_felt_from_every_side():
+    from wadatouge import build, hardware
+    from wadatouge.surface import Soup
+
+    path = np.c_[np.arange(0.0, 9.0), np.zeros(9), np.zeros(9)]
+    facing = np.tile([0.0, 0.0, 1.0], (9, 1))
+    seen = np.concatenate([part[0] for part in hardware.rail(path, facing)["rail"]])
+    made = build.guards(path, facing, np.zeros(9))
+    felt = np.concatenate([p for p, *_ in made])
+    for reach in (seen[:, 0].min() - felt[:, 0].min(), felt[:, 0].max() - seen[:, 0].max()):
+        assert 0 <= reach < 0.03
+    corners = np.concatenate([p[t] for p, _, _, t in made])
+    soup = Soup(corners.reshape(-1, 3), np.arange(len(corners) * 3).reshape(-1, 3))
+    for x in (-0.15, 0.27, 4.37, 8.15):
+        assert np.isfinite(soup.reached([[x, 0.53, 2.0]], [[x, 0.53, -2.0]]))[0]
+        assert np.isfinite(soup.reached([[x, 0.53, -2.0]], [[x, 0.53, 2.0]]))[0]
+    for a, b in (([-2.0, 0.53, -0.17], [2.0, 0.53, -0.17]), ([10.0, 0.53, -0.17], [6.0, 0.53, -0.17])):
+        assert soup.reached([a], [b])[0] * 4 < 1.85
+    for (p, _, _, t), x in zip(made[:4], (0.0, 0.0, 8.0, 8.0), strict=True):
+        face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+        assert ((face * (p[t].mean(1) - [x, 0.0, -0.16])).sum(1) > 0).all()
+
+
+def test_walls_are_not_listed_as_a_surface_to_drive_on():
+    assert not [key for key, *_ in SURFACES if "WALL" in key]
+    assert not [line for line in surfaces_text().splitlines() if line.startswith("KEY=") and "WALL" in line]
+
+
+def test_a_floor_to_drive_on_is_a_surface_and_not_a_wall(monkeypatch):
+    square = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, -2.0], [0.0, 0.0, -2.0]])
+    up, side, t = np.tile([0.0, 1.0, 0.0], (4, 1)), np.tile([0.0, 0.0, 1.0], (4, 1)), np.array([[0, 1, 2], [0, 2, 3]])
+    wall = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 2.0, 0.0], [0.0, 2.0, 0.0]])
+    parts = [("a/v_slab#0", "v_slab", (square, square[:, [0, 2]], up, t)), ("a/v_slab#1", "v_slab", (wall, wall[:, :2], side, t)), ("a/v_gravel#0", "v_gravel", (square, square[:, [0, 2]], up, t))]
+    monkeypatch.setattr(build, "sources", lambda *args: parts)
+    dem, line, *_ = synthetic(4.0, 0.0)
+    made = {m.name: m for m in build.objects(extract_road(dem, line), [])[1] if m.name[0] == "1" and m.renderable}
+    keys = [key for key, *_ in SURFACES]
+    floors = [m for name, m in made.items() if any(name[1:].startswith(key) for key in keys)]
+    assert sorted(m.material for m in floors) == ["v_gravel", "v_slab"]
+    assert all(np.ptp(np.asarray(m.points)[:, 1]) == 0 for m in floors)
+    assert [m.material for name, m in made.items() if name.startswith("1WALL")] == ["v_slab"]

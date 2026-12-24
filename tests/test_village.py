@@ -211,7 +211,7 @@ def test_the_ground_is_cut_so_the_brook_is_never_buried():
     assert np.array_equal(rows[[0, -1]], before[:, 2].reshape(7, -1)[[0, -1]])
     assert (rows[1:-1] < found["bed"][4:-4] - 0.3).all()
     s = np.arange(len(middle), dtype=float)
-    road = type("Road", (), {"centre": middle + way * 3.0, "width": np.full(len(s), 3.0)})()
+    road = type("Road", (), {"s": s, "centre": middle + way * 3.0, "right": middle + way * 4.5, "heights": np.full((len(s), 2), 400.0), "width": np.full(len(s), 3.0)})()
     kept = village.channelled(ground, before, road)[:, 2].reshape(7, -1)
     assert np.array_equal(kept[5], before[:, 2].reshape(7, -1)[5]) and np.array_equal(kept[1:4], rows[1:4])
 
@@ -346,3 +346,177 @@ def test_the_street_name_sign_at_the_fork_stands_along_the_road():
     along /= np.hypot(*along)
     face = np.array([np.cos(np.radians(degrees)), np.sin(np.radians(degrees))])
     assert abs(face @ along) < 0.1 and face @ (road.centre[i] - spot) > 0
+
+
+def test_the_ramp_beside_the_shelter_climbs_evenly_between_its_walls():
+    at = village.ramp_line(step=0.1)[1]
+    grid = [village.ramp_line(aside, step=0.1)[0] for aside in np.arange(-0.75, 0.8, 0.25)]
+    rough = np.random.default_rng(3).uniform(328.0, 330.5, (len(grid), len(at)))
+    made = village.sloped(np.c_[village.world(np.concatenate(grid)), rough.ravel()])[:, 2].reshape(rough.shape)
+    kept = at < 9.0
+    assert np.ptp(made[:, kept], axis=0).max() < 0.05
+    rise = np.diff(made[:, kept].mean(0)) / 0.1
+    assert rise.min() > -0.02 and rise.max() < 0.4
+    assert made[:, kept].mean(0)[[0, -1]] == pytest.approx([327.94, 329.6], abs=0.05)
+
+
+def test_the_ramp_is_paved_and_clear_of_the_pole_and_the_houses():
+    paved = [np.array(shape) for look, shape in village.YARDS[-3:]]
+    line, _ = village.ramp_line(start=0.2, end=10.5)
+    assert np.any([village.inside_polygon(line, shape) for shape in paved], axis=0).all()
+    edges = np.concatenate([village.ramp_line(aside)[0] for aside in (-0.8, 0.0, 0.8)])
+    assert np.hypot(*(edges - np.array(village.POLES["inn"][:2])).T).min() > 0.17
+    for name in ("south", "south wing", "inn", "shed"):
+        assert not village.inside_polygon(edges, village.outline(village.HOUSES[name])).any(), name
+
+
+def test_only_one_short_rail_stands_over_the_stream():
+    rails = [r for r in landmarks.load("data/landmarks.csv") if r["style"] == "shortrail" and r["side"] == "left" and 1070 < r["start"] < 1100]
+    assert [(r["start"], r["end"]) for r in rails] == [(1085.0, 1090.0)]
+
+
+def test_the_coping_lies_on_the_stone_wall_and_the_fence_on_the_coping():
+    from wadatouge import townwalls
+    from wadatouge.grid import ORIGIN
+
+    class Bank:
+        def sample(self, x, y):
+            line = village.world(dense_edge(np.array(village.COBBLE), 0.05))
+            q = np.c_[np.ravel(x), np.ravel(y)]
+            i = cKDTree(line).query(q)[1]
+            way = np.gradient(line, axis=0)[i]
+            right = way[:, 1] * (q - line[i])[:, 0] - way[:, 0] * (q - line[i])[:, 1] > 0
+            return np.where(right, 330.0, 328.8)
+
+    lines = {name: village.world([(0.0, y), (1.0, y), (2.0, y)]) for name, y in (("centre", 300.0), ("left", 301.0), ("right", 299.0))}
+    road = type("Road", (), {**lines, "heights": np.full((3, 3), 300.0)})()
+    _, top = townwalls.retaining(village.Ground(road, Bank(), ORIGIN), village.COBBLE, "stone", least=0.8, thick=0.5, batter=0.08, rough=0.012, seed=3)
+    coping = townwalls.band(top)["v_wcoping"][0]
+    crest = top["line"][:, 1]
+    assert coping[:, 1].reshape(-1).min() <= crest.max() and abs(coping[:, 1].min() - (crest.min() - 0.01)) < 1e-6
+    fence = townwalls.board_fence(townwalls.raised(top, 0.08)["line"], -top["back"][-1], "wood", 0.92)["wood"][0]
+    assert fence[:, 1].min() < coping[:, 1].max()
+
+
+def test_the_bank_does_not_poke_through_the_front_of_the_stone_wall():
+    ground = type("Flat", (), {"sample": lambda self, x, y: np.full(np.shape(x), 328.8)})()
+    line = village.world(dense_edge(np.array(village.COBBLE), 0.1))[20:-20]
+    way = np.gradient(line, axis=0)
+    way /= np.hypot(*way.T)[:, None]
+    back = np.c_[way[:, 1], -way[:, 0]]
+    road = type("Road", (), {"centre": village.world([(0.0, 300.0)]), "width": np.array([4.0])})()
+    for beyond, high in ((-0.4, 328.85), (0.6, 328.85), (0.98, 331.0)):
+        made = village.cleared(np.c_[line + back * beyond, np.full(len(line), 331.0)], village.COBBLE, ground, road)
+        assert np.median(made[:, 2]) == pytest.approx(high)
+
+
+@pytest.mark.parametrize("name", village.STAIRS)
+def test_the_stone_steps_climb_evenly_and_stay_clear_of_the_houses(name):
+    spec = village.STAIRS[name]
+    steps = village.stair_steps(spec)
+    assert steps[0][2] == pytest.approx(spec["low"]) and steps[-1][3] == pytest.approx(spec["high"])
+    assert all(0.1 < high - low < 0.25 for _, _, low, high in steps)
+    assert all(0.15 < np.hypot(*(far.mean(0) - near.mean(0))) < 0.6 for near, far, _, _ in steps)
+    corners = np.concatenate([np.array(spec["left"]), np.array(spec["right"])])
+    for house, shape in village.HOUSES.items():
+        assert not village.inside_polygon(corners, village.outline(shape)).any(), house
+    assert min(np.hypot(*(corners - np.array(p[:2])).T).min() for p in village.POLES.values()) > 0.5
+
+
+@pytest.mark.parametrize("name", village.STAIRS)
+def test_the_ground_stays_under_the_stone_steps(name):
+    steps = village.stair_steps(village.STAIRS[name])
+    middle = village.world(np.array([(near + far).mean(0) / 2 for near, far, _, _ in steps]))
+    made = village.stepped(np.c_[middle, np.full(len(middle), 400.0)])
+    assert (made[:, 2] < np.array([high for *_, high in steps]) - 0.1).all()
+    away = np.array([[*village.world([(60.0, 60.0)])[0], 400.0]])
+    assert village.stepped(away)[0, 2] == 400.0
+
+
+def test_the_fence_leaves_the_steps_open_and_carries_a_tiled_roof():
+    from wadatouge import townwalls
+    lane, road = townwalls.lane_part(), townwalls.road_part()
+    gate = np.array([village.STAIRS["house"][side][0] for side in ("left", "right")])
+    spots = gate[0] + (gate[1] - gate[0]) * np.linspace(0.2, 0.8, 7)[:, None]
+    for line in (lane, road):
+        q = dense_edge(line, 0.1)
+        assert cKDTree(q).query(spots)[0].min() > 0.4
+    path = np.c_[np.arange(0, 6.1, 0.5), np.zeros(13), np.zeros(13)]
+    made = townwalls.board_fence(path, np.array([0.0, 0.0, 1.0]), "wood", 0.92, roof=(0.72, 0.17), cap="tile", gap=0.2)
+    assert made["tile"][0][:, 1].max() == pytest.approx(1.29, abs=0.01)
+    assert made["tile"][0][:, 1].min() > made["wood"][0][:, 1].max() - 0.16
+
+
+def test_the_side_lane_is_paved_clear_of_the_walls_and_houses():
+    lane = np.array(village.alley_strip())
+    q = dense_edge(np.array([*lane, lane[0]]), 0.2)
+    for name, house in village.HOUSES.items():
+        assert not village.inside_polygon(q, village.outline(house)).any(), name
+    assert not village.inside_polygon(dense_edge(np.array(village.ALLEY_WALL), 0.2), lane).any()
+
+
+def test_the_bank_wall_turns_the_corner_without_entering_the_ramp():
+    from wadatouge import townwalls
+    x = np.arange(60.0, 140.0, 0.5)
+    right = village.world(np.c_[x, 55.7 + (x - 100.35) * 0.58])
+    lines = {"right": right, "left": right + [-2.0, 3.5]}
+    road = type("Road", (), {**lines, "s": np.full(len(x), 3550.0)})()
+    q = dense_edge(townwalls.bank_line(road), 0.1)
+    assert not village.inside_polygon(q, np.array(village.ramp_strip(-village.RAMP_HALF, village.RAMP_HALF))).any()
+    assert np.hypot(*np.diff(q, axis=0).T).max() < 0.2
+    assert cKDTree(q).query(village.ramp_line(*townwalls.RAMP_WALL)[0])[0].max() < 0.1
+
+
+def test_the_fence_roof_is_mitred_at_a_corner():
+    from wadatouge import townwalls
+    path = np.array([[0.0, 0, 0], [1.0, 0, 0], [2.0, 0, 0], [2.0, 0, 1.0], [2.0, 0, 2.0]])
+    made = townwalls.board_fence(path, np.array([0.0, 0.0, -1.0]), "wood", 0.92, roof=(0.72, 0.17), cap="tile", gap=0.2, bends=(2,))
+    tile = made["tile"][0]
+    ridge = tile[tile[:, 1] > tile[:, 1].max() - 1e-6]
+    assert np.abs(ridge - [2.012, tile[:, 1].max(), -0.012]).max(1).min() < 0.01
+    assert tile[:, 0].max() == pytest.approx(2.372, abs=0.01) and tile[:, 2].min() == pytest.approx(-0.372, abs=0.01)
+
+
+def test_the_side_lane_is_smooth_across_and_climbs_steadily():
+    a, b = np.array(village.ALLEY)
+    long = np.hypot(*(b - a))
+    way = (b - a) / long
+    side = np.array([way[1], -way[0]])
+
+    class Hill:
+        def sample(self, x, y):
+            gap = np.c_[x, y] - village.world(a)
+            return 320 + 0.12 * (gap @ way) + np.where(gap @ side < 0.2, 1.2, 0.0)
+
+    ahead, aside = (g.ravel() for g in np.meshgrid(np.arange(1.0, long - 0.5, 0.5), (-0.5, 0.5, 1.6)))
+    spots = village.world(a + ahead[:, None] * way + aside[:, None] * side)
+    made = village.smoothed(np.c_[spots, Hill().sample(*spots.T)], Hill())
+    assert made[:, 2] == pytest.approx(320 + 0.12 * ahead, abs=0.05)
+    away = np.array([[*village.world([(60.0, 60.0)])[0], 400.0]])
+    assert village.smoothed(away, Hill())[0, 2] == 400.0
+
+
+def test_the_side_lane_is_paved_up_to_the_stone_wall():
+    a, b = np.array(village.ALLEY)
+    way = (b - a) / np.hypot(*(b - a))
+    side = np.array([way[1], -way[0]])
+    beside_wall = np.array([a + way * at + side * aside for at, aside in ((2.5, -1.1), (5.0, -1.2), (8.5, -1.35))])
+    assert village.inside_polygon(beside_wall, np.array(village.alley_strip())).all()
+
+
+def test_smoothing_the_side_lane_never_moves_the_ground_at_the_road_edge():
+    a, b = np.array(village.ALLEY)
+    way = (b - a) / np.hypot(*(b - a))
+    side = np.array([way[1], -way[0]])
+    along = np.linspace(-6.0, 6.0, 25)[:, None]
+    edge = village.world(a + way * 0.3) + side * along
+    road = type("Road", (), {"s": along[:, 0] + 6.0, "right": edge, "left": edge - way * 4.0})()
+
+    class Hill:
+        def sample(self, x, y):
+            return np.full(np.shape(x), 320.0)
+
+    spots = np.vstack([edge, edge + way * 1.5])
+    made = village.smoothed(np.c_[spots, np.full(len(spots), 321.0)], Hill(), road)[:, 2].reshape(2, -1)
+    assert np.allclose(made[0], 321.0)
+    assert made[1].min() == pytest.approx(320.0, abs=0.01)

@@ -105,7 +105,6 @@ def test_the_pass_signs_have_pictures_and_sound_faces(road):
 def test_roadside_works_are_sound_and_leave_the_road_free(road):
     parts = {
         "fence": roadworks.tin_fence(road, "right", 60, 86, origin=ZERO),
-        "door": roadworks.iron_door(road, 70, "left", origin=ZERO),
         "gate": roadworks.swing_gate(road, "right", 100, 105, origin=ZERO),
         "board": roadworks.posted(road, 95, "left", "sign_narrow", 0.55, 1.45, 0.3, 0.62, ZERO, lean=3.0),
     }

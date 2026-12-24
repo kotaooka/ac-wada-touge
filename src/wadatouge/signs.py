@@ -130,6 +130,13 @@ def crank_right(draw):
     draw.polygon([(444, 150), (378, 268), (510, 268)], fill=INK)
 
 
+def jog_right(draw):
+    draw.line([(262, 520), (262, 372), (462, 372), (462, 290)], fill=INK, width=44)
+    for x, y in ((262, 372), (462, 372)):
+        draw.rectangle((x - 22, y - 22, x + 21, y + 21), fill=INK)
+    draw.polygon([(462, 196), (406, 296), (518, 296)], fill=INK)
+
+
 def turn_right(draw):
     draw.line([(286, 560), (286, 296), (436, 296)], fill=INK, width=52, joint="curve")
     draw.polygon([(552, 296), (430, 228), (430, 364)], fill=INK)
@@ -173,6 +180,7 @@ def pictures(font):
         "diamond_zigzag": diamond(zigzag, 514, (214, 142, 30), 0.3),
         "diamond_crank": diamond(crank, 515, (212, 138, 30), 0.3),
         "diamond_crank_r": diamond(crank_right, 533, (214, 140, 28), 0.25),
+        "diamond_jog_r": diamond(jog_right, 541, (232, 136, 26), 0.05, 0.05),
         "diamond_turn_r": diamond(turn_right, 534, (210, 146, 34), 0.3),
         "signback": picture(grain(516, (256, 256), (112, 118, 104), (40, 4), 0.12)),
         "tagwall": corrugated(),

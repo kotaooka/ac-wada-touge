@@ -43,6 +43,7 @@ from wadatouge import (
     street,
     summit,
     surface,
+    texture,
     thicket,
     towndetail,
     townwalls,
@@ -59,7 +60,7 @@ ROWS = ROOT / "data" / "landmarks.csv"
 SIDES = ROOT / "data" / "sideroads.csv"
 PICTURED = (
     walls, ironwork, facades, trailside, signs, pass_signs, lettering, shopfronts, roadworks, passart, towndetail, townwalls, slopes,
-    bridges, lights, props, metalpaint, hardware, markings, junction, stonework, cladding,
+    bridges, lights, props, metalpaint, hardware, markings, junction, stonework, cladding, texture,
 )
 
 
@@ -85,7 +86,7 @@ def shape_road():
     keep += [(w["start"] - 14, w["end"] + 14) for w in rows if w["kind"] == "junction"]
     r = road.calm(saved("road_before_level.pkl"), keep)
     r = road.inset(road.eased(r, landmarks.edge_eases(rows)), landmarks.edge_insets(rows))
-    r = road.fanned(road.unfolded(road.level(r, landmarks.level_spots(rows))), landmarks.fan_spots(rows))
+    r = road.fanned(road.unfolded(road.level(road.flattened(r, landmarks.flat_spots(rows)), landmarks.level_spots(rows))), landmarks.fan_spots(rows))
     save("road.pkl", r)
 
 
@@ -122,7 +123,7 @@ def part(name, flat=False):
     r, land, dem, rows, sides, flats = load()
     if name == "trees":
         spots = np.concatenate([np.load(CACHE / "trees.npy")[:, :3], summit.forest(r, raster("dem.npz"))])
-        return build.trees(r, build.placing(r, land, dem, sides), spots, rows=rows, pads=flats, sides=sides)
+        return build.trees(r, build.placing(r, land, dem, sides), spots, rows=rows, pads=flats, sides=sides, skins=slopes.covered(r, dem, rows))
     if name == "forest":
         return build.far_forest(r, *land, sides=sides)
     ground = build.placing(r, land, dem, sides)

@@ -13,7 +13,7 @@ TEXTURES = (
     "japanese_stone_wall", "mossy_stone_wall", "mossy_rock", "lichen_rock", "concrete_moss", "concrete_wall_004",
     "concrete_wall_006", "concrete_layers_02", "aerial_rocks_02", "dirty_concrete", "worn_mossy_plasterwall",
     "japanese_cedar_bark", "jolcham_oak_bark_01", "japanese_zelkova_bark",
-    "rock_wall_10", "rock_wall_13", "black_painted_planks", "weathered_planks",
+    "rock_wall_10", "black_painted_planks", "weathered_planks",
     "rock_wall_16", "cobblestone_01", "rock_wall_08", "rock_wall_17", "concrete_wall_007",    "worn_corrugated_iron", "rusty_corrugated_iron", "corrugated_iron_02", "box_profile_metal_sheet", "painted_metal_shutter", "rusty_metal_sheet",
     "old_planks_02", "wood_planks_grey", "dark_planks", "weathered_brown_planks", "plywood",
     "roof_09", "roof_07", "painted_plaster_wall", "white_plaster_rough_01", "river_small_rocks",

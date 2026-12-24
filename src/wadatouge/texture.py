@@ -5,6 +5,7 @@ import numpy as np
 from PIL import Image
 
 HEADER = 128
+CRISP = 8.0
 
 
 def bleed(rgba, rounds=12):
@@ -27,6 +28,11 @@ def bleed(rgba, rounds=12):
     return np.dstack([out, a[..., 3]]).clip(0, 255).astype(np.uint8)
 
 
+def crisp(alpha, cutout):
+    at = 255 * cutout + 1
+    return np.clip((alpha - at) * CRISP + at, 0, 255)
+
+
 def level(image, size, cutout, share):
     small = Image.merge("RGBA", [c.resize(size, Image.BOX) for c in image.split()])
     if cutout is None:
@@ -34,7 +40,13 @@ def level(image, size, cutout, share):
     a = np.asarray(small).astype(np.float32)
     edge = np.quantile(a[..., 3], 1 - share)
     if 0 < edge:
-        a[..., 3] = np.clip(a[..., 3] * (255 * cutout + 1) / edge, 0, 255)
+        a[..., 3] = crisp(a[..., 3] * (255 * cutout + 1) / edge, cutout)
+    return Image.fromarray(a.astype(np.uint8))
+
+
+def sharp(image, cutout):
+    a = np.asarray(image).astype(np.float32)
+    a[..., 3] = crisp(a[..., 3], cutout)
     return Image.fromarray(a.astype(np.uint8))
 
 
@@ -63,7 +75,7 @@ def dds(image, cutout=None):
         raise ValueError(f"texture size must be a power of two, got {w}x{h}")
     body, count = [], 0
     while True:
-        here = image if count == 0 else level(image, (w, h), cutout, share)
+        here = level(image, (w, h), cutout, share) if count else image if cutout is None else sharp(image, cutout)
         body.append(blocks(here, kind))
         count += 1
         if w == h == 1:

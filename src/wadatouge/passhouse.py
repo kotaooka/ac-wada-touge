@@ -29,7 +29,13 @@ from .summit import (
 
 FRONT, BACK, LEFT, RIGHT = 0.0, 4.6, -2.7, 4.3
 EAVE, RIDGE = 2.62, 3.7
-SMALL = np.array([(-30, 0), (-31, 30), (-29, 62), (-28, 100), (-25, 124), (-12, 133), (4, 131), (14, 137), (23, 128), (27, 112), (29, 80), (25, 52), (31, 34), (30, 0)]) * 0.0108
+SMALL_AT, SMALL_SIZE = (1.75, -3.15), 0.7
+SMALL_LOW, SMALL_HIGH, SMALL_DEEP = 0.38, 2.04, 0.45
+SMALL_EDGES = np.array([
+    (0.0, -0.33, 0.27), (0.08, -0.36, 0.33), (0.17, -0.38, 0.38), (0.21, -0.39, 0.38), (0.26, -0.4, 0.33), (0.35, -0.41, 0.35), (0.5, -0.42, 0.4), (0.62, -0.42, 0.42),
+    (0.73, -0.43, 0.42), (0.8, -0.41, 0.42), (0.87, -0.35, 0.4), (0.93, -0.27, 0.36), (0.97, -0.21, 0.33), (1.0, -0.16, 0.3),
+])
+SMALL_ROPE = np.array([(-0.42, 0.72), (-0.3, 0.665), (-0.12, 0.62), (0.05, 0.61), (0.25, 0.62), (0.42, 0.635)])
 BOARD = np.array([(-690, 72), (-630, 54), (-380, 57), (-80, 62), (205, 57), (220, 27), (520, 7), (688, 0), (695, 92), (680, 170), (470, 187), (180, 202), (-80, 220), (-480, 232), (-685, 222), (-695, 142)]) * 0.0027
 FULL = [(0, 1), (1, 1), (1, 0), (0, 0)]
 
@@ -72,20 +78,109 @@ def monument(road, origin=ORIGIN):
     return collect({"cobble": ring, "granite": bed, "plinth": [plinth, rest], "stele": face}, small_stone(road, origin))
 
 
+def small_section(share, count=15):
+    left, right = (np.interp(share, SMALL_EDGES[:, 0], SMALL_EDGES[:, k]) for k in (1, 2))
+    u = (1 - np.cos(np.linspace(0, np.pi, count))) / 2
+    full = (1 - np.abs(2 * u - 1) ** 2.6) ** 0.6
+    ridge = 0.075 * np.clip(1 - np.abs(u - 0.38) / 0.4, 0, 1) * np.clip((share - 0.45) / 0.35, 0, 1)
+    groove = 0.05 * np.exp(-(((u - 0.66 + 0.12 * share) / 0.07) ** 2)) * np.clip(1.2 - np.abs(share - 0.45) * 2.4, 0, 1)
+    rough = 0.012 * np.sin(17 * u + 9 * share) + 0.01 * np.sin(31 * share - 8 * u)
+    lean = 1 - 0.35 * np.clip((share - 0.8) / 0.2, 0, 1) ** 2
+    front = full * (SMALL_DEEP / 2 * lean + ridge - groove + rough)
+    back = -full * SMALL_DEEP / 2 * lean
+    across = left + (right - left) * u
+    return np.r_[across, across[-2::-1]], np.r_[front, back[-2::-1]], u
+
+
+def small_body(put, rows=36):
+    shares = np.linspace(0, 1, rows)
+    made = [small_section(share) for share in shares]
+    x, y = np.array([m[0] for m in made]), np.array([m[1] for m in made])
+    count = len(made[0][2])
+    z = SMALL_LOW + SMALL_HIGH * shares[:, None] + np.where(shares[:, None] == 1, 0.02 * np.sin(9 * x), 0.0)
+    grid = put(x, y, z)
+    wide = np.ptp(SMALL_EDGES[:, 1:])
+    u = (x - SMALL_EDGES[:, 1].min()) / wide
+    v = np.repeat(1 - shares[:, None], x.shape[1], 1)
+    middle = count - 1 + count // 2
+    pieces = []
+    for a, b, share in ((0, count, None), (count - 1, middle + 1, 1.0), (middle, x.shape[1], 0.0)):
+        g = grid[:, a:b]
+        w = u[:, a:b] if share is None else np.abs(share - np.abs(u[:, a:b] - u[:, [a if share else b - 1]]) * 0.3)
+        pieces.append(surface(g, np.stack([w, v[:, a:b]], -1), put(np.zeros(1), np.zeros(1), np.full(1, SMALL_LOW + SMALL_HIGH / 2))[0]))
+    top = grid[-1]
+    hub = top.mean(0)
+    pieces.append(surface(np.stack([top, np.repeat(hub[None], len(top), 0)]), np.stack([np.c_[u[-1], np.full(len(top), 0.02)], np.c_[np.full(len(top), 0.5), np.full(len(top), 0.08)]]), hub - UP))
+    return join(pieces)
+
+
+def surface(grid, uv, inside):
+    rows, cols = grid.shape[:2]
+    i = np.arange(rows * cols).reshape(rows, cols)
+    q = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    t = np.concatenate([np.c_[q[0], q[1], q[2]], np.c_[q[0], q[2], q[3]]])
+    p = grid.reshape(-1, 3)
+    n = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    if (n * (p[t].mean(1) - inside)).sum() < 0:
+        t, n = t[:, ::-1], -n
+    solid = np.linalg.norm(n, axis=1) > 1e-9
+    normal = np.zeros_like(p)
+    for k in range(3):
+        np.add.at(normal, t[:, k], n)
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
+    return p, uv.reshape(-1, 2), normal, t[solid]
+
+
+def small_rope(put):
+    path = []
+    for share in np.linspace(0, 1, 49):
+        x = -0.42 + 0.84 * share
+        level = np.interp(x, *SMALL_ROPE.T)
+        across, out, u = small_section(level)
+        k = len(u)
+        path.append((np.interp(share, u, across[:k]), np.interp(share, u, out[:k]) + 0.04, SMALL_LOW + SMALL_HIGH * level))
+    last = path[-1]
+    path += [(last[0] + 0.05 * k, last[1] + 0.02 * k, last[2] + 0.008 * k) for k in (1, 2, 3)]
+    first = path[0]
+    behind = [(-0.44 + 0.88 * f, -0.24 * np.sin(np.pi * f) ** 0.4 + first[1] * (1 - f) + last[1] * f, first[2] + (last[2] - first[2]) * f) for f in np.linspace(0, 1, 25)]
+    front = gaussian_filter1d(np.array(path), 1.2, axis=0, mode="nearest")
+    strands = []
+    for line in (front, np.array(behind)):
+        run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+        at = np.linspace(0, run[-1], max(int(run[-1] / 0.02), 8))
+        p = put(*(np.interp(at, run, line[:, k]) for k in range(3)))
+        way = np.gradient(p, axis=0)
+        side = np.cross(way, UP)
+        side /= np.linalg.norm(side, axis=1, keepdims=True)
+        for k in range(3):
+            turn = (at / 0.2 + k / 3) * 2 * np.pi
+            strands.append(pipe(p + SMALL_SIZE * 0.027 * (np.cos(turn)[:, None] * side + np.sin(turn)[:, None] * UP), SMALL_SIZE * 0.03, 8))
+    tail = put(*(np.array([front[k][j] for k in (-5, -3, -1)]) for j in range(3)))
+    strands.append(pipe(tail, SMALL_SIZE * 0.062, 10))
+    strands.append(spar([tail[-1], tail[-1] + (tail[-1] - tail[-2]) * 0.05], [SMALL_SIZE * 0.062, 0.001], 10))
+    papers = []
+    for k, share in enumerate((0.14, 0.4, 0.6, 0.78, 0.9)):
+        x, y, z = front[int(share * 48)]
+        foot = put(x, y + 0.02, z - 0.115 - 0.012 * (k % 2))
+        papers.append(box(foot, put(x + 1.0, y + 0.3 - 0.2 * k, 0.0) - put(x, y, 0.0), (0.03, 0.045, 0.004)))
+    return strands, papers
+
+
 def small_stone(road, origin=ORIGIN):
-    small = Place(road, (2.1, -3.2), (1.0, -0.2), origin)
+    small = Place(road, SMALL_AT, (1.0, -0.2), origin)
     way = to_track(np.r_[world(road, (2.4, 2.0)), 0.0][None], origin)[0] - small.foot
     f = 1 if way @ small.y > 0 else -1
-    face, rest = slab(small, SMALL, 0.1, 0.36, f)
-    rope = []
-    for t in np.linspace(0, 2 * np.pi, 33):
-        c, s = np.cos(t), np.sin(t)
-        rope.append(small.at(0.345 * np.sign(c) * abs(c) ** 0.5, 0.215 * np.sign(s) * abs(s) ** 0.5, 1.02 - 0.05 * c + 0.015 * np.sin(5 * t)))
-    tail, end = small.at(0.36, f * 0.12, 1.0), small.at(0.56, f * 0.24, 0.93)
-    ropes = [pipe(np.array(rope), 0.042, 10), tube([tail, (tail + end) / 2, end], [0.045, 0.05, 0.03], 10)]
-    base = stone(small.at(0, 0, 0.04), (1.25, 0.24, 0.85), 51, 0.5, 0.05, 0.2)
-    post = shifted(small, -0.5 * f, -f * 0.3)
-    return {"sutra": face, "cobble": [rest, base], "rope": ropes, "wood": post.box(0, 0, -0.4, 0.13, 0.05, 2.0), "sutra_post": post.board(0, f * 0.03, 1.02, 0.12, 0.56, f)}
+    s = 1 if np.cross(-f * small.y, UP) @ small.x > 0 else -1
+
+    def put(x, y, z):
+        x, y, z = np.broadcast_arrays(x, y, z)
+        x, y, z = x * SMALL_SIZE, y * SMALL_SIZE, SMALL_LOW + (z - SMALL_LOW) * SMALL_SIZE
+        return small.foot + (s * x)[..., None] * small.x + (f * y)[..., None] * small.y + z[..., None] * UP
+
+    ropes, papers = small_rope(put)
+    base = stone(small.at(0, 0, 0.19), (1.15, 0.44, 0.7), 51, 0.5, 0.05, np.arctan2(-small.x[2], small.x[0]))
+    post = shifted(small, 0.04 * s, -f * 0.25)
+    return {"sutra": small_body(put), "cobble": [base], "rope": ropes, "paint_white": papers, "wood": post.box(0, 0, -0.4, 0.12, 0.04, 2.42), "sutra_post": post.board(0, f * 0.025, 1.5, 0.11, 0.5, f)}
 
 
 def lattice(a, b, high, pitch=0.42, rod=0.011):
