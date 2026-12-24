@@ -9,7 +9,7 @@ from .mesh import to_track
 from .roadside import outward
 from .scenery import join, spar, tube
 
-KINDS = ("pulloff", "wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "level", "edge", "clearing", "shoulder", "trailside", "junction", "stairs", "taper", "height", "bench")
+KINDS = ("pulloff", "wall", "mirror", "gate", "grate", "sign", "kerb", "board", "rail", "norail", "barrier", "summit", "fence", "railing", "pole", "manhole", "drum", "house", "level", "edge", "clearing", "shoulder", "trailside", "junction", "stairs", "taper", "height", "bench", "toe")
 
 
 def load(path):

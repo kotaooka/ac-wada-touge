@@ -439,7 +439,9 @@ def stairs(road, row, origin=ORIGIN):
 
 
 def reach(row, s):
-    deep = numbers(row, 3.0)[0]
+    deep, *turns = numbers(row, 3.0)
+    if turns:
+        return np.interp(s, turns[::2], turns[1::2])
     return deep * np.clip(np.minimum(s - row["start"], row["end"] - s) / 3.0 + 0.15, 0, 1)
 
 
@@ -455,7 +457,7 @@ def pulloffs(road, rows):
     return out
 
 
-def level_off(road, rows, points, blend=1.5, fall=0.03):
+def level_off(road, rows, points, soft=1.5, fall=0.03):
     out = np.array(points, float)
     d, i = cKDTree(road.centre).query(out[:, :2])
     across = (road.left[i] - road.right[i]) / road.width[i][:, None]
@@ -465,7 +467,7 @@ def level_off(road, rows, points, blend=1.5, fall=0.03):
         if row["kind"] not in ("pulloff", "bench"):
             continue
         left = row["side"] == "left"
-        deep = reach(row, road.s[i])
+        deep, blend = reach(row, road.s[i]), 0.5 if len(numbers(row, 3.0)) > 1 else soft
         beside = (d < 20) & (road.s[i] >= row["start"]) & (road.s[i] <= row["end"]) & ((shift > 0) == left)
         close = np.flatnonzero(beside & (beyond > -3.0) & (beyond < deep + blend))
         past, brink = beyond.copy(), road.heights[i, -1 if left else 0]

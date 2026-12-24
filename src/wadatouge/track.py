@@ -52,7 +52,6 @@ SURFACES = (
     ("GRAVEL", 0.90, "sand.wav", 0.5, 1, 0.08, 0.2),
     ("SHOULDER", 0.74, "grass.wav", 0.8, 1, 0.25, 0.6),
     ("GROUND", 0.60, "grass.wav", 1, 0, 0.4, 0.8),
-    ("WALL", 0.40, "", 0, 0, 0, 0),
 )
 
 

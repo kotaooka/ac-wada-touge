@@ -361,3 +361,29 @@ def test_the_ground_beside_the_open_end_of_a_masonry_wall_does_not_stand_over_it
     points = np.array([[20.1, 2.4, 11.8], [21.0, 2.4, 11.8], [23.0, 2.4, 11.8]])
     slopes.trimmed(points, part)
     assert points[0, 2] < 10.5 and points[0, 2] < points[1, 2] < 11.8 and points[2, 2] == 11.8
+
+
+def test_a_toe_row_sets_how_far_the_foot_of_a_wall_stands_from_the_road_right_to_its_end():
+    road, dem = straight_road(), Bank()
+    wall = {"kind": "wall", "start": 10.0, "end": 50.0, "side": "left", "style": "mossblocks", "size": ""}
+    toe = {"kind": "toe", "start": 30.0, "end": 50.0, "side": "left", "style": "", "size": "0.5;3.0"}
+    plain, bent = (slopes.layout(road, dem, wall, rows)[-1] for rows in ([wall], [wall, toe]))
+    assert abs(bent["t"][:39, 0] - plain["t"][:39, 0]).max() < 1e-9
+    np.testing.assert_allclose(bent["t"][-41:, 0], np.linspace(0.5, 3.0, 41), atol=0.01)
+    assert (bent["t"][:, -1] > bent["t"][:, 0]).all()
+
+
+def test_ground_in_front_of_a_wall_is_left_alone_where_the_edge_turns():
+    count = 21
+    edge = np.c_[np.arange(count) * 0.5, np.zeros(count)]
+    turn = np.radians(27.0)
+    away = np.tile([-np.sin(turn), np.cos(turn)], (count, 1))
+    t, h = np.tile(np.linspace(0.32, 1.2, 48), (count, 1)), np.tile(np.linspace(-0.3, 1.9, 48), (count, 1))
+    part = {"edge": edge, "away": away, "way": np.tile([1.0, 0.0], (count, 1)), "level": np.zeros(count), "rise": np.zeros((count, 60)), "t": t, "h": h, "front": np.full(count, 0.32), "joined": (True, True), "bank": np.zeros(count), "bare": False, "buried": np.zeros(count)}
+    x = np.arange(2.0, 8.0, 0.1)
+    front, behind = (np.c_[x, np.full(len(x), y), np.full(len(x), z)] for y, z in ((0.27, 0.0), (0.7, 1.5)))
+    before = front.copy()
+    slopes.lower(front, part)
+    slopes.lower(behind, part)
+    np.testing.assert_array_equal(front, before)
+    assert behind[:, 2].max() < 1.0

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from wadatouge import oldsheds
+from wadatouge import build, oldsheds
 from wadatouge.road import Road
 
 ZERO = np.zeros(2)
@@ -15,18 +15,29 @@ def road():
 
 
 def test_the_sheds_are_sound_and_stand_where_the_survey_has_them(road):
-    made = oldsheds.gather(road, ZERO)
-    points = np.concatenate([part[0] for part in made.values()])
-    for name, (p, uv, n, t) in made.items():
+    made = [*oldsheds.gather(road, ZERO).items(), *oldsheds.eaves(road, ZERO).items()]
+    points = np.concatenate([part[0] for _, part in made])
+    for name, (p, uv, n, t) in made:
         assert len(p) == len(uv) == len(n) and t.max() < len(p) and np.isfinite(p).all() and np.isfinite(uv).all(), name
     assert 3287.5 < points[:, 0].min() and points[:, 0].max() < 3301.0
 
 
 def test_only_the_eaves_reach_over_the_road(road):
-    for name, (p, *_) in oldsheds.gather(road, ZERO).items():
+    for name, (p, *_) in oldsheds.eaves(road, ZERO).items():
         height = p[:, 1] - np.interp(p[:, 0], road.s, road.heights[:, 0])
         over = -p[:, 2] > -2.0 + 0.02
-        assert height[over].min(initial=9.0) > 1.6, name
+        assert over.any() and height[over].min() > 1.6, name
+    for name, (p, *_) in oldsheds.gather(road, ZERO).items():
+        assert (-p[:, 2]).max() < -2.0 + 0.02, name
+
+
+def test_a_tall_car_does_not_run_into_the_eaves(road, monkeypatch):
+    parts = [("works/v_oldwood#0", "v_oldwood", oldsheds.gather(road, ZERO)["v_oldwood"])]
+    parts += [(f"eaves/{name}#0", name, part) for name, part in oldsheds.eaves(road, ZERO).items()]
+    monkeypatch.setattr(build, "sources", lambda *args: parts)
+    made = [m for m in build.objects(road, [])[1] if m.name[0] == "1"]
+    assert any(m.material == "v_oldwood" for m in made)
+    assert max((-np.asarray(m.points)[:, 2]).max() for m in made) < -2.0 + 0.02
 
 
 def test_the_roofs_follow_the_measured_heights():

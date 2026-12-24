@@ -289,7 +289,7 @@ def check_sections(course, solid, seen, every, say):
         r = np.array(rows)
         say(f"    {len(rows):6d}  {top} over {low}: median {np.median(r[:, 1]) * 100:.1f} cm, {r[:, 2].min():+.1f}…{r[:, 2].max():+.1f} m from the edge, s {spans(np.unique(r[:, 0]))[:160]}")
     lid = near & (keyp == "WALL")
-    say(f"  WALL-key faces a wheel can stand on (grip of WALL, not valid track): {int(lid.sum())} samples")
+    say(f"  WALL-key faces a wheel can stand on (no surface of its own): {int(lid.sum())} samples")
     tops = Counter(family(solid.name(int(m))) for m in mp[lid])
     for name, c in tops.most_common(15):
         w = np.nonzero((lid & (np.vectorize(lambda m: family(solid.name(int(m))))(mp) == name)).any(0))[0] if c else []
@@ -745,7 +745,7 @@ def main():
         lines.append(text)
 
     rows = surfaces(folder / layouts[0] / "data" / "surfaces.ini")
-    keys = [r["KEY"] for r in rows]
+    keys = [*(r["KEY"] for r in rows), "WALL"]
     meshes, _ = load(folder, layouts[0], keys)
     course = Course(args.road)
     say(f"{folder} layouts {layouts}; s {course.s[0]:.1f}…{course.s[-1]:.1f}")

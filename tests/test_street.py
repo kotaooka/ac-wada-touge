@@ -226,3 +226,8 @@ def test_a_wall_with_no_run_keeps_its_full_height_to_a_square_end(road):
     for corners, marks in ((p[-16:-12], uv[-16:-12]), (p[-8:-4], uv[-8:-4])):
         for i, j in ((0, 1), (1, 2), (2, 3), (3, 0), (0, 2)):
             assert np.linalg.norm(marks[i] - marks[j]) * street.TILE == pytest.approx(np.linalg.norm(corners[i] - corners[j]), rel=0.02)
+
+
+def test_a_pulloff_can_follow_a_list_of_depths_and_ends_in_a_point(road):
+    row = {"kind": "pulloff", "start": 10.0, "end": 50.0, "side": "left", "style": "dirt", "size": "2.5;10;0;30;4;50;1"}
+    np.testing.assert_allclose(street.reach(row, np.array([10.0, 20.0, 30.0, 40.0, 50.0])), [0.0, 2.0, 4.0, 2.5, 1.0])

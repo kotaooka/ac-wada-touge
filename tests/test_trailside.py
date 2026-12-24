@@ -5,7 +5,7 @@ from test_road import synthetic
 
 from wadatouge import landmarks, signs, street, trailside
 from wadatouge.mesh import inside_road
-from wadatouge.road import extract_road
+from wadatouge.road import Road, extract_road
 
 ZERO = (0.0, 0.0)
 
@@ -89,3 +89,15 @@ def test_a_screen_takes_its_posts_and_bars_and_a_weir_is_overgrown(road):
     assert {"weirface", "leaf_dark", "oak_bark"} <= set(made)
     leaves = made["leaf_dark"][0]
     assert not inside_road(road, np.c_[leaves[:, 0], -leaves[:, 2]]).any()
+
+
+def test_the_corners_of_a_slanted_grating_do_not_curl():
+    s = np.arange(0.0, 120.5, 0.5)
+    turn = np.cumsum(np.where((s > 50) & (s < 70), 0.5 / 8.0, 0.0))
+    centre = np.cumsum(np.c_[np.cos(turn), np.sin(turn)] * 0.5, axis=0)
+    out = np.c_[-np.sin(turn), np.cos(turn)] * 2.0
+    heights = np.tile(np.linspace(9.8, 10.2, 17), (len(s), 1)) - 0.12 * s[:, None]
+    tilted = Road(centre, centre + out, centre - out, heights, np.zeros(len(s), bool), along=s)
+    made = trailside.skew_grate(tilted, 60, -2.8, 0.38, 1.0, origin=ZERO)["grate"][0]
+    for line in np.split(made, 2):
+        assert abs(np.diff(line[:, 1], 2)).max() < 0.01

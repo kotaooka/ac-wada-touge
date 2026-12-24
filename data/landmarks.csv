@@ -161,7 +161,7 @@ norail,1453,1470,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31、東�
 trailside,1456,1463,right,shortrail,1,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31、東京都の標高データ
 kerb,1456,1463,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31、東京都の標高データ
 rail,1471,1612,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31
-kerb,1471,1612,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31
+kerb,1471,1648,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31
 mirror,1471,1471,right,orange/caution,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31、写真で確認、東京都の標高データ、位置は推定
 rail,1477,1495,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 norail,1496,2459,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
@@ -176,7 +176,6 @@ edge,1586,1608,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 edge,1590,1624,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 manhole,1613,1613,left,,1.6,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 rail,1613,1648,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
-kerb,1613,1648,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 wall,1626,1629,left,masonry+net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31、東京都の標高データ
 edge,1618,1644,right,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 trailside,1620.5,1620.5,left,panel/forest/road/steel,1.2;1.1;0.8;3.6,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-31、写真で確認
@@ -455,8 +454,9 @@ pulloff,2687,2706,right,dirt,2.5,確認,写真で確認、東京都の標高デ�
 edge,2684,2712,right,smooth,,確認,写真で確認
 edge,2680,2714,left,smooth,,確認,写真で確認
 pulloff,2860,2885,right,dirt,3.5,確認,Mapillary (CC BY-SA) mura 2019-03-17
-pulloff,1614,1634,left,dirt,2.5,推定位置,写真で確認、位置は推定
+pulloff,1606,1634,left,dirt,2.5;1606;0.8;1613.5;4;1617;3.2;1620;2.5;1631;2.5;1634;0.4,推定位置,写真で確認、位置は推定
 wall,1592,1613.5,left,mossblocks,,確認,写真で確認、東京都の標高データ
+toe,1605,1613.5,left,,0.4;4,確認,写真で確認、東京都の標高データ
 trailside,1604,1604,left,numbered/38,0.3;1.0;3,推定位置,写真で確認、位置は推定
 trailside,1618,1618,left,numbered/37w,4.4;0.45;3,推定位置,写真で確認、位置は推定
 trailside,1618,1618,left,weir,5.0;3.2;1.6,推定位置,写真で確認、位置は推定

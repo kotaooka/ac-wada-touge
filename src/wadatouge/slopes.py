@@ -78,6 +78,23 @@ def asked(rows, row, along):
     return out
 
 
+def footed(rows, row, along, first):
+    out = np.array(first, float)
+    for other in rows:
+        if other["kind"] == "toe" and other["side"] == row["side"]:
+            near, far = (float(x) for x in other["size"].split(";"))
+            inside = (along >= other["start"]) & (along <= other["end"])
+            gap = np.interp(along[inside], [other["start"], other["end"]], [near, far])
+            out[inside] = (gap - REACH[0] + 0.25) / STEP
+    return out
+
+
+def past(line, away, spots):
+    ends = dense_edge(np.c_[line, away], 0.05)
+    _, i = cKDTree(ends[:, :2]).query(spots)
+    return ((spots - ends[i, :2]) * ends[i, 2:]).sum(1) > 0
+
+
 def reaching(rise, first, last, high):
     over = np.maximum.accumulate(rise, axis=1) >= high[:, None]
     met = over.any(axis=1)
@@ -151,6 +168,8 @@ def cover(road, dem, row, rows=()):
         first, last, top = (gaussian_filter1d(v, EVEN, mode="nearest") for v in (first, last, top))
     else:
         last = gaussian_filter1d(last, EVEN, mode="nearest")
+    if straight:
+        first = footed(rows, row, along, first)
     last = np.maximum(last, first + 1)
     lean = gaussian_filter1d(np.clip((REACH[0] + STEP * last - toe(first)) / (np.maximum(top, 0.3) + 0.3), *LEAN), 3 * EVEN, mode="nearest") if straight else np.zeros(len(last))
     top, there, least, bank = tapered(rows, row, along, top, there)
@@ -380,7 +399,7 @@ def lower(points, part, free=None):
     d, j = cKDTree(spots).query(points[near, :2], distance_upper_bound=0.9)
     near, j = near[np.isfinite(d)], j[np.isfinite(d)] // len(reach)
     best = np.full(len(near), np.inf)
-    behind = ((points[near, :2] - edge[j]) * away[j]).sum(1) > front[j]
+    behind = past(edge + away * front[:, None], away, points[near, :2])
     first, last = (-0.75 if part["joined"][0] else END), (0.75 if part["joined"][1] else -END)
     rising = returning(part)
     for step in (-1, 0, 1):

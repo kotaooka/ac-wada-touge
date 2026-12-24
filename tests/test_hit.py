@@ -122,6 +122,7 @@ def test_kerbs_are_named_for_the_kerb_surface_and_fiddly_things_lose_their_own_c
     for material in ("steel", "rail", "orange", "v_bpicket", "drum_a", "way_wood", "v_flag", "v_nobori"):
         assert build.named(names, material) == f"OBJ_{material}"
     assert build.named(names, "v_kenchi") == "1WALL_v_kenchi"
+    assert build.named(build.STREWN, "v_blitter").startswith("1LEAF_") and "KEY=LEAF" in surfaces_text()
     assert not set(build.BOXED) & set(build.LOOSE) and not set(build.BOXED) & set(build.HOLLOW)
 
 
@@ -224,3 +225,23 @@ def test_the_curled_tip_of_a_rail_is_felt_from_every_side():
     for (p, _, _, t), x in zip(made[:4], (0.0, 0.0, 8.0, 8.0), strict=True):
         face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
         assert ((face * (p[t].mean(1) - [x, 0.0, -0.16])).sum(1) > 0).all()
+
+
+def test_walls_are_not_listed_as_a_surface_to_drive_on():
+    assert not [key for key, *_ in SURFACES if "WALL" in key]
+    assert not [line for line in surfaces_text().splitlines() if line.startswith("KEY=") and "WALL" in line]
+
+
+def test_a_floor_to_drive_on_is_a_surface_and_not_a_wall(monkeypatch):
+    square = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, -2.0], [0.0, 0.0, -2.0]])
+    up, side, t = np.tile([0.0, 1.0, 0.0], (4, 1)), np.tile([0.0, 0.0, 1.0], (4, 1)), np.array([[0, 1, 2], [0, 2, 3]])
+    wall = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 2.0, 0.0], [0.0, 2.0, 0.0]])
+    parts = [("a/v_slab#0", "v_slab", (square, square[:, [0, 2]], up, t)), ("a/v_slab#1", "v_slab", (wall, wall[:, :2], side, t)), ("a/v_gravel#0", "v_gravel", (square, square[:, [0, 2]], up, t))]
+    monkeypatch.setattr(build, "sources", lambda *args: parts)
+    dem, line, *_ = synthetic(4.0, 0.0)
+    made = {m.name: m for m in build.objects(extract_road(dem, line), [])[1] if m.name[0] == "1" and m.renderable}
+    keys = [key for key, *_ in SURFACES]
+    floors = [m for name, m in made.items() if any(name[1:].startswith(key) for key in keys)]
+    assert sorted(m.material for m in floors) == ["v_gravel", "v_slab"]
+    assert all(np.ptp(np.asarray(m.points)[:, 1]) == 0 for m in floors)
+    assert [m.material for name, m in made.items() if name.startswith("1WALL")] == ["v_slab"]

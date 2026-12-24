@@ -90,6 +90,8 @@ uvx ruff check src tests tools
 - `road`・`mesh`・`surface`・`paint`・`kn5`・`texture`・`track`：路面、地形、書き出し、設定ファイル
 - `landmarks`・`roadside`・`slopes`・`signs`・`trailside`・`walls`・`bridges`：`data/landmarks.csv` の行から道ばたの物を置く
   - `height` の行は法面の上端の高さ（路面からの m）。`3.0;4.5` のように 2 つ書くと、始まりから終わりまで直線で変わる
+  - `toe` の行は石垣の足元の、道の縁からの距離（m）。`0.4;4` は始まりと終わりの値で、間は直線で変わる
+  - `pulloff` の size は奥行き。`2.5;1606;0.8;1613.5;4` のように続けて書くと、2 つ目からは「地点;奥行き」の組になり、その間を直線で結ぶ
   - 大きさを書いた `wall` を同じ区間に 2 行置き、奥の壁の「前の距離」を大きくすると 2 段の壁になる
 - `summit`・`pass_signs`・`passart`・`passhouse`：頂上
 - `oldsheds`：3300 m の 2 棟の古い小屋
@@ -102,7 +104,9 @@ uvx ruff check src tests tools
 
 ## 決まり
 
-- 路面のメッシュの名前は `1ROAD_…` のように「数字 + `surfaces.ini` の KEY」で始める。それ以外の名前には当たり判定が付かない
+- 路面のメッシュの名前は `1ROAD_…` のように「数字 + `surfaces.ini` の KEY」で始める。数字で始まらない名前には当たり判定が付かない
+- 壁のメッシュは `1WALL_…` と名付けるが、`WALL` は `surfaces.ini` に登録しない。登録すると壁が走れる路面として扱われ、速く当たった車が上へ押し上げられて乗り越えると見ている。同じ車を時速 25〜110 km で 60 回ずつ当てた比較では、登録していたこのコースで 40 回越え、登録の無い公式の Magione では 0 回だった
+- 車が乗る床は壁の名前にしない。平らな `v_slab` と `v_gravel` は `build.FLOORS` で路面の名前になる
 - CSP の `TRACK_OCCLUDER_BOX` は入れない（建物や看板がちらつく原因になった）
 - 入れてよい素材は、東京都の点群（CC BY 4.0）、OpenStreetMap（ODbL）、CC0 の素材、OFL の書体だけ。写真・ストリートビュー・動画は見て確かめるだけで、画像を mod に入れない。他の mod の形や絵は使わない
 - 電話番号、会社のロゴや商品名、人の名前や顔は入れない

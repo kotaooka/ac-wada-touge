@@ -24,6 +24,7 @@ from . import (
     lights,
     markings,
     metalpaint,
+    oldsheds,
     pads,
     pass_signs,
     passart,
@@ -571,7 +572,7 @@ def fixtures(road, rows, dem=None, sides=(), ground=None):
         rows = [street.behind_walls(rows, row) if row["kind"] == "pole" else row for row in rows]
     gathered = () if dem is None else (
         ("markings", markings.gather(road, dem, sides)), ("slopes", slopes.gather(road, dem, rows)), ("bridges", bridges.gather(road, dem, ORIGIN)),
-        ("corner", corner.gather(road, land, ORIGIN)), ("works", roadworks.gather(road, land, ORIGIN)), ("town", towndetail.gather(road, land, ORIGIN)), ("tw", townwalls.gather(road, land, ORIGIN, rows)), ("end", roadend.gather(road, land, ORIGIN, sides)))
+        ("corner", corner.gather(road, land, ORIGIN)), ("works", roadworks.gather(road, land, ORIGIN)), ("town", towndetail.gather(road, land, ORIGIN)), ("tw", townwalls.gather(road, land, ORIGIN, rows)), ("end", roadend.gather(road, land, ORIGIN, sides)), ("eaves", {name: [part] for name, part in oldsheds.eaves(road, ORIGIN).items()}))
     for tag, made in gathered:
         for material, parts in made.items():
             for n, part in enumerate(parts):
@@ -646,6 +647,8 @@ LOOSE = (
 
 
 GRATE_PROUD = 0.02
+STREWN = {"v_blitter": "1LEAF_BRIDGE"}
+FLOORS = {"v_slab": "1ROAD_FLOOR", "v_gravel": "1GRAVEL_FLOOR"}
 
 
 SHUT = (("3486", 46.0, -32.0, 13.0),)
@@ -685,18 +688,28 @@ def named(names, material):
 
 
 def objects(road, rows, dem=None, sides=(), ground=None):
-    groups, bent = {}, []
+    groups, bent, airy, floors = {}, [], [], []
     for tag, material, part in sources(road, rows, dem, sides, ground):
         groups.setdefault(material, []).append(part)
         if tag.startswith("trailside/shortrail"):
             bent.append(id(part))
+        if tag.startswith("eaves/"):
+            airy.append((material, part))
+            groups[material].pop()
+        elif material in FLOORS and len(part[2]) and np.asarray(part[2])[:, 1].min() > 0.9:
+            floors.append((material, part))
+            groups[material].pop()
     unseen = groups.pop(corner.UNSEEN, [])
     apron = groups.pop(village.APRON, [])
     grates = groups.get("grate", []) if ground is not None else []
-    names = {"blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "streambed": "1GROUND_BED", "grate": "1GRATE" if ground is None else "OBJ_grate", "concrete": "1KERB_CONC", "kerb": "1KERB_EDGE", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT", "rubble": "1WALL_RUBBLE", "weirface": "1WALL_WEIR", "tagwall": "1WALL_TAG", "bluewall": "1WALL_TEA", "bark": "1WALL_TOILET", "tea_log": "1WALL_TEALOG", "sutra": "1WALL_SUTRA", "rockface": "1WALL_ROCK", "footwall": "1WALL_FOOT", "shotcrete": "1WALL_SPRAY"}
+    names = {**STREWN, "blocks": "1WALL_BLOCKS", "woodwall": "1WALL_HOUSE", "greywall": "1WALL_SHED", "whitewall": "1WALL_WHITE", "whitehouse": "1WALL_HOME", "woodhouse": "1WALL_COTTAGE", "streambed": "1GROUND_BED", "grate": "1GRATE" if ground is None else "OBJ_grate", "concrete": "1KERB_CONC", "kerb": "1KERB_EDGE", "granite": "1WALL_STONE", "wood": "1WALL_WOOD", "masonry": "1WALL_LOT", "rubble": "1WALL_RUBBLE", "weirface": "1WALL_WEIR", "tagwall": "1WALL_TAG", "bluewall": "1WALL_TEA", "bark": "1WALL_TOILET", "tea_log": "1WALL_TEALOG", "sutra": "1WALL_SUTRA", "rockface": "1WALL_ROCK", "footwall": "1WALL_FOOT", "shotcrete": "1WALL_SPRAY"}
     meshes = [m for k, parts in groups.items() for m in scenery.merge(named(names, k), k, [(*part[:3], hit.whole(part[0], part[3])) for part in parts] if named(names, k)[0] == "1" else parts)]
+    for k in dict.fromkeys(k for k, _ in airy):
+        meshes += scenery.merge(f"OBJ_EAVES_{k}", k, [part for name, part in airy if name == k])
+    for k in dict.fromkeys(k for k, _ in floors):
+        meshes += scenery.merge(FLOORS[k], k, [(*part[:3], hit.whole(part[0], part[3])) for name, part in floors if name == k])
     level = None if ground is None else (lambda x, z: ground.sample(x + ORIGIN[0], ORIGIN[1] - z))
-    faces = [part for k, parts in groups.items() if named(names, k)[0] == "1" for part in parts] + unseen
+    faces = [part for k, parts in groups.items() if named(names, k)[0] == "1" for part in parts] + [part for _, part in floors] + unseen
     unseen = unseen + hit.boxes([part for k in BOXED if not k.startswith("drum_") for part in groups.get(k, []) if id(part) not in bent], level) + short_guards(road, rows) + [made for k in BOXED if k.startswith("drum_") for made in hit.boxes(groups.get(k, []), level)] + (shut(road, sides, level) if level else [])
     joints = [(row["side"], at) for row in rows if row["kind"] == "wall" for at in (row["start"], row["end"]) if at > 20]
     unseen = unseen + hit.plugs(road, faces, joints, ground=getattr(ground, "soup", None))

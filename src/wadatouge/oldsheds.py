@@ -108,15 +108,16 @@ def roofing(at, start, end, front, back, roof, seed, wide=0.72):
 
 
 def open_shed(at):
-    made = {}
+    made, roofs = {}, {}
     add = lambda name, *pieces: [collect(made, name, piece) for piece in pieces]
+    lift = lambda name, *pieces: [collect(roofs, name, piece) for piece in pieces]
     front, back = (lambda x: np.interp(x, (0.0, 3.0, 6.6), (-0.42, -0.72, -0.85))), (lambda x: np.interp(x, (0.0, 3.5), (1.5, 2.2)))
     under = lambda x, y: (lean_roof(x, y) if x < LEAN_END else gable_roof(x, y)) - 0.04
-    add("v_tin_brown", *roofing(at, -0.15, LEAN_END, front, back, lean_roof, 11))
-    add("v_oldwood", sheet(at, [(-0.12, front(0) + 0.05, under(0, front(0)) - 0.13), (3.0, front(3) + 0.05, under(3, front(3)) - 0.13), (3.0, front(3) + 0.05, under(3, front(3))), (-0.12, front(0) + 0.05, under(0, front(0)))], True))
-    add("v_oldwood", sheet(at, [(3.0, front(3) + 0.05, under(3, front(3)) - 0.13), (6.5, front(6.5) + 0.05, under(6.5, front(6.5)) - 0.13), (6.5, front(6.5) + 0.05, under(6.5, front(6.5))), (3.0, front(3) + 0.05, under(3, front(3)))], True))
+    lift("v_tin_brown", *roofing(at, -0.15, LEAN_END, front, back, lean_roof, 11))
+    lift("v_oldwood", sheet(at, [(-0.12, front(0) + 0.05, under(0, front(0)) - 0.13), (3.0, front(3) + 0.05, under(3, front(3)) - 0.13), (3.0, front(3) + 0.05, under(3, front(3))), (-0.12, front(0) + 0.05, under(0, front(0)))], True))
+    lift("v_oldwood", sheet(at, [(3.0, front(3) + 0.05, under(3, front(3)) - 0.13), (6.5, front(6.5) + 0.05, under(6.5, front(6.5)) - 0.13), (6.5, front(6.5) + 0.05, under(6.5, front(6.5))), (3.0, front(3) + 0.05, under(3, front(3)))], True))
     for x in np.arange(0.1, LEAN_END, 0.75):
-        add(LOG, rod(at(x, front(x) - 0.08, under(x, front(x)) - 0.05), at(x, back(x) - 0.05, under(x, back(x)) - 0.05), 0.042, 7))
+        lift(LOG, rod(at(x, front(x) - 0.08, under(x, front(x)) - 0.05), at(x, back(x) - 0.05, under(x, back(x)) - 0.05), 0.042, 7))
     beam = [at(x, FRONT, under(x, FRONT) - 0.18) for x in (-0.25, LEAN_END)]
     add(LOG, rod(*beam, 0.085, 9), rod(at(LEAN_END - 0.4, FRONT, under(6.6, FRONT) - 0.2), at(OPEN[1] + 0.25, FRONT, under(8.2, FRONT) - 0.12), 0.085, 9))
     add(LOG, rod(at(-0.2, 1.3, under(0, 1.3) - 0.14), at(OPEN[1], back(4) - 0.08, under(4, 2.1) - 0.1), 0.06, 7))
@@ -157,16 +158,17 @@ def open_shed(at):
         add(LOG, rod(at(x + 0.05 * (k % 3), y - 0.25, h), at(x + 0.72, y - 0.22, h), 0.075, 8))
     add("v_oldwood", box(at(0.6, 1.0, 0.1), at.along, (0.8, 0.42, 0.45)), box(at(1.5, 1.05, 0.1), at.along, (0.6, 0.62, 0.5)))
     add("v_plyold", box(at(1.45, 1.05, 0.72), at.along, (0.42, 0.28, 0.32)), box(at(7.5, 1.3, 0.1), at.along, (0.55, 0.5, 0.45)))
-    return made
+    return made, roofs
 
 
 def boarded_shed(at):
-    made = {}
+    made, roofs = {}, {}
     add = lambda name, *pieces: [collect(made, name, piece) for piece in pieces]
+    lift = lambda name, *pieces: [collect(roofs, name, piece) for piece in pieces]
     a, b = BOARDED
     bay = 10.9
     under = lambda x, y: gable_roof(x, y) - 0.04
-    add("v_tin_brown", *roofing(at, *GABLE, lambda x: -1.18, lambda x: RIDGE, gable_roof, 31), *roofing(at, *GABLE, lambda x: RIDGE, lambda x: 3.05, gable_roof, 32))
+    lift("v_tin_brown", *roofing(at, *GABLE, lambda x: -1.18, lambda x: RIDGE, gable_roof, 31), *roofing(at, *GABLE, lambda x: RIDGE, lambda x: 3.05, gable_roof, 32))
     ridge = [at(x, RIDGE, gable_roof(x, RIDGE) + 0.02) for x in (GABLE[0], GABLE[1] + 0.05)]
     add("v_tin_dark", rod(*ridge, 0.045, 7))
     for y in (FRONT, RIDGE, BACK):
@@ -174,8 +176,8 @@ def boarded_shed(at):
         add(LOG, rod(at(x0, y, under(x0, y) - 0.08), at(GABLE[1] + 0.2, y, under(GABLE[1], y) - 0.08), 0.075, 8))
     for x in np.arange(6.65, GABLE[1], 0.78):
         for y0, y1 in ((-1.22, RIDGE), (RIDGE, 3.0)):
-            add(LOG, rod(at(x, y0, under(x, y0) - 0.035), at(x, y1, under(x, y1) - 0.035), 0.036, 6))
-    add("v_oldwood", sheet(at, [(GABLE[0], -1.14, under(6.5, -1.14) - 0.12), (GABLE[1], -1.14, under(12.2, -1.14) - 0.12), (GABLE[1], -1.14, under(12.2, -1.14)), (GABLE[0], -1.14, under(6.5, -1.14))], True))
+            lift(LOG, rod(at(x, y0, under(x, y0) - 0.035), at(x, y1, under(x, y1) - 0.035), 0.036, 6))
+    lift("v_oldwood", sheet(at, [(GABLE[0], -1.14, under(6.5, -1.14) - 0.12), (GABLE[1], -1.14, under(12.2, -1.14) - 0.12), (GABLE[1], -1.14, under(12.2, -1.14)), (GABLE[0], -1.14, under(6.5, -1.14))], True))
     for x in (a, 9.55, 10.2, bay, b):
         add(LOG, rod(at(x, FRONT, -0.35), at(x, FRONT, under(x, FRONT) - 0.08), 0.062, 9))
     head = lambda y, x=a: lambda u: under(u, y) - 0.02
@@ -209,7 +211,7 @@ def boarded_shed(at):
     add("v_gravel", sheet(at, [(bay, 0.05, 0.03), (b, 0.05, 0.03), (b, inner, 0.05), (bay, inner, 0.05)]))
     add("v_tin_grey", sheet(at, [(OPEN[1] + 0.06, 0.55, -0.4), (a - 0.02, 0.5, -0.4), (a - 0.02, 0.5, 1.75), (OPEN[1] + 0.06, 0.55, 1.7)]))
     add("v_blackboard", box(at(8.47, 0.35, -0.3), at.along, (0.1, 2.15, 0.1)))
-    return made
+    return made, roofs
 
 
 def clutter(at):
@@ -224,10 +226,19 @@ def clutter(at):
     return made
 
 
-def gather(road, origin):
-    at = Frame(road, origin)
+def merged(groups):
     made = {}
-    for part in (open_shed(at), boarded_shed(at), clutter(at)):
+    for part in groups:
         for name, pieces in part.items():
             made.setdefault(name, []).extend(pieces)
     return {name: join(pieces) for name, pieces in made.items()}
+
+
+def gather(road, origin):
+    at = Frame(road, origin)
+    return merged([open_shed(at)[0], boarded_shed(at)[0], clutter(at)])
+
+
+def eaves(road, origin):
+    at = Frame(road, origin)
+    return merged([open_shed(at)[1], boarded_shed(at)[1]])
