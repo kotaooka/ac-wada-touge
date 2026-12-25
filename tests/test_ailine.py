@@ -327,7 +327,7 @@ def test_slow_stretch_caps_the_line_and_the_hints_and_brakes_before_it(road, lan
 
 
 def test_shipped_slow_stretches_lie_inside_the_timed_run():
-    for touched in (853, 1350, 1624):
+    for touched in (853, 1350, 1624, 2424):
         assert any(start < touched - 8 and touched < end for start, end, _ in LAYOUTS["downhill"]["slow"])
     for layout in LAYOUTS.values():
         ends = sorted((layout["start"], layout["finish"]))

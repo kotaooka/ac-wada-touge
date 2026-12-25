@@ -25,7 +25,7 @@ LAYOUTS = {
         "text": "和田峠（標高 約 690 m）からふもとのゲートへ下る。",
         "english": "Runs down from the top of the pass (about 690 m) to the gate at the bottom.",
         "start": 34.0, "finish": 3190.0, "pit": 28.0, "spacing": 6.5, "sign": 1, "spawn": "lot", "grid": 3.0, "gap": 6.0, "stop": 3545.0, "via": ((-12.0, 0.2), (-4.0, 0.5)),
-        "slow": ((840.0, 857.0, 26.0), (1336.0, 1354.0, 26.0), (1612.0, 1630.0, 22.0)),
+        "slow": ((840.0, 857.0, 26.0), (1336.0, 1354.0, 26.0), (1612.0, 1630.0, 22.0), (2410.0, 2427.0, 26.0)),
     },
     "uphill": {
         "title": "Wada Pass - Uphill",
