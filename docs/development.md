@@ -108,7 +108,7 @@ uvx ruff check src tests tools
 - `scenery`・`thicket`・`verge`：木、草、路肩
 - `hit`：当たり判定用の見えない箱と外周の壁
 - `lights`・`fx`：CSP の設定（街灯、雨、草、水、霧）
-- `ailine`・`aispline`・`cameras`：AI の走行ライン、リプレイカメラ。舗装のすぐ外の物に AI が当たる所は、`ailine.AWAY` に側・区間・余分に離す量（m）を足す
+- `ailine`・`aispline`・`cameras`：AI の走行ライン、リプレイカメラ。舗装のすぐ外の物に AI が当たる所は、`ailine.AWAY` に側・区間・余分に離す量（m）を足す。曲がりで外へふくらむ所は、`track.LAYOUTS` の `slow` に区間と上限（km/h）を足す（ゴールの先では AI が上限を守らない）
 - `tools/vao.py`：VAO（頂点ごとの影）を作る
 
 ## 決まり

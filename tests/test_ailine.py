@@ -1,6 +1,7 @@
 import configparser
 import os
 import pickle
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -287,6 +288,42 @@ def test_hints_lower_the_grip_everywhere_and_more_before_sharp_bends(lane):
     for cap in caps:
         assert float(cap["START"]) * total <= made.points["length"][69] and float(cap["END"]) * total >= made.points["length"][60]
         assert 20 <= float(cap["VALUE"]) <= ailine.TOP * 3.6
+
+
+def test_slow_stretch_caps_the_line_and_the_hints_and_brakes_before_it(road, lane):
+    layout = {**lane[0], "slow": ()}
+    spot = spawn_spots(road, layout, (0.0, 0.0))[0]
+    made = ailine.fast_lane(road, layout, spot, (0.0, 0.0))
+    middle = sorted((layout["start"], layout["finish"]))
+    low, high = middle[0] + 0.5 * (middle[1] - middle[0]), middle[0] + 0.6 * (middle[1] - middle[0])
+    calm = {**layout, "slow": ((low, high, 22.0),)}
+    slow = ailine.fast_lane(road, calm, spot, (0.0, 0.0))
+    assert np.allclose(slow.points["position"], made.points["position"])
+    cap = ailine.slowed(road, calm, slow.points["position"], (0.0, 0.0))
+    inside = np.isfinite(cap)
+    assert 0.6 * (high - low) < inside.sum() * ailine.STEP < 1.6 * (high - low)
+    speed, before = slow.extra["speed"] * 3.6, made.extra["speed"] * 3.6
+    assert before[inside].max() > 23 and speed[inside].max() < 22.01
+    first = int(np.flatnonzero(inside)[0])
+    drop = np.diff((speed[: first + 1].astype(float) / 3.6) ** 2) / 2 / ailine.STEP
+    assert drop.min() > -ailine.BRAKE - ailine.GRAVITY * 0.2
+    assert (speed <= before + 0.01).all()
+    read = configparser.ConfigParser()
+    read.read_string(ailine.hints(slow, cap))
+    length = slow.points["length"].astype(float)
+    spans = sorted((float(read[n]["START"]), float(read[n]["END"]), float(read[n]["VALUE"])) for n in read.sections() if n.startswith("MAXSPEED_"))
+    assert all(a[1] <= b[0] + 1e-5 for a, b in pairwise(spans))
+    for k in np.flatnonzero(inside)[1:-1]:
+        assert next(v for a, b, v in spans if a <= length[k] / length[-1] <= b) == 22
+    assert ailine.hints(made) == ailine.hints(made, ailine.slowed(road, layout, made.points["position"], (0.0, 0.0)))
+
+
+def test_shipped_slow_stretches_lie_inside_the_timed_run():
+    assert LAYOUTS["downhill"]["slow"]
+    for layout in LAYOUTS.values():
+        ends = sorted((layout["start"], layout["finish"]))
+        for start, end, kmh in layout.get("slow", ()):
+            assert ends[0] <= start < end <= ends[1] and 20 <= kmh <= 45
 
 
 def test_speed_drops_over_a_crest():
