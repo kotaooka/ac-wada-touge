@@ -1,6 +1,7 @@
 import configparser
 import os
 import pickle
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -200,6 +201,29 @@ def test_line_keeps_further_from_a_wall(road):
     assert np.median((plain["side_left"] + plain["side_right"]) - (tight["side_left"] + tight["side_right"])) == pytest.approx(0, abs=0.05)
 
 
+def test_line_keeps_as_far_as_asked_from_one_side(road):
+    span = [("left", float(road.s[150]), float(road.s[450]), 0.9)]
+    for sign in (1, -1):
+        _, right, left, _ = ailine.travel(road, sign)
+        width = np.hypot(*(left - right).T)
+        f = ailine.racing_line(road, sign, hard=span)
+        to_left = (1 - f if sign > 0 else f) * width
+        inner = slice(180, 420) if sign > 0 else slice(len(width) - 420, len(width) - 180)
+        assert (to_left[inner] >= np.minimum(ailine.MARGIN + 0.9 - ailine.RELAX, width[inner] / 2) - 0.02).all()
+    doubled = ailine.margins(road, 1, [*span, ("left", float(road.s[150]), float(road.s[450]))])
+    assert np.allclose(doubled, ailine.margins(road, 1, span))
+
+
+@pytest.mark.skipif(not COURSE.exists(), reason="実測の道が無い")
+def test_line_leaves_room_for_the_sign_outside_the_hairpin():
+    course = pickle.loads(COURSE.read_bytes())
+    near = (course.s > 1623) & (course.s < 1630)
+    for sign in (1, -1):
+        f = ailine.racing_line(course, sign, hard=ailine.AWAY)
+        to_left = (1 - f if sign > 0 else f[::-1]) * course.width
+        assert to_left[near].min() > 2.6
+
+
 def test_ideal_line_is_a_closed_loop_that_returns_under_the_road(road, lane):
     layout, made = lane
     tail = ailine.beyond(road, layout, made, (0.0, 0.0))
@@ -264,6 +288,51 @@ def test_hints_lower_the_grip_everywhere_and_more_before_sharp_bends(lane):
     for cap in caps:
         assert float(cap["START"]) * total <= made.points["length"][69] and float(cap["END"]) * total >= made.points["length"][60]
         assert 20 <= float(cap["VALUE"]) <= ailine.TOP * 3.6
+
+
+def test_slow_stretch_caps_the_line_and_the_hints_and_brakes_before_it(road, lane):
+    layout = {**lane[0], "slow": ()}
+    spot = spawn_spots(road, layout, (0.0, 0.0))[0]
+    made = ailine.fast_lane(road, layout, spot, (0.0, 0.0))
+    middle = sorted((layout["start"], layout["finish"]))
+    low, high = middle[0] + 0.5 * (middle[1] - middle[0]), middle[0] + 0.6 * (middle[1] - middle[0])
+    calm = {**layout, "slow": ((low, high, 22.0),)}
+    slow = ailine.fast_lane(road, calm, spot, (0.0, 0.0))
+    assert np.allclose(slow.points["position"], made.points["position"])
+    cap = ailine.slowed(road, calm, slow.points["position"], (0.0, 0.0))
+    inside = np.isfinite(cap)
+    assert 0.6 * (high - low) < inside.sum() * ailine.STEP < 1.6 * (high - low)
+    speed, before = slow.extra["speed"] * 3.6, made.extra["speed"] * 3.6
+    assert before[inside].max() > 23 and speed[inside].max() < 22.01
+    first = int(np.flatnonzero(inside)[0])
+    drop = np.diff((speed[: first + 1].astype(float) / 3.6) ** 2) / 2 / ailine.STEP
+    assert drop.min() > -ailine.BRAKE - ailine.GRAVITY * 0.2
+    assert (speed <= before + 0.01).all()
+    read = configparser.ConfigParser()
+    read.read_string(ailine.hints(slow, cap))
+    length = slow.points["length"].astype(float)
+    spans = sorted((float(read[n]["START"]), float(read[n]["END"]), float(read[n]["VALUE"])) for n in read.sections() if n.startswith("MAXSPEED_"))
+    assert all(a[1] <= b[0] + 1e-5 for a, b in pairwise(spans))
+    for k in np.flatnonzero(inside)[1:-1]:
+        assert next(v for a, b, v in spans if a <= length[k] / length[-1] <= b) == 22
+    for kind, low in (("HINT_", 0.5), ("BRAKEHINT_", 0.45)):
+        names = [n for n in read.sections() if n.startswith(kind)]
+        parts = [(float(read[n]["START"]), float(read[n]["END"]), float(read[n]["VALUE"])) for n in names]
+        assert names == [f"{kind}{k}" for k in range(len(names))]
+        assert parts[0][0] == 0 and parts[-1][1] == 1 and all(a[1] == b[0] and a[2] != b[2] for a, b in pairwise(parts))
+        held = [(a, b) for a, b, v in parts if v == low]
+        begin, end = np.flatnonzero(inside)[[0, -1]]
+        assert held == [(pytest.approx(max(length[begin] - 50, 0) / length[-1], abs=1e-4), pytest.approx(length[end] / length[-1], abs=1e-4))]
+    assert ailine.hints(made) == ailine.hints(made, ailine.slowed(road, layout, made.points["position"], (0.0, 0.0)))
+
+
+def test_shipped_slow_stretches_lie_inside_the_timed_run():
+    for touched in (853, 1350, 1624):
+        assert any(start < touched - 8 and touched < end for start, end, _ in LAYOUTS["downhill"]["slow"])
+    for layout in LAYOUTS.values():
+        ends = sorted((layout["start"], layout["finish"]))
+        for start, end, kmh in layout.get("slow", ()):
+            assert ends[0] <= start < end <= ends[1] and 20 <= kmh <= 45
 
 
 def test_speed_drops_over_a_crest():

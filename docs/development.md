@@ -21,12 +21,20 @@ uv run python tools/make.py all
 
 | 段 | 何をするか | 読むもの | 書くもの |
 |---|---|---|---|
-| `road` | 路面の形を整える（待避所、路面を平らにする所、ヘアピンの内側など） | `cache/road_before_level.pkl`、`data/landmarks.csv` | `cache/road.pkl` |
-| `terrain` | 地形のメッシュを作る | `cache/road.pkl`、`cache/dem_filled.npz` | `cache/terrain.pkl` |
-| `track` | コースを書き出し、影の焼き込み（VAO）を作る | 上の 2 つ、`data/*.csv`、`cache/cc0`、`cache/branches`、`cache/fonts`、`cache/trees.npy`、`cache/dem.npz` | `build/ko_wada_pass` |
+| `road` | 標高から路面の中心・両端・高さを求め、形を整える（待避所、路面を平らにする所、ヘアピンの内側など） | `cache/dem.npz`、`cache/osm.json`、`data/landmarks.csv` | `cache/road.pkl` |
+| `terrain` | 地形のメッシュを作る | `cache/road.pkl`、`cache/dem_filled.npz`、`data/landmarks.csv` | `cache/terrain.pkl` |
+| `track` | コースを書き出し、影の焼き込み（VAO）を作る | 上の 2 つ、`cache/dem_filled.npz`、`data/*.csv`、`cache/cc0`、`cache/branches`、`cache/fonts`、`cache/trees.npy`、`cache/dem.npz` | `build/ko_wada_pass` |
 
-- `data/landmarks.csv` の `pulloff`・`level`・`edge` の行を変えたら `road` から、それ以外は `track` だけで足ります
-- `level` 行の `flat` は、路面の片側の盛り上がり（落ち葉や土を拾ったもの）を反対側の傾きでならします。`bench` 行は法面の足元を奥へ下げます（変えたら `terrain` から）
+- `data/landmarks.csv` を変えたら、変えた行の種類に合わせて次の段から後ろを全部作り直します。前の段を飛ばすと、壁と地面がずれることがあります
+
+| 変えた行 | 実行するもの |
+|---|---|
+| `edge`・`level`・`pulloff`・`junction` | `road terrain track`（`all` と同じ） |
+| `wall`・`height`・`toe`・`bench`・`taper` | `terrain track` |
+| それ以外、`data/sideroads.csv` | `track` |
+
+- `edge` 行の種類が空欄なら、その区間の道の端を前後となめらかにつなぎ、`straight` なら直線でつなぎます（広場や脇道を道幅に含めない所）。`smooth` は端のうねりをならし、`inset` は端を内側へ寄せます
+- `level` 行の `flat` は、路面の片側の盛り上がり（落ち葉や土を拾ったもの）を反対側の傾きでならします。`bench` 行は法面の足元を奥へ下げます
 - `track` は数分かかります。テクスチャは `cache/built` に覚えていて、絵を作る部分のコードが変わったときだけ作り直します
 - ゲームに入れるときは、環境変数 `AC_GAME` に Assetto Corsa のフォルダを入れて `--install` を付けます。同じ名前のコースを置き換えます。ゲームが動いている間は止まります
 
@@ -57,7 +65,6 @@ uv run --with matplotlib python tools/figures.py
 | ファイル | 中身 | 作る関数 |
 |---|---|---|
 | `dem.npz`、`dem_filled.npz` | 東京都の 0.25 m 標高（27 図郭）をつないだものと、木の下などの穴を埋めたもの | `grid.py`、`fill.fill_gaps` |
-| `road_before_level.pkl` | 標高から求めた路面の中心・両端・高さ | `source.join_ways`（OSM の線）→ `road.extract_road` |
 | `trees.npy` | 点群から拾った木の位置と高さ | `points.crop_sheet` で切り出した点群から |
 | `cc0/ph` | Poly Haven のテクスチャとモデル | `assets.py`（一覧 `TEXTURES`・`MODELS`） |
 | `fonts` | Google Fonts の書体（OFL） | `assets.py`（一覧 `FONTS`） |
@@ -80,7 +87,9 @@ uvx ruff check src tests tools
 
 - `tools/colliders.py build/ko_wada_pass`：当たり判定の点検（道の外へ出られる所、段、判定の無い物）
 - `tools/vao.py build/ko_wada_pass --check`：VAO のファイルの点検
-- `tools/check_road.py`：路面の高さを元の標高と照らす
+- `tools/check_road.py`：路面の高さを東京都の標高と照らす（95 % の点で 0.07 m 以内なら合格。補間区間・橋・`level` の行でならした所は除く）
+- `tools/evidence.py`：README に載せる数字（長さ、勾配、道幅、標高との差、道ばたの物の件数）を出し、国土地理院の標高と照らす（95 % の点で 0.5 m 以内なら合格）
+- `uv run --with matplotlib python tools/figures.py`：README の図を作り直す
 - `tools/ac_run.py`：ゲームを起動して決めた位置のスクリーンショットを撮る（`tools/ac_app` の Lua アプリを使う）
 
 ## コードの地図
@@ -99,7 +108,7 @@ uvx ruff check src tests tools
 - `scenery`・`thicket`・`verge`：木、草、路肩
 - `hit`：当たり判定用の見えない箱と外周の壁
 - `lights`・`fx`：CSP の設定（街灯、雨、草、水、霧）
-- `ailine`・`aispline`・`cameras`：AI の走行ライン、リプレイカメラ
+- `ailine`・`aispline`・`cameras`：AI の走行ライン、リプレイカメラ。舗装のすぐ外の物に AI が当たる所は、`ailine.AWAY` に側・区間・余分に離す量（m）を足す。曲がりで外へふくらむ所は、`track.LAYOUTS` の `slow` に区間と上限（km/h）を足す。上限だけでは AI はほとんど遅くならず、同じ区間と手前 50 m のグリップとブレーキの見込み（`HINT`・`BRAKEHINT`）を下げるのが効く（ゴールの先では上限は効かない）
 - `tools/vao.py`：VAO（頂点ごとの影）を作る
 
 ## 決まり

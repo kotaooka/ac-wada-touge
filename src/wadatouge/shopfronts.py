@@ -179,7 +179,7 @@ def notices(font):
     made["v_parking"] = weathered(image, 820, rust=0.12, edge=0.3, specks=0.05, stain=0.15, fade=0.1)
 
     image, draw = blank((512, 384), (28, 52, 84))
-    brushed(image, font, "辻野養魚場", (44, 30, 472, 132), (206, 208, 206), "kai_b", 821, False, 0.04, 0.9, 0.2)
+    brushed(image, font, "養魚場", (110, 30, 472, 132), (206, 208, 206), "kai_b", 821, False, 0.04, 0.9, 0.2)
     write(draw, font, "やまめ、ます釣場", (290, 186), 44, (206, 208, 206), "kai_b", "mm", 330)
     write(draw, font, "直進 1km", (250, 312), 54, (206, 208, 206), "kai_b", "mm", 300)
     draw.polygon([(60, 150), (30, 196), (50, 196), (50, 260), (70, 260), (70, 196), (90, 196)], fill=(206, 208, 206))

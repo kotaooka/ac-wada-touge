@@ -39,6 +39,7 @@ from wadatouge import (
     sideroad,
     signs,
     slopes,
+    source,
     stonework,
     street,
     summit,
@@ -58,6 +59,7 @@ from wadatouge.grid import Raster
 CACHE = ROOT / "cache"
 ROWS = ROOT / "data" / "landmarks.csv"
 SIDES = ROOT / "data" / "sideroads.csv"
+LINE_FROM = 18.0
 PICTURED = (
     walls, ironwork, facades, trailside, signs, pass_signs, lettering, shopfronts, roadworks, passart, towndetail, townwalls, slopes,
     bridges, lights, props, metalpaint, hardware, markings, junction, stonework, cladding, texture,
@@ -79,12 +81,17 @@ def raster(name):
     return Raster(d["a"], d["b"][0], d["b"][3], 0.25)
 
 
+def trace_road(rows):
+    line = source.trimmed(source.join_ways(source.load_ways(CACHE / "osm.json")), LINE_FROM)
+    return summit.extend(road.extract_road(raster("dem.npz"), line, fixes=landmarks.edge_fixes(rows), drawn=village.edges()))
+
+
 def shape_road():
     rows = landmarks.load(ROWS)
     keep = [(-1e9, 40.0), (3180.0, 1e9)]
     keep += [(w["start"] - 8, w["end"] + 8) for w in rows if w["kind"] == "pulloff"]
     keep += [(w["start"] - 14, w["end"] + 14) for w in rows if w["kind"] == "junction"]
-    r = road.calm(saved("road_before_level.pkl"), keep)
+    r = road.calm(trace_road(rows), keep)
     r = road.inset(road.eased(r, landmarks.edge_eases(rows)), landmarks.edge_insets(rows))
     r = road.fanned(road.unfolded(road.level(road.flattened(r, landmarks.flat_spots(rows)), landmarks.level_spots(rows))), landmarks.fan_spots(rows))
     save("road.pkl", r)
@@ -156,7 +163,7 @@ def make_track(out, flat=False):
     }
     materials = looks + tree_looks + rail_looks + forest_looks + under_looks + object_looks + lane_looks
     folder = track.write_track(
-        str(out), r, materials, [], textures, groups=groups, extension=build.extension(r, ground, object_nodes), hard=ailine.hard_sides(rows, used)
+        str(out), r, materials, [], textures, groups=groups, extension=build.extension(r, ground, object_nodes), hard=[*ailine.hard_sides(rows, used), *ailine.AWAY]
     )
     subprocess.run([sys.executable, str(ROOT / "tools" / "vao.py"), str(folder)], check=True)
     return folder
@@ -164,7 +171,7 @@ def make_track(out, flat=False):
 
 def main():
     parser = argparse.ArgumentParser(description="和田峠のトラックを cache/ の元データから作る")
-    parser.add_argument("steps", nargs="*", default=["track"], choices=["road", "terrain", "track", "all"], help="road：路面の形、terrain：地形、track：コースの書き出し")
+    parser.add_argument("steps", nargs="*", default=["track"], choices=["road", "terrain", "track", "all"], help="road：標高から求めた路面、terrain：地形、track：コースの書き出し")
     parser.add_argument("--out", default=str(ROOT / "build"))
     parser.add_argument("--flat", action="store_true", help="壁の凹凸の絵を省く")
     parser.add_argument("--install", action="store_true", help="環境変数 AC_GAME のフォルダに入れる（同じ名前のコースを置き換える）")

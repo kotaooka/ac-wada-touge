@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import summit, village
-from .ailine import beyond, fast_lane, hints, ideal_line
+from .ailine import beyond, fast_lane, hints, ideal_line, slowed
 from .aispline import write_ai
 from .cameras import scene_of, sights, write_cameras
 from .grid import ORIGIN
@@ -25,6 +25,7 @@ LAYOUTS = {
         "text": "和田峠（標高 約 690 m）からふもとのゲートへ下る。",
         "english": "Runs down from the top of the pass (about 690 m) to the gate at the bottom.",
         "start": 34.0, "finish": 3190.0, "pit": 28.0, "spacing": 6.5, "sign": 1, "spawn": "lot", "grid": 3.0, "gap": 6.0, "stop": 3545.0, "via": ((-12.0, 0.2), (-4.0, 0.5)),
+        "slow": ((840.0, 857.0, 26.0), (1336.0, 1354.0, 26.0), (1612.0, 1630.0, 22.0)),
     },
     "uphill": {
         "title": "Wada Pass - Uphill",
@@ -168,7 +169,7 @@ def write_track(folder, road, materials, meshes, textures, layouts=LAYOUTS, orig
         lane = fast_lane(road, layout, spawn_spots(road, layout, origin)[0], origin, hard=hard)
         write_ai(out / name / "ai" / "fast_lane.ai", lane)
         write_ai(data / "ideal_line.ai", ideal_line(lane, beyond(road, layout, lane, origin)))
-        (data / "ai_hints.ini").write_text(hints(lane), encoding="ascii")
+        (data / "ai_hints.ini").write_text(hints(lane, slowed(road, layout, lane.points["position"], origin)), encoding="ascii")
         write_cameras(data, lane, scene, marks)
         outline = draw_map(road, out / name, origin)
         ui = out / "ui" / name

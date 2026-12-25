@@ -4,6 +4,7 @@ import math
 import pickle
 import sys
 import urllib.request
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -17,10 +18,13 @@ sys.path.insert(0, str(ROOT / "tools"))
 from check_road import compare
 
 from wadatouge.grid import Raster
+from wadatouge.landmarks import load
 
 CACHE = ROOT / "cache"
 TILES = "https://cyberjapandata.gsi.go.jp/xyz/{layer}/{z}/{x}/{y}.png"
 LAYERS = (("dem1a_png", 17), ("dem5a_png", 15))
+NATIONAL = 0.5
+SHAPING = ("edge", "level", "norail", "pulloff", "clearing", "shoulder", "junction", "taper", "height", "toe", "bench")
 
 
 def tile(layer, z, x, y):
@@ -56,8 +60,16 @@ def national(lon, lat, layer, z):
     return out
 
 
+def comparable(road, other):
+    return np.isfinite(other) & ~road.filled
+
+
+def counted(rows):
+    return Counter(row["certainty"] for row in rows if row["kind"] not in SHAPING)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="README に載せる数字を出す（路面と標高データの差、国土地理院の標高との照合）")
+    parser = argparse.ArgumentParser(description="README に載せる数字を出す（路面と標高データの差、道ばたの物の件数、国土地理院の標高との照合）")
     parser.add_argument("--offline", action="store_true", help="国土地理院の標高タイルを取りに行かない")
     args = parser.parse_args()
     with open(CACHE / "road.pkl", "rb") as file:
@@ -72,20 +84,29 @@ def main():
     print(f"height {middle.max():.1f} m -> {middle.min():.1f} m, fall {middle.max() - middle.min():.1f} m")
     print(f"gradient over 20 m: mean {grade.mean():.1f} %, 90% {np.percentile(grade, 90):.1f} %, steepest {grade.max():.1f} %")
     print("width percentiles 10/50/90:", np.round(np.percentile(road.width, [10, 50, 90]), 1), "narrowest", round(float(road.width.min()), 1))
-    typical, worst, _ = compare(road, dem)
-    print(f"road vs Tokyo 0.25 m grid: 95% within {typical:.3f} m, worst away from the edges {worst:.3f} m")
+    rows = load(ROOT / "data" / "landmarks.csv")
+    found = compare(road, dem, rows)
+    print(f"road vs Tokyo 0.25 m grid: 95% within {found.typical_all:.3f} m, largest {found.middle:.2f} m in the middle and {found.side:.2f} m near the edges")
+    things = counted(rows)
+    print(f"things by the road: {sum(things.values())} ({', '.join(f'{k} {n}' for k, n in things.most_common())})")
     if args.offline:
-        return
+        return 0
+    passed = True
     lon, lat = Transformer.from_crs("EPSG:6677", "EPSG:4326", always_xy=True).transform(road.centre[:, 0], road.centre[:, 1])
     for layer, z in LAYERS:
         other = national(np.asarray(lon), np.asarray(lat), layer, z)
-        good = np.isfinite(other) & ~road.filled.any(axis=1) if road.filled.ndim == 2 else np.isfinite(other)
+        good = comparable(road, other)
         if not good.any():
             print(f"{layer}: no data here")
+            passed &= layer != LAYERS[0][0]
             continue
         gap = middle[good] - other[good]
+        if layer == LAYERS[0][0]:
+            passed = np.percentile(abs(gap), 95) <= NATIONAL
+            print(f"{'PASS' if passed else 'FAIL'}  limit {NATIONAL} m at 95% of points")
         print(f"{layer}: {good.mean() * 100:.0f}% of the road covered, median {np.median(gap):+.2f} m, 50% within {np.percentile(abs(gap), 50):.2f} m, 95% within {np.percentile(abs(gap), 95):.2f} m")
+    return int(not passed)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

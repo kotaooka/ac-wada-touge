@@ -37,6 +37,7 @@ JOIN = 5.0
 LEAD_SIDE = 6.0
 LIFT = 0.5
 OVERRUN = 40.0
+AWAY = (("left", 1620.0, 1632.0, 1.3),)
 
 
 def travel(road, sign):
@@ -58,10 +59,11 @@ def hard_sides(rows, rails=()):
 
 def margins(road, sign, hard=(), margin=MARGIN, more=HARD):
     side = {name: np.full(len(road.s), float(margin)) for name in ("left", "right")}
-    for name, start, end in hard:
+    for name, start, end, *extra in hard:
+        near = (road.s >= start - 2) & (road.s <= end + 2)
         for key, kept in side.items():
             if name in (key, "both"):
-                kept[(road.s >= start - 2) & (road.s <= end + 2)] = margin + more
+                kept[near] = np.maximum(kept[near], margin + (extra[0] if extra else more))
     right, left = (gaussian_filter1d(side[name], 8.0, mode="nearest") for name in ("right", "left"))
     return (left[::-1], right[::-1]) if sign < 0 else (right, left)
 
@@ -278,7 +280,17 @@ def heave(grade, step, crest=CREST, dip=DIP):
     return np.sqrt(most / np.maximum(np.abs(arc), 1e-9))
 
 
-def spline(position, sides, up, grip=GRIP, accel=ACCEL, brake=BRAKE, top=TOP):
+def slowed(road, layout, position, origin=ORIGIN):
+    middle = to_track(np.c_[road.centre, np.zeros(len(road.s))], origin)[:, [0, 2]]
+    s = road.s[cKDTree(middle).query(np.asarray(position, float)[:, [0, 2]])[1]]
+    cap = np.full(len(s), np.inf)
+    for start, end, kmh in layout.get("slow", ()):
+        inside = (s >= start) & (s <= end)
+        cap[inside] = np.minimum(cap[inside], kmh)
+    return cap
+
+
+def spline(position, sides, up, grip=GRIP, accel=ACCEL, brake=BRAKE, top=TOP, slow=None):
     position = np.asarray(position, np.float32).astype(float)
     n = len(position)
     move = np.diff(position, axis=0)
@@ -287,7 +299,8 @@ def spline(position, sides, up, grip=GRIP, accel=ACCEL, brake=BRAKE, top=TOP):
     grade = forward[:, 1].copy()
     grade[0] = 0
     radius, direction = turning(position)
-    v = speeds(radius, step, grade, grip, accel, brake, top, cap=heave(grade, step))
+    cap = heave(grade, step)
+    v = speeds(radius, step, grade, grip, accel, brake, top, cap=cap if slow is None else np.minimum(cap, slow / 3.6))
     push = np.r_[(v[1:] ** 2 - v[:-1] ** 2) / (2 * step[1:]) + GRAVITY * grade[1:], 0]
     side = np.cross(forward, up)
     points = np.zeros(n, POINT)
@@ -316,7 +329,7 @@ def fast_lane(road, layout, spot, origin=ORIGIN, margin=MARGIN, hard=()):
     stop = int(np.clip(np.searchsorted(s, end), 8, len(s) - 3))
     line, sides, up, _ = lead_in(spot, line, sides, up, stop, height=lambda points: draped(road, origin, points), via=via_points(road, layout.get("via", ()), origin))
     position, sides, up, _ = resampled(line, sides, up)
-    return spline(position, sides, up)
+    return spline(position, sides, up, slow=slowed(road, layout, position, origin))
 
 
 def beyond(road, layout, made, origin=ORIGIN, count=RAMP, step=STEP):
@@ -385,12 +398,16 @@ def ideal_line(made, tail=None, depth=UNDER, count=RAMP, step=STEP):
     return Spline(points, extra, nearest_grid(points["position"][:n]))
 
 
-def hints(made, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=50.0, sharp_grip=0.7, sharp_brake=0.65):
+def hints(made, slow=None, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=50.0, sharp_grip=0.7, sharp_brake=0.65, slow_grip=0.5, slow_brake=0.45):
     length = made.points["length"].astype(float)
     total = length[-1]
     kmh = made.extra["speed"].astype(float) * 3.6
     step = np.r_[STEP, np.diff(length)]
     cap = heave(np.r_[0, made.extra["grade"][1:]].astype(float), step) * 3.6
+    limit = np.full(len(length), np.inf) if slow is None else slow
+    ends = np.r_[np.inf, limit, np.inf]
+    edges = np.flatnonzero(ends[1:] != ends[:-1])
+    zones = [(length[a], length[b - 1], limit[a]) for a, b in pairwise(edges) if np.isfinite(limit[a])]
     sharp = np.r_[False, made.extra["radius"][1:-1] < SHARP, False]
     risky = sharp | ((cap < TOP * 3.6) & (kmh > 0.97 * cap))
     out = [f"[DANGER_0]\nSTART=0\nEND=1\nLEFT={danger}\nRIGHT={danger}\n"]
@@ -403,15 +420,28 @@ def hints(made, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=
         else:
             marks += [start, end]
     marks.append(1.0)
-    spans = [(start, end, k % 2 == 1) for k, (start, end) in enumerate(pairwise(marks)) if end - start > 1e-6]
-    for i, (start, end, inside) in enumerate(spans):
-        out.append(f"[HINT_{i}]\nSTART={start:.5f}\nEND={end:.5f}\nVALUE={sharp_grip if inside else grip}\n")
-        out.append(f"[BRAKEHINT_{i}]\nSTART={start:.5f}\nEND={end:.5f}\nVALUE={sharp_brake if inside else brake}\n")
+    calm = [(max(a - before, 0.0) / total, b / total) for a, b, _ in zones]
+    values = ((grip, brake), (sharp_grip, sharp_brake), (slow_grip, slow_brake))
+    spans = []
+    for start, end in pairwise(sorted({*marks, *(mark for zone in calm for mark in zone)})):
+        if end - start <= 1e-6:
+            continue
+        middle = (start + end) / 2
+        level = 2 if any(a < middle < b for a, b in calm) else int(np.searchsorted(marks, middle) - 1) % 2
+        if spans and spans[-1][2] == level:
+            spans[-1][1] = end
+        else:
+            spans.append([start, end, level])
+    for i, (start, end, level) in enumerate(spans):
+        out.append(f"[HINT_{i}]\nSTART={start:.5f}\nEND={end:.5f}\nVALUE={values[level][0]}\n")
+        out.append(f"[BRAKEHINT_{i}]\nSTART={start:.5f}\nEND={end:.5f}\nVALUE={values[level][1]}\n")
+    cuts = sorted({*np.arange(0, total, span), total, *(end for zone in zones for end in zone[:2])})
     count = 0
-    for start in np.arange(0, total, span):
-        end = min(start + span, total)
+    for start, end in pairwise(cuts):
         inside = (length >= start) & (length <= end)
-        if risky[inside].any():
-            out.append(f"[MAXSPEED_{count}]\nSTART={start / total:.5f}\nEND={end / total:.5f}\nVALUE={max(np.ceil(kmh[inside].max()), least):.0f}\n")
+        held = [cap for a, b, cap in zones if a <= start and end <= b]
+        if held or risky[inside].any():
+            most = min(held) if held else np.ceil(kmh[inside].max())
+            out.append(f"[MAXSPEED_{count}]\nSTART={start / total:.5f}\nEND={end / total:.5f}\nVALUE={max(most, least):.0f}\n")
             count += 1
     return "\n".join(out)

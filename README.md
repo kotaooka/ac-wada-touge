@@ -50,7 +50,7 @@ The road was not widened. These are cross-sections of the elevation data, with t
 
 ![Cross-sections at 206 m, 1068 m and 2400 m](docs/images/cross-sections.png)
 
-This is the height and the gradient from the pass to the foot. The bottom row is the difference from a separate survey, the GSI elevation (1 m mesh): within 0.13 m at 95 % of points.
+This is the height and the gradient from the pass to the foot. The bottom row is the difference from a separate survey, the GSI elevation (1 m mesh): within 0.12 m at 95 % of points.
 
 ![Elevation from the pass to the foot, gradient per 20 m, and the difference from the GSI elevation](docs/images/elevation-profile.png)
 
@@ -68,17 +68,17 @@ The position and size of the buildings and the car park come from the laser poin
 | Height | 687 m to 326 m (a fall of 361 m) |
 | Gradient (over 20 m) | 9.9 % on average, 17.7 % at the steepest |
 | Width | 4.1 m at the median, 2.5 m at the narrowest |
-| Road surface against Tokyo's 0.25 m grid | Within 0.06 m at 95 % of points. Up to 0.38 m at a few places where the surface was smoothed |
-| Road surface against the GSI 1 m elevation | −0.04 m at the median, within 0.13 m at 95 % of points |
-| Roadside objects (guardrails, mirrors, signs and so on) | 475. Of these, 418 were checked on photos and 55 were placed by estimate |
+| Road surface against Tokyo's 0.25 m grid | Within 0.06 m at 95 % of points. In the middle of the road, up to 0.38 m at a few places where the surface was smoothed. Near the edges, up to 2.1 m where the grid already shows the drop or the bank beside the road |
+| Road surface against the GSI 1 m elevation | −0.04 m at the median, within 0.12 m at 95 % of points |
+| Roadside objects (guardrails, retaining walls, mirrors, signs and so on) | 357. Of these, 300 were checked on photos and 55 were placed by estimate. The other 2 are not there in real life (road-closed signs at the end of the track) |
 
-Each roadside object is listed in [`data/landmarks.csv`](data/landmarks.csv) with its kind, position and evidence. The numbers come from `tools/evidence.py` and `tools/check_road.py`.
+Each roadside object is listed in [`data/landmarks.csv`](data/landmarks.csv) with its kind, position and evidence. The file also has rows that shape the road and the slopes; the number above leaves them out. The numbers come from `tools/evidence.py` and `tools/check_road.py`.
 
 ## What is in the track
 
 - Road surface: heights from the 0.25 m elevation data. Small bumps are smoothed a little so it is pleasant to drive
 - Collisions: guardrails, retaining walls, slopes, buildings and signs. Where there is no guardrail, you can fall off the road
-- Surfaces: asphalt, patches, kerbs, gratings (slippery, with a sound and a shake when you cross one), fallen leaves, gravel and grass verges
+- Surfaces: asphalt (the patch marks are only painted on), kerbs, gratings (slippery, with a sound and a shake when you cross one), fallen leaves, gravel and grass verges
 - Scenery: cedars and broadleaf trees, roadside weeds, stone walls, sprayed concrete and rockfall nets, guardrails, mirrors, signs, bridges, the tea shop, the monument and the gate at the top, and the village at the bottom
 - AI: a driving line and an ideal line for both layouts
 - Cars: up to 4 (the road is too narrow to overtake)

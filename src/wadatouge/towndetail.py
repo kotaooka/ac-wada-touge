@@ -5,7 +5,7 @@ import numpy as np
 from .facades import N, squared
 from .landmarks import box, quad
 from .lettering import lines, noise, step, weathered, write
-from .scenery import join, tube
+from .scenery import join, spar, tube
 from .shopfronts import BLUE, INK, NAVY, RED, WHITE, blank, cloth, column
 from .solids import beam
 from .street import pipe
@@ -183,7 +183,8 @@ def sides(name):
 
 def valance(ground):
     a, b, way, back = sides("inn awning")
-    deep, count = HOUSES["inn awning"]["deep"], 22
+    inn, count = HOUSES["inn"], 22
+    reach = (np.array(inn["a"]) - a) @ back + inn["out"]
     foot = ground.put([(a + b) / 2])[0]
     level = foot[1] + HOUSES["inn awning"]["high"][0]
     long = np.hypot(*(b - a))
@@ -197,7 +198,7 @@ def valance(ground):
         for i, j in pairwise(range(7)):
             c = [[edge[i][0], level - drop[i], edge[i][2]], [edge[j][0], level - drop[j], edge[j][2]], [edge[j][0], level + 0.04, edge[j][2]], [edge[i][0], level + 0.04, edge[i][2]]]
             parts.append(quad(c, uv=[((k + t[i]) / 8, 1), ((k + t[j]) / 8, 1), ((k + t[j]) / 8, 0), ((k + t[i]) / 8, 0)]))
-    arms = [tube([foot * [0, 1, 0] + ground.put([p])[0] * [1, 0, 1] + UP * 2.2, foot * [0, 1, 0] + ground.put([p + back * deep])[0] * [1, 0, 1] + UP * 1.5], [0.016, 0.016], 6) for p in (a + way * 0.25, b - way * 0.25)]
+    arms = [spar([foot * [0, 1, 0] + ground.put([p])[0] * [1, 0, 1] + UP * 2.2, foot * [0, 1, 0] + ground.put([p + back * reach])[0] * [1, 0, 1] + UP * 1.5], [0.016, 0.016], 6) for p in (a + way * 0.5, b - way * 0.5)]
     return {"v_awning": join(parts), "v_oldwood_up": join(arms)}
 
 
