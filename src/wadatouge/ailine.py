@@ -37,6 +37,7 @@ JOIN = 5.0
 LEAD_SIDE = 6.0
 LIFT = 0.5
 OVERRUN = 40.0
+AWAY = (("left", 1620.0, 1632.0, 1.3),)
 
 
 def travel(road, sign):
@@ -58,10 +59,11 @@ def hard_sides(rows, rails=()):
 
 def margins(road, sign, hard=(), margin=MARGIN, more=HARD):
     side = {name: np.full(len(road.s), float(margin)) for name in ("left", "right")}
-    for name, start, end in hard:
+    for name, start, end, *extra in hard:
+        near = (road.s >= start - 2) & (road.s <= end + 2)
         for key, kept in side.items():
             if name in (key, "both"):
-                kept[(road.s >= start - 2) & (road.s <= end + 2)] = margin + more
+                kept[near] = np.maximum(kept[near], margin + (extra[0] if extra else more))
     right, left = (gaussian_filter1d(side[name], 8.0, mode="nearest") for name in ("right", "left"))
     return (left[::-1], right[::-1]) if sign < 0 else (right, left)
 

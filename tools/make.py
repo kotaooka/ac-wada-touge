@@ -163,7 +163,7 @@ def make_track(out, flat=False):
     }
     materials = looks + tree_looks + rail_looks + forest_looks + under_looks + object_looks + lane_looks
     folder = track.write_track(
-        str(out), r, materials, [], textures, groups=groups, extension=build.extension(r, ground, object_nodes), hard=ailine.hard_sides(rows, used)
+        str(out), r, materials, [], textures, groups=groups, extension=build.extension(r, ground, object_nodes), hard=[*ailine.hard_sides(rows, used), *ailine.AWAY]
     )
     subprocess.run([sys.executable, str(ROOT / "tools" / "vao.py"), str(folder)], check=True)
     return folder

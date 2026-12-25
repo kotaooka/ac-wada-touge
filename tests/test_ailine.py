@@ -200,6 +200,29 @@ def test_line_keeps_further_from_a_wall(road):
     assert np.median((plain["side_left"] + plain["side_right"]) - (tight["side_left"] + tight["side_right"])) == pytest.approx(0, abs=0.05)
 
 
+def test_line_keeps_as_far_as_asked_from_one_side(road):
+    span = [("left", float(road.s[150]), float(road.s[450]), 0.9)]
+    for sign in (1, -1):
+        _, right, left, _ = ailine.travel(road, sign)
+        width = np.hypot(*(left - right).T)
+        f = ailine.racing_line(road, sign, hard=span)
+        to_left = (1 - f if sign > 0 else f) * width
+        inner = slice(180, 420) if sign > 0 else slice(len(width) - 420, len(width) - 180)
+        assert (to_left[inner] >= np.minimum(ailine.MARGIN + 0.9 - ailine.RELAX, width[inner] / 2) - 0.02).all()
+    doubled = ailine.margins(road, 1, [*span, ("left", float(road.s[150]), float(road.s[450]))])
+    assert np.allclose(doubled, ailine.margins(road, 1, span))
+
+
+@pytest.mark.skipif(not COURSE.exists(), reason="実測の道が無い")
+def test_line_leaves_room_for_the_sign_outside_the_hairpin():
+    course = pickle.loads(COURSE.read_bytes())
+    near = (course.s > 1623) & (course.s < 1630)
+    for sign in (1, -1):
+        f = ailine.racing_line(course, sign, hard=ailine.AWAY)
+        to_left = (1 - f if sign > 0 else f[::-1]) * course.width
+        assert to_left[near].min() > 2.6
+
+
 def test_ideal_line_is_a_closed_loop_that_returns_under_the_road(road, lane):
     layout, made = lane
     tail = ailine.beyond(road, layout, made, (0.0, 0.0))
