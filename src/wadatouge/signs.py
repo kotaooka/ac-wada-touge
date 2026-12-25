@@ -574,13 +574,13 @@ def overhead(road, s, side, choice="rain", gap=1.1, wide=3.0, high=0.8, low=4.7,
     centre = foot + inward * (0.9 + wide / 2) + look * 0.14
     a, b = centre - right * wide / 2, centre + right * wide / 2
     mast = tube([foot - UP * 0.6, foot + UP * (low + high + 0.1)], [0.13, 0.11], 14)
-    arm = tube([foot + UP * (low + high / 2), centre - look * 0.14 + inward * wide / 2 + UP * (low + high / 2)], [0.055, 0.05], 10)
+    arm = spar([foot + UP * (low + high / 2), centre - look * 0.14 + inward * wide / 2 + UP * (low + high / 2)], [0.055, 0.05], 10)
     back = box(centre + UP * low - look * 0.03, right, (wide, high, 0.04))
     ribs = [box(centre + right * wide * x + UP * low - look * 0.07, right, (0.05, high, 0.05)) for x in (-0.4, -0.13, 0.13, 0.4)]
     return {choice: sheet(a, b, low, low + high, look), "steel": join([mast, arm, back, *ribs])}
 
 
-def numbered(road, s, side, choice, gap=0.35, high=1.3, lean=7.0, tilt=0.0, origin=ORIGIN):
+def numbered(road, s, side, choice, gap=0.35, high=1.3, lean=3.0, tilt=0.0, origin=ORIGIN):
     foot, _, _ = stand(road, s, side, gap, origin)
     foot, look, right = facing_way(road, s, side, gap, "road", origin)
     number, single = choice.rstrip("wb"), choice[-1] in "wb"
@@ -590,7 +590,7 @@ def numbered(road, s, side, choice, gap=0.35, high=1.3, lean=7.0, tilt=0.0, orig
         made[f"plate_{number}b"] = sheet(a, b, high - 0.23, high - 0.01, look)
     low = high if single else high - 0.23
     made["steel"] = box(foot + UP * low - look * 0.006, right, (0.3, high + 0.22 - low, 0.008))
-    return turned(turned(made, foot + UP * high, look, np.clip(lean, -3.0, 3.0)), foot + UP * high, right, -tilt)
+    return turned(turned(made, foot + UP * high, look, lean), foot + UP * high, right, -tilt)
 
 
 def arrowhead(base, way, front, high, long, thick):

@@ -485,7 +485,7 @@ def pass_gate(road, origin=ORIGIN):
         steel += [spot.box(mid, 0, z, wide, 0.05, 0.05) for z in (0.12, 1.2)]
         steel += [spot.box(x, 0, 0.12, 0.05, 0.05, 1.08) for x in (inner, outer)]
         steel += [spot.box(x, 0, 0.15, 0.018, 0.018, 1.0) for x in np.arange(mid - wide / 2 + 0.13, mid + wide / 2 - 0.05, 0.13)]
-        steel.append(tube([spot.at(side * half, 0, 2.5), spot.at(inner, 0, 1.22)], [0.008, 0.008], 5))
+        steel.append(spar([spot.at(side * half, 0, 2.5), spot.at(inner, 0, 1.22)], [0.008, 0.008], 5))
     x0 = GATE_BOARD
     side = -1 if (spot.at(1, 0) - spot.at(0, 0)) @ (to_track(np.r_[world(road, (20.0, 5.0)), 0.0][None], origin)[0] - spot.foot) > 0 else 1
     steel += [tube([spot.at(side * (x0 + d), 0, -0.6), spot.at(side * (x0 + d), 0, 2.6)], [0.03, 0.03], 8) for d in (-0.4, 0.4)]

@@ -75,12 +75,13 @@ def sections(road, dem, spots, out, reach=9.0):
         ax.text((a + b) / 2, 0.45, f"{b - a:.1f} m", ha="center", color="#007a94", fontsize=11, weight="bold")
         ax.set_title(f"{road.s[i]:.0f} m from the pass (looking downhill)", fontsize=10, loc="left")
         ax.set_ylim(-3.2, 3.2)
-        ax.set_xlim(-reach, reach)
+        ax.set_xlim(reach, -reach)
+        ax.xaxis.set_major_formatter(lambda value, _: f"{abs(value):g}")
         ax.set_aspect("equal")
         ax.set_ylabel("height (m)")
         ax.grid(color="#ccc", lw=0.5)
     np.atleast_1d(axes)[0].legend(loc="upper right", fontsize=9, framealpha=0.9)
-    np.atleast_1d(axes)[-1].set_xlabel("distance across the road (m): right ← → left")
+    np.atleast_1d(axes)[-1].set_xlabel("distance from the centre line (m): left ← → right")
     fig.text(0.5, 0.006, SOURCE, ha="center", fontsize=8, color="#444")
     fig.tight_layout(rect=(0, 0.02, 1, 1))
     fig.savefig(out, facecolor="white")
@@ -173,13 +174,13 @@ def cloud(road, dem, first, last, out, margin=24.0, top=6.0):
 
 def profile(road, out):
     sys.path.insert(0, str(ROOT / "tools"))
-    from evidence import national
+    from evidence import comparable, national
     from pyproj import Transformer
 
     middle = road.surface(np.array([0.5]))[:, 0]
     lon, lat = Transformer.from_crs("EPSG:6677", "EPSG:4326", always_xy=True).transform(road.centre[:, 0], road.centre[:, 1])
     other = national(np.asarray(lon), np.asarray(lat), "dem1a_png", 17)
-    good = np.isfinite(other) & (~road.filled.any(axis=1) if road.filled.ndim == 2 else True)
+    good = comparable(road, other)
     gap = middle[good] - other[good]
     k = np.searchsorted(road.s, np.arange(road.s[0], road.s[-1], 20.0))
     grade = np.abs(np.diff(middle[k])) / np.diff(road.s[k]) * 100

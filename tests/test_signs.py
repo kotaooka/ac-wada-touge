@@ -124,3 +124,17 @@ def test_a_pair_of_pipes_stands_at_the_wall_and_comes_out_of_it(road):
     for material, (p, uv, n, t) in made.items():
         assert len(p) == len(uv) == len(n) and t.max() < len(p) and np.isfinite(p).all(), material
         assert not inside_road(road, np.c_[p[:, 0], -p[:, 2]]).any(), material
+
+
+def test_a_numbered_plate_leans_as_far_as_it_is_told(road):
+    for lean in (0.0, 3.0, 12.0):
+        p, uv, _, _ = signs.numbered(road, 80, "left", "43", lean=lean, origin=ZERO)["plate_43w"]
+        foot = p[uv[:, 1] == uv[:, 1].max()]
+        way = foot[1] - foot[0]
+        assert np.degrees(np.arcsin(abs(way[1]) / np.linalg.norm(way))) == pytest.approx(lean, abs=0.01)
+
+
+def test_the_numbered_plates_of_the_course_lean_no_more_than_three_degrees():
+    for row in landmarks.load("data/landmarks.csv"):
+        if row["kind"] == "trailside" and row["style"].startswith("numbered/"):
+            assert abs(float(row["size"].split(";")[2])) <= 3, row

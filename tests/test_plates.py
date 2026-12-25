@@ -57,3 +57,16 @@ def test_every_piece_beside_the_road_is_a_whole_mesh(course):
     assert any(tag.startswith("eaves/") for tag, *_ in items)
     for tag, _, part in items:
         assert len(part) == 4 and np.asarray(part[0]).ndim == 2 and np.asarray(part[3]).ndim == 2, tag
+
+
+@pytest.mark.skipif(not all(p.exists() for p in NEEDED), reason="needs the built course data")
+def test_the_gravel_floor_of_the_shed_shows_above_the_drawn_ground(course):
+    _, land, items = course
+    p, _, _, t = next(part for tag, material, part in items if tag.startswith("works/") and material == "v_gravel")
+    spots = np.concatenate([p, p[t].mean(1)])
+    gap = spots[:, 1] - land.sample(spots[:, 0] + ORIGIN[0], ORIGIN[1] - spots[:, 2])
+    assert 0.005 < gap.min() and gap.max() < 0.035
+    cones = [part[0] for tag, material, part in items if tag.startswith("works/") and material == "cone_red"]
+    plate = next(q[:24] for q in cones if abs(q[:, [0, 2]].mean(0) - p[:, [0, 2]].mean(0)).max() < 1.5)
+    level = np.sort(plate[:, 1] - land.sample(plate[:, 0] + ORIGIN[0], ORIGIN[1] - plate[:, 2]))
+    assert level[:12].max() < 0.022 and level[12:].min() > 0.025

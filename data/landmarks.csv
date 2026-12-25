@@ -103,7 +103,7 @@ wall,942,998,left,blocks+net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 �
 manhole,970,970,both,,0,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-14
 wall,998,1014,left,blocks+net,,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14、東京都の標高データ
 mirror,1003,1003,right,orange/caution,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-14、写真で確認、位置は推定
-trailside,1006,1006,left,numbered/47,0.6;1.6;5,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14、写真で確認
+trailside,1006,1006,left,numbered/47,0.6;1.6;3,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14、写真で確認
 wall,1014,1054,left,masonry,2.4,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-14、東京都の標高データ
 fence,1032,1080,left,wires,1.2;1.8;1.05,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-14
 wall,1054,1080,left,masonry,1.9,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16 と 2019-12-14、東京都の標高データ
@@ -353,7 +353,9 @@ norail,3099,3446,left,,,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 wall,3110,3150,left,mortar+net,,確認,Mapillary (CC BY-SA) mura 2019-03-17、東京都の標高データ
 rail,3144,3183,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
 rail,3184,3259,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
+rail,3259,3287.3,right,,,推定位置,東京都の標高データで谷側
 norail,3287.4,3300.3,right,,,確認,写真で確認、東京都の点群
+rail,3300.4,3327,right,,,推定位置,東京都の標高データで谷側
 wall,3150,3172,left,concrete,1.6,確認,Mapillary (CC BY-SA) mura 2019-03-17、東京都の標高データ
 fence,3150,3168,left,rockfall,4.2;1.5;0.8,確認,Mapillary (CC BY-SA) mura 2019-03-17
 pole,3153,3153,left,concrete,1.5,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
@@ -367,7 +369,7 @@ wall,3258,3267,left,v_drystone,2.6;0.3;1.7,確認,写真で確認、東京都の
 wall,3267,3271.6,left,v_drystone,1.7;0.3;1.2,確認,写真で確認、東京都の標高データ
 stairs,3271.6,3276.4,left,v_drystone/v_drystone/v_drystone,1.1;0.9;1.3;-1.3;1.2;0.3,確認,写真で確認
 wall,3276.4,3294,left,v_drystone,1.1;0.3;1.4;0.8;1.0,確認,写真で確認、東京都の標高データ
-trailside,3266,3266,left,numbered/23w,0.35;1.3;4,確認,写真で確認
+trailside,3266,3266,left,numbered/23w,0.35;1.3;3,確認,写真で確認
 pole,3259,3259,left,concrete lamp,1.5,確認,Mapillary (CC BY-SA) mura 2019-03-17、写真で確認
 edge,3287,3312,right,,,確認,東京都のオルソ画像
 edge,3287,3312,left,,,確認,東京都のオルソ画像
@@ -392,7 +394,7 @@ edge,3396,3421,right,,,確認,東京都のオルソ画像
 house,3393.5,3393.5,left,greywall/bluewall,4;7;5;4.4,確認,東京都のオルソ画像、東京都の標高データ
 pole,3400.8,3400.8,left,concrete lamp,0.3,確認,Mapillary (CC BY-SA) mura 2019-03-17、写真で確認
 wall,3412,3446,left,v_kenchi,3.6;0.3;3.6;1.2;4.5,確認,Mapillary (CC BY-SA) mura 2019-03-17、写真で確認、東京都の標高データ
-trailside,3442.8,3442.8,left,numbered/22,0.35;1.3;4,確認,写真で確認
+trailside,3442.8,3442.8,left,numbered/22,0.35;1.3;3,確認,写真で確認
 fence,3413,3445,left,chain,1.2;3.5;1.5,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
 rail,3405,3447,right,,,確認,Mapillary (CC BY-SA) mura 2019-03-17
 manhole,3431,3431,both,,0.1,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16
@@ -411,11 +413,11 @@ norail,3496,3602,left,,,確認,現地の写真
 wall,3491,3506,right,v_boulder,0.95;0.1;0.95;0;0,確認,現地の写真
 trailside,2526,2526,both,skewgrate,0.6,推定位置,Mapillary (CC BY-SA) mura 2019-03-17、位置は推定
 house,3293,3293,left,woodwall/redroof,3.5;3.4;2.8;2.6,確認,東京都のオルソ画像、東京都の点群
-trailside,2445,2445,left,numbered/32w,0.35;1.3;7,推定位置,写真で確認、位置は推定
-trailside,2738,2738,left,numbered/29,0.35;1.3;12,推定位置,写真で確認、位置は推定
-trailside,2604,2604,left,numbered/30,0.35;1.3;7,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-11-16、位置は推定
-trailside,3000,3000,left,numbered/26,0.35;1.3;7,推定位置,Mapillary (CC BY-SA) mura 2019-03-17、位置は推定
-trailside,3153,3153,left,numbered/25,0.35;1.3;7,推定位置,Mapillary (CC BY-SA) mura 2019-03-17
+trailside,2445,2445,left,numbered/32w,0.35;1.3;3,推定位置,写真で確認、位置は推定
+trailside,2738,2738,left,numbered/29,0.35;1.3;3,推定位置,写真で確認、位置は推定
+trailside,2604,2604,left,numbered/30,0.35;1.3;3,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-11-16、位置は推定
+trailside,3000,3000,left,numbered/26,0.35;1.3;3,推定位置,Mapillary (CC BY-SA) mura 2019-03-17、位置は推定
+trailside,3153,3153,left,numbered/25,0.35;1.3;3,推定位置,Mapillary (CC BY-SA) mura 2019-03-17
 board,2583,2583,left,diamond_rock_rust/up,0.6;0.6;1.7;0.5,確認,Mapillary (CC BY-SA) mura 2019-03-17、写真で確認
 trailside,2831,2856,right,tagwall,2.5;0.42,確認,Mapillary (CC BY-SA) mura 2019-03-17、写真で確認
 trailside,18,18,right,overhead/rain,1.1;2.7;1.1;4.6,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16、写真で確認、東京都の点群
@@ -424,14 +426,14 @@ trailside,18,18,left,waypost/c,0.75,確認,Mapillary (CC BY-SA) tmogi21a 2019-12
 trailside,562.6,562.6,right,waypost/b,2.6,推定位置,写真で確認
 trailside,562.5,562.5,right,drums/a/b,4.0,推定位置,写真で確認
 trailside,347,347,right,numbered/54b,0.35;1.3;1,推定位置,写真で確認
-trailside,103.1,103.1,left,numbered/56,0.35;1.3;4,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16、写真で確認、位置は推定
+trailside,103.1,103.1,left,numbered/56,0.35;1.3;3,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16、写真で確認、位置は推定
 trailside,204.2,204.2,left,numbered/55b,0.35;1.1;2,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-11-16、位置は推定
 trailside,21.5,21.5,left,panel/shoulder/down/steel,0.5;1.9;0.12;0.8;-3,確認,写真で確認、位置は推定
 trailside,19.5,28,right,pipefence,0.9,確認,Mapillary (CC BY-SA) tmogi21a 2019-11-16、写真で確認、東京都の点群
 trailside,647,647,left,numbered/50,0.3;1.5;-3,確認,Mapillary (CC BY-SA) tmogi21a 2019-12-31、写真で確認
 trailside,558.8,558.8,right,numbered/51w,0.9;1.2;3,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-12-31、写真で確認
 trailside,1242.5,1242.5,right,numbered/43,0.35;1.0;3,推定位置,Mapillary (CC BY-SA) tmogi21a 2019-12-14、写真で確認
-trailside,1318,1318,right,numbered/42,0.3;1.2;4,推定位置,写真で確認
+trailside,1318,1318,right,numbered/42,0.3;1.2;3,推定位置,写真で確認
 trailside,1441.5,1441.5,right,numbered/41w,0.3;1.5;3,確認,写真で確認
 wall,1463.2,1464.8,right,rubble,0.9,確認,写真で確認
 trailside,1464,1464,right,numbered/40w,0.22;0.8;2,確認,写真で確認
@@ -441,13 +443,13 @@ trailside,2057,2057,left,spout/pair,0.15;0.65;0.12;0.4;0.95,推定位置,Mapilla
 junction,2230,2230,right,nango,,確認,写真で確認、東京都の標高データ
 grate,2057.3,2057.3,both,,,確認,写真で確認
 level,2053,2058,both,,6.5;3.5;14,確認,写真で確認、東京都の標高データ
-manhole,567,567,right,,1.4,推定位置,写真で確認
+manhole,567,567,right,,-1.4,推定位置,写真で確認
 wall,104,165,left,net,,確認,写真で確認、東京都の標高データ
 manhole,111,111,left,,1.3,推定位置,写真で確認
 trailside,1612.3,1612.3,both,skewgrate,-2.8;0.38;1,確認,写真で確認、東京都の標高データ
 level,1614,1618,both,,2.5,確認,写真で確認、東京都の標高データ
 trailside,1506,1506,both,skewgrate,-0.9;0.35,確認,写真で確認
-trailside,2892,2892,left,numbered/28,0.35;1.3;4,推定位置,写真で確認
+trailside,2892,2892,left,numbered/28,0.35;1.3;3,推定位置,写真で確認
 pulloff,2195,2212,right,dirt,3.5,確認,Mapillary (CC BY-SA) mura 2019-03-17
 pulloff,2303,2345,right,dirt,2.0,確認,Mapillary (CC BY-SA) mura 2019-03-17
 pulloff,2687,2706,right,dirt,2.5,確認,写真で確認、東京都の標高データ

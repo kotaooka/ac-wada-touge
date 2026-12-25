@@ -20,6 +20,12 @@ def way_points(way):
     return np.stack(to_plane([p["lat"] for p in way["geometry"]], [p["lon"] for p in way["geometry"]]), -1)
 
 
+def trimmed(line, start):
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+    first = [np.interp(start, s, line[:, 0]), np.interp(start, s, line[:, 1])]
+    return np.vstack([first, line[s > start]])
+
+
 def join_ways(ways, ids=DOWN):
     parts = [way_points(ways[i]) for i in ids]
     if len(parts) > 1 and min(np.hypot(*(parts[0][0] - e)) for e in parts[1][[0, -1]]) < 0.01:

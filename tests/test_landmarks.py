@@ -121,3 +121,33 @@ def test_a_fan_row_is_not_a_level_spot():
     ]
     assert fan_spots(rows) == [("right", 182.0, 232.0, 6.0)]
     assert level_spots(rows) == [(50.0, 56.0, 0.025)]
+
+
+def test_a_manhole_lies_on_the_side_its_row_names():
+    for row in load("data/landmarks.csv"):
+        if row["kind"] == "manhole" and row["side"] != "both":
+            across = float(row["size"])
+            assert (across > 0) == (row["side"] == "left"), row
+
+
+def test_every_guardrail_in_the_course_has_a_row():
+    import pickle
+    from pathlib import Path
+
+    from wadatouge import roadside
+    from wadatouge.grid import Raster
+
+    cache = Path("cache")
+    if not all((cache / name).exists() for name in ("road.pkl", "dem.npz")):
+        pytest.skip("needs the source data")
+    course, data = pickle.loads((cache / "road.pkl").read_bytes()), np.load(cache / "dem.npz")
+    rows = load("data/landmarks.csv")
+    drop = roadside.seen_rails(course.s, roadside.valley_side(course, Raster(data["a"], data["b"][0], data["b"][3], 0.25)), rows)
+    for side, flag in drop.items():
+        listed = np.zeros(len(course.s), bool)
+        for row in rows:
+            if row["kind"] == "rail" and row["side"] == side:
+                listed |= (course.s >= row["start"] - 1.0) & (course.s <= row["end"] + 1.0)
+        for start, end in roadside.spans(course.s, flag, open_at=roadside.left_open(course.s, side, rows), keep=roadside.kept(course.s, side, rows)):
+            bare = (course.s >= start) & (course.s <= end) & ~listed
+            assert not bare.any(), (side, course.s[bare].min(), course.s[bare].max())

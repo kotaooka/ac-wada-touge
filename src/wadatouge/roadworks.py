@@ -11,7 +11,7 @@ from .facades import planks, ribs, squared
 from .landmarks import box, quad, stand
 from .lettering import noise, smooth, step, weathered, write
 from .mesh import to_track
-from .scenery import join, tube
+from .scenery import join, spar, tube
 from .shopfronts import INK, RED, blank, column
 from .street import line, pipe, strip, towards
 from .village import CORNER, UP, Ground, building, collect, flat, floor, outline, wall
@@ -449,7 +449,7 @@ def camera_post(road, origin):
     foot, look, right, _ = at_road(road, s - 0.7, "left", gap + 0.15, origin, "up")
     pole = [tube([foot - UP * 0.5, foot + UP * 4.9, foot + UP * 4.95], [0.075, 0.06, 0.02], 12)]
     boxes = [box(foot + look * 0.17 + UP * 3.75, right, (0.36, 0.52, 0.22)), box(foot + look * 0.14 + UP * 3.2, right, (0.24, 0.3, 0.16)), box(foot - right * 0.12 + UP * 2.85, look, (0.1, 0.16, 0.12))]
-    arm = [tube([foot + UP * 4.4, foot + UP * 4.4 + look * 0.5], [0.025, 0.025], 6), box(foot + UP * 4.28 + look * 0.5, look, (0.3, 0.12, 0.12))]
+    arm = [spar([foot + UP * 4.4, foot + UP * 4.4 + look * 0.5], [0.025, 0.025], 6), box(foot + UP * 4.28 + look * 0.5, look, (0.3, 0.12, 0.12))]
     return merged(made, {"steel": join(pole + arm), "v_cream": join(boxes)})
 
 
@@ -510,11 +510,11 @@ def gather(road, dem, origin):
         posted(road, 3199.4, "left", "sign_nopark", 0.42, 1.35, 0.25, 1.5, origin, lean=1.5), posted(road, 3201.4, "left", "sign_patrol", 0.5, 1.5, 0.25, 1.7, origin),
     ]
     made = [seat.settled(part, dem, origin=origin) for part in made]
-    made += [strapped(road, GATE, "right", "sign_narrow", 0.55, 1.45, 0.95, 0.7, origin), tower(g), *({k: join(v) for k, v in building(g, h).items()} for h in houses(road).values() if not h.get("own")), oldsheds.gather(road, origin)]
+    made += [strapped(road, GATE, "right", "sign_narrow", 0.55, 1.45, 0.95, 0.7, origin), tower(g), *({k: join(v) for k, v in building(g, h).items()} for h in houses(road).values() if not h.get("own")), oldsheds.gather(road, origin, g)]
     made += [*barrier_corner(road, origin, g), *ditch_cones(road, origin, g), balcony(g), garage_front(road, g)]
     made += [seat.settled(camera_post(road, origin), dem, origin=origin), low_fence(road, "left", 3391.0, 3398.3, 0.25, 0.62, "v_tin_sky", origin), low_fence(road, "left", 3403.6, 3411.6, 0.25, 0.62, "v_tin_sky", origin), pocket(road, g, origin)]
     foot, *_ = at_road(road, 3299.8, "right", 0.35, origin)
-    made.append(cone(Fixed(foot, g), 0, 0))
+    made.append({name: (p + UP * (oldsheds.GRAVEL_LIFT + 0.01), *rest) for name, (p, *rest) in cone(Fixed(foot, g), 0, 0).items()})
     parts = {}
     for group in made:
         for name, part in group.items():

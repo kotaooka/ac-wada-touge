@@ -19,6 +19,7 @@ LOG = "v_oldwood_up"
 OPEN = (0.0, 8.2)
 BOARDED = (8.7, 12.1)
 BACK = 2.65
+GRAVEL_LIFT = 0.02
 
 
 def rod(a, b, radius, sides=8):
@@ -161,7 +162,25 @@ def open_shed(at):
     return made, roofs
 
 
-def boarded_shed(at):
+def gravel(at, x0, x1, y0, y1, ground=None, step=0.12):
+    u, v = (np.linspace(a, b, max(int(np.ceil((b - a) / step)), 1) + 1) for a, b in ((x0, x1), (y0, y1)))
+    x, y = (g.ravel() for g in np.meshgrid(u, v, indexing="ij"))
+    p = np.array([at(a, b, 0.03) for a, b in zip(x, y)])
+    if ground is not None:
+        p[:, 1] = ground.dem.sample(p[:, 0] + ground.origin[0], ground.origin[1] - p[:, 2]) + GRAVEL_LIFT
+    k = np.arange(len(p)).reshape(len(u), len(v))
+    a, b, c, d = k[:-1, :-1].ravel(), k[1:, :-1].ravel(), k[1:, 1:].ravel(), k[:-1, 1:].ravel()
+    t = np.concatenate([np.c_[a, c, b], np.c_[a, d, c]])
+    face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    if face[:, 1].sum() < 0:
+        t, face = t[:, ::-1], -face
+    n = np.zeros_like(p)
+    for i in range(3):
+        np.add.at(n, t[:, i], face)
+    return p, np.c_[x, y] / TILE, n / np.linalg.norm(n, axis=1, keepdims=True), t
+
+
+def boarded_shed(at, ground=None):
     made, roofs = {}, {}
     add = lambda name, *pieces: [collect(made, name, piece) for piece in pieces]
     lift = lambda name, *pieces: [collect(roofs, name, piece) for piece in pieces]
@@ -208,7 +227,7 @@ def boarded_shed(at):
         out = inner + rng.uniform(-0.01, 0.01)
         add("v_oldwood", sheet(at, [(bay, out, h), (b, out, h), (b, out, min(h + 0.18, under(b, inner) - 0.02)), (bay, out, min(h + 0.18, under(bay, inner) - 0.02))], True, rng.uniform(0, 2)))
     add(LOG, rod(at(bay + 0.05, inner - 0.06, 0.05), at(b - 0.08, inner - 0.06, 1.85), 0.035, 7))
-    add("v_gravel", sheet(at, [(bay, 0.05, 0.03), (b, 0.05, 0.03), (b, inner, 0.05), (bay, inner, 0.05)]))
+    add("v_gravel", gravel(at, bay, b, 0.05, inner, ground))
     add("v_tin_grey", sheet(at, [(OPEN[1] + 0.06, 0.55, -0.4), (a - 0.02, 0.5, -0.4), (a - 0.02, 0.5, 1.75), (OPEN[1] + 0.06, 0.55, 1.7)]))
     add("v_blackboard", box(at(8.47, 0.35, -0.3), at.along, (0.1, 2.15, 0.1)))
     return made, roofs
@@ -234,9 +253,9 @@ def merged(groups):
     return {name: join(pieces) for name, pieces in made.items()}
 
 
-def gather(road, origin):
+def gather(road, origin, ground=None):
     at = Frame(road, origin)
-    return merged([open_shed(at)[0], boarded_shed(at)[0], clutter(at)])
+    return merged([open_shed(at)[0], boarded_shed(at, ground)[0], clutter(at)])
 
 
 def eaves(road, origin):
