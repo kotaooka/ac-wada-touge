@@ -398,12 +398,16 @@ def ideal_line(made, tail=None, depth=UNDER, count=RAMP, step=STEP):
     return Spline(points, extra, nearest_grid(points["position"][:n]))
 
 
-def hints(made, slow=None, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=50.0, sharp_grip=0.7, sharp_brake=0.65):
+def hints(made, slow=None, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=50.0, sharp_grip=0.7, sharp_brake=0.65, slow_grip=0.5, slow_brake=0.45):
     length = made.points["length"].astype(float)
     total = length[-1]
     kmh = made.extra["speed"].astype(float) * 3.6
     step = np.r_[STEP, np.diff(length)]
     cap = heave(np.r_[0, made.extra["grade"][1:]].astype(float), step) * 3.6
+    limit = np.full(len(length), np.inf) if slow is None else slow
+    ends = np.r_[np.inf, limit, np.inf]
+    edges = np.flatnonzero(ends[1:] != ends[:-1])
+    zones = [(length[a], length[b - 1], limit[a]) for a, b in pairwise(edges) if np.isfinite(limit[a])]
     sharp = np.r_[False, made.extra["radius"][1:-1] < SHARP, False]
     risky = sharp | ((cap < TOP * 3.6) & (kmh > 0.97 * cap))
     out = [f"[DANGER_0]\nSTART=0\nEND=1\nLEFT={danger}\nRIGHT={danger}\n"]
@@ -416,14 +420,21 @@ def hints(made, slow=None, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20
         else:
             marks += [start, end]
     marks.append(1.0)
-    spans = [(start, end, k % 2 == 1) for k, (start, end) in enumerate(pairwise(marks)) if end - start > 1e-6]
-    for i, (start, end, inside) in enumerate(spans):
-        out.append(f"[HINT_{i}]\nSTART={start:.5f}\nEND={end:.5f}\nVALUE={sharp_grip if inside else grip}\n")
-        out.append(f"[BRAKEHINT_{i}]\nSTART={start:.5f}\nEND={end:.5f}\nVALUE={sharp_brake if inside else brake}\n")
-    limit = np.full(len(length), np.inf) if slow is None else slow
-    ends = np.r_[np.inf, limit, np.inf]
-    edges = np.flatnonzero(ends[1:] != ends[:-1])
-    zones = [(length[a], length[b - 1], limit[a]) for a, b in pairwise(edges) if np.isfinite(limit[a])]
+    calm = [(max(a - before, 0.0) / total, b / total) for a, b, _ in zones]
+    values = ((grip, brake), (sharp_grip, sharp_brake), (slow_grip, slow_brake))
+    spans = []
+    for start, end in pairwise(sorted({*marks, *(mark for zone in calm for mark in zone)})):
+        if end - start <= 1e-6:
+            continue
+        middle = (start + end) / 2
+        level = 2 if any(a < middle < b for a, b in calm) else int(np.searchsorted(marks, middle) - 1) % 2
+        if spans and spans[-1][2] == level:
+            spans[-1][1] = end
+        else:
+            spans.append([start, end, level])
+    for i, (start, end, level) in enumerate(spans):
+        out.append(f"[HINT_{i}]\nSTART={start:.5f}\nEND={end:.5f}\nVALUE={values[level][0]}\n")
+        out.append(f"[BRAKEHINT_{i}]\nSTART={start:.5f}\nEND={end:.5f}\nVALUE={values[level][1]}\n")
     cuts = sorted({*np.arange(0, total, span), total, *(end for zone in zones for end in zone[:2])})
     count = 0
     for start, end in pairwise(cuts):

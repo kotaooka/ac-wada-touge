@@ -315,11 +315,20 @@ def test_slow_stretch_caps_the_line_and_the_hints_and_brakes_before_it(road, lan
     assert all(a[1] <= b[0] + 1e-5 for a, b in pairwise(spans))
     for k in np.flatnonzero(inside)[1:-1]:
         assert next(v for a, b, v in spans if a <= length[k] / length[-1] <= b) == 22
+    for kind, low in (("HINT_", 0.5), ("BRAKEHINT_", 0.45)):
+        names = [n for n in read.sections() if n.startswith(kind)]
+        parts = [(float(read[n]["START"]), float(read[n]["END"]), float(read[n]["VALUE"])) for n in names]
+        assert names == [f"{kind}{k}" for k in range(len(names))]
+        assert parts[0][0] == 0 and parts[-1][1] == 1 and all(a[1] == b[0] and a[2] != b[2] for a, b in pairwise(parts))
+        held = [(a, b) for a, b, v in parts if v == low]
+        begin, end = np.flatnonzero(inside)[[0, -1]]
+        assert held == [(pytest.approx(max(length[begin] - 50, 0) / length[-1], abs=1e-4), pytest.approx(length[end] / length[-1], abs=1e-4))]
     assert ailine.hints(made) == ailine.hints(made, ailine.slowed(road, layout, made.points["position"], (0.0, 0.0)))
 
 
 def test_shipped_slow_stretches_lie_inside_the_timed_run():
-    assert LAYOUTS["downhill"]["slow"]
+    for touched in (853, 1350, 1624):
+        assert any(start < touched - 8 and touched < end for start, end, _ in LAYOUTS["downhill"]["slow"])
     for layout in LAYOUTS.values():
         ends = sorted((layout["start"], layout["finish"]))
         for start, end, kmh in layout.get("slow", ()):
