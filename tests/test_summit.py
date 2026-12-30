@@ -1,4 +1,5 @@
 from dataclasses import replace
+from itertools import combinations
 
 import numpy as np
 import pytest
@@ -66,19 +67,21 @@ def test_downhill_cars_wait_in_the_car_park_with_a_free_way_out(roads):
     lot = next(p for p in summit.pads(road) if p["name"] == "lot")
     solid = np.concatenate([q[0] for f in (passhouse.teahouse, summit.kerbs) for q in f(road, ZERO).values()])
     solid = np.c_[solid[:, 0], -solid[:, 2]]
-    places = []
+    cars = []
     for i in range(4):
         m = nodes[f"AC_PIT_{i}"]
         at, way = np.array([m[3, 0], -m[3, 2]]), np.array([m[2, 0], -m[2, 2]])
-        places.append(at)
         assert summit.covered(at[None], [lot]).all()
         assert 0.2 < m[3, 1] - lot["z"] < 1.0
+        u, v = np.meshgrid(np.linspace(-2.45, 2.45, 21), np.linspace(-1.0, 1.0, 9))
+        cars.append(at + (u.reshape(-1, 1) * way + v.reshape(-1, 1) * [-way[1], way[0]]) / np.hypot(*way))
+        assert summit.covered(cars[-1], [lot]).all()
         trip = at + way * np.arange(0, 12, 0.25)[:, None]
         gap = np.hypot(*(trip[:, None] - solid[None]).transpose(2, 0, 1)).min()
         assert gap > 1.2
         assert inside_road(road, at[None] + way * np.arange(5, 30, 0.5)[:, None]).any()
-    apart = [np.hypot(*(a - b)) for k, a in enumerate(places) for b in places[:k]]
-    assert min(apart) > 2.8
+    for a, b in combinations(cars, 2):
+        assert np.hypot(*(a[:, None] - b[None]).transpose(2, 0, 1)).min() > 0.8
 
 
 def test_every_picture_can_become_a_texture(monkeypatch):
