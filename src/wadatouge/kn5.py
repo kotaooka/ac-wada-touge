@@ -31,6 +31,7 @@ class Mesh:
     renderable: bool = True
     lod_in: float = 0.0
     lod_out: float = 0.0
+    tangent: np.ndarray | None = None
 
     def normals(self):
         if self.normal is not None:
@@ -45,6 +46,8 @@ class Mesh:
         return np.where(size > 1e-12, n / np.maximum(size, 1e-12), [0, 1, 0])
 
     def tangents(self, normal):
+        if self.tangent is not None:
+            return self.tangent
         p, t, uv = np.asarray(self.points, float), self.triangles, np.asarray(self.uv, float)
         e1, e2 = p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]
         d1, d2 = uv[t[:, 1]] - uv[t[:, 0]], uv[t[:, 2]] - uv[t[:, 0]]
@@ -204,7 +207,7 @@ def read_kn5(path):
             m, _, a, z = take("iiff")
             take("4fB")
             meshes.append(
-                Mesh(name, v[:, :3], v[:, 6:8], t, materials[m].name, v[:, 3:6], bool(clear), bool(shadows), bool(shown), a, z)
+                Mesh(name, v[:, :3], v[:, 6:8], t, materials[m].name, v[:, 3:6], bool(clear), bool(shadows), bool(shown), a, z, v[:, 8:11])
             )
         else:
             raise ValueError(f"{name}: node type {kind} is not supported")
