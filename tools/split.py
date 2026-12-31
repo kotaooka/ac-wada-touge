@@ -18,6 +18,7 @@ from wadatouge.kn5 import read_kn5, write_kn5
 CELL = 120.0
 FEW = 3000
 ONLY = ("OBJ_",)
+VEILS = ("chain",)
 LEAVES = ("cedar_leaf", "leaf")
 SHADE = 0.35
 UNSHADED = "FOREST_"
@@ -26,7 +27,7 @@ UNSHADED = "FOREST_"
 def splits(mesh, size=CELL, few=FEW, only=ONLY):
     flat = np.asarray(mesh.points, float)[:, [0, 2]]
     return (
-        mesh.renderable and not mesh.transparent and not mesh.lod_out and mesh.name.startswith(only)
+        mesh.renderable and (not mesh.transparent or mesh.material in VEILS) and not mesh.lod_out and mesh.name.startswith(only)
         and len(mesh.triangles) >= few and np.ptp(flat, axis=0).max() > 2 * size
     )
 

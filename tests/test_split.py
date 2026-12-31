@@ -19,7 +19,7 @@ def strip(name, count, material="steel", step=1.0, **more):
 
 
 def folder(tmp_path, *meshes):
-    kinds = [Material("steel", "ksPerPixel"), Material("leaf", "ksTree", alpha_test=True)]
+    kinds = [Material("steel", "ksPerPixel"), Material("leaf", "ksTree", alpha_test=True), Material("chain", "ksPerPixel", blend=1), Material("glass", "ksPerPixel", blend=1)]
     write_kn5(tmp_path / "a.kn5", Kn5({}, kinds, list(meshes), []))
     light = np.random.default_rng(2)
     records = [vao.Record(m.name, tuple(map(float, m.points[0])), light.integers(0, 255, len(m.points), np.uint8)) for m in meshes]
@@ -52,6 +52,16 @@ def test_nothing_is_hidden_by_distance(tmp_path):
     course = folder(tmp_path, strip("OBJ_rail_000", 2000), strip("TREE_leaf_0_000", 400, "leaf"))
     split.split(course)
     assert all(m.renderable and not m.lod_in and not m.lod_out for m in read_kn5(course / "a.kn5").meshes)
+
+
+def test_see_through_wire_mesh_is_split_but_other_glass_is_not(tmp_path):
+    course = folder(tmp_path, strip("OBJ_chain_000", 2000, "chain", transparent=True, shadows=False), strip("OBJ_glass_000", 2000, "glass", transparent=True))
+    before = triangles(course)
+    split.split(course)
+    assert triangles(course) == before
+    meshes = read_kn5(course / "a.kn5").meshes
+    assert sum(m.material == "chain" for m in meshes) > 10 and sum(m.material == "glass" for m in meshes) == 1
+    assert all(m.transparent for m in meshes) and not any(m.shadows for m in meshes if m.material == "chain")
 
 
 def test_solid_and_short_things_stay_whole(tmp_path):
