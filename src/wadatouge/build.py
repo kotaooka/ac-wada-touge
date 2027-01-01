@@ -46,6 +46,7 @@ from . import (
     towndetail,
     townwalls,
     trailside,
+    trunks,
     verge,
     village,
     walls,
@@ -137,6 +138,7 @@ def asset_textures(assets, branches):
     for name, source in (("cedar_bark", "japanese_cedar_bark"), ("oak_bark", "jolcham_oak_bark_01")):
         bark = Image.open(ph / source / "Diffuse.jpg").convert("RGB").resize((512, 1024), Image.LANCZOS)
         out[f"{name}.dds"] = dds(toned(bark, (0.76, 0.86, 1.0) if name == "cedar_bark" else (0.78, 0.8, 0.84)))
+    out.update({f"{name}.dds": dds(picture) for name, picture in trunks.pictures(ph).items()})
     b = Path(branches)
     cedar = Image.new("RGBA", (2048, 1024))
     for i, n in enumerate(("cedar_a", "cedar_b")):
@@ -312,7 +314,7 @@ def trees(road, dem, table, seed=3, rows=(), pads=(), sides=(), skins=()):
     ok = np.isfinite(z)
     position = to_track(np.c_[spots[:, :2], np.nan_to_num(z)], ORIGIN)
     leafy = (spots[:, 2] < 12) | (rng.random(len(spots)) < np.where(s > 3390, np.where(s > 3484, 0.95, 0.75), 0.06))
-    groups, trunks = {}, []
+    groups, posts = {}, []
     for k in np.nonzero(ok)[0]:
         height = float(np.clip(spots[k, 2], 5, 38))
         if leafy[k]:
@@ -321,18 +323,21 @@ def trees(road, dem, table, seed=3, rows=(), pads=(), sides=(), skins=()):
             made = scenery.cedar(height, rng, rng.uniform(0.22, 0.42) if d[k] < 8 else rng.uniform(0.35, 0.5), 64 if d[k] < 15 else 38)
         turn = rng.uniform(0, 2 * np.pi)
         for material, part in made.items():
-            groups.setdefault((material, int(s[k] // 100)), []).append(scenery.put(part, position[k], turn))
+            stood = scenery.put(part, position[k], turn)
+            for name, shape in (trunks.dressed(stood[0], d[k]) if material == "cedar_bark" else {material: stood}).items():
+                groups.setdefault((name, int(s[k] // 100)), []).append(shape)
         if d[k] < road.width[i[k]] / 2 + TRUNK_REACH:
             thick = float(np.clip(0.011 * height, 0.12, 0.4))
             if d[k] < road.width[i[k]] / 2 + TRUNK_NEAR:
                 thick = max(thick, min(max(stem(part) for material, part in made.items() if material.endswith("bark")), TRUNK_MOST))
-            trunks.append(scenery.put(scenery.tube([[0, -0.5, 0], [0, 3.0, 0]], [thick, thick], 6), position[k], 0.0))
-    meshes = scenery.merge("1WALL_TRUNK", "cedar_bark", trunks, renderable=False, shadows=False)
+            posts.append(scenery.put(scenery.tube([[0, -0.5, 0], [0, 3.0, 0]], [thick, thick], 6), position[k], 0.0))
+    meshes = scenery.merge("1WALL_TRUNK", "cedar_bark", posts, renderable=False, shadows=False)
     for (material, chunk), parts in groups.items():
         meshes += scenery.merge(f"TREE_{material}_{chunk}", material, parts)
     bark = {**PLAIN, "ksAmbient": 0.25, "ksDiffuse": 0.25}
     leaf = {**PLAIN, "ksAmbient": 0.3, "ksDiffuse": 0.21, "ksSpecular": 0, "ksAlphaRef": 0.45}
     materials = [Material(n, "ksPerPixel", bark, {"txDiffuse": f"{n}.dds"}) for n in ("cedar_bark", "oak_bark")]
+    materials += [Material(n, "ksPerPixelNM", {**bark, "ksAmbient": 0.42, "ksDiffuse": 0.15}, {"txDiffuse": f"{n}.dds", "txNormal": f"{n}_nm.dds"}) for n in ("cedar_trunk", "cedar_foot")]
     materials += [Material(n, "ksTree", leaf, {"txDiffuse": f"{n}.dds"}, alpha_test=True) for n in ("cedar_leaf", "leaf")]
     return materials, meshes
 
