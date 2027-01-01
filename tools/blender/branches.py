@@ -65,17 +65,6 @@ def mesh(scene, name, verts, faces, mats, slots=None, uv=None):
     scene.collection.objects.link(bpy.data.objects.new(name, d))
 
 
-def blades(origin, direction, length, width):
-    direction = direction / np.linalg.norm(direction, axis=1, keepdims=True)
-    side = np.cross(direction, rng.normal(size=direction.shape))
-    side /= np.linalg.norm(side, axis=1, keepdims=True)
-    a = origin - side * width
-    b = origin + side * width
-    c = origin + direction * length
-    v = np.stack([a, b, c], 1).reshape(-1, 3)
-    return v, np.arange(len(v)).reshape(-1, 3)
-
-
 def curve(start, angle, length, droop, n=30):
     t = np.linspace(0, 1, n)
     a = angle + droop * t
@@ -84,58 +73,6 @@ def curve(start, angle, length, droop, n=30):
     y = start[1] + np.cumsum(np.sin(a)) * step
     z = start[2] + np.cumsum(rng.normal(0, 0.15, n)) * step
     return np.c_[x, y, z]
-
-
-def cedar(name, spread, density):
-    scene = reset()
-    camera(scene, 1024, 1024, 2.0)
-    greens = [
-        flat("g0", (0.030, 0.066, 0.014)), flat("g1", (0.055, 0.105, 0.020)),
-        flat("g2", (0.095, 0.155, 0.032)), flat("g3", (0.085, 0.060, 0.025)),
-    ]
-    wood = flat("wood", (0.06, 0.035, 0.02))
-    main = curve((0, -0.95, 0), math.pi / 2, 1.75, rng.uniform(-0.2, 0.2), 60)
-    shoots = []
-    for i in range(6, 58, 2):
-        along = i / 60
-        for side in (-1, 1):
-            size = spread * 1.45 * math.sin(math.pi * (0.1 + 0.9 * along) ** 0.8) ** 0.8 * rng.uniform(0.75, 1.1) + 0.05
-            twig = curve(main[i], math.pi / 2 - side * rng.uniform(0.85, 1.25), size, side * rng.uniform(0.0, 0.5), 34)
-            shoots.append(twig)
-            for j in range(5, 34, 3):
-                k = rng.choice((-1, 1))
-                sub = curve(twig[j], math.pi / 2 - side * 0.9 + k * 0.6, size * 0.42 * (1.1 - j / 40), side * 0.5, 16)
-                shoots.append(sub)
-    shoots.append(main[30:])
-    stems_v, stems_f = [], []
-    o, d, kind = [], [], []
-    for c in shoots:
-        t = np.gradient(c, axis=0)
-        t /= np.linalg.norm(t, axis=1, keepdims=True)
-        k = rng.integers(0, len(c), int(density * len(c)))
-        p = c[k] + t[k] * rng.uniform(-0.5, 0.5, (len(k), 1)) * np.linalg.norm(c[1] - c[0])
-        radial = rng.normal(size=(len(k), 3))
-        radial -= (radial * t[k]).sum(1, keepdims=True) * t[k]
-        radial /= np.linalg.norm(radial, axis=1, keepdims=True)
-        o.append(p)
-        d.append(radial * 0.75 + t[k])
-        shade = np.clip(rng.normal(1 + 0.8 * (k / len(c) - 0.4), 0.6), 0, 2.4).astype(int)
-        shade[rng.random(len(k)) < 0.025] = 3
-        kind.append(shade)
-    o, d, kind = np.concatenate(o), np.concatenate(d), np.concatenate(kind)
-    v, f = blades(o, d, rng.uniform(0.022, 0.036, (len(o), 1)), 0.0026)
-    mesh(scene, "needles", v, f, greens, kind)
-    for c, r in [(main, 0.011)] + [(s, 0.004) for s in shoots]:
-        n = np.c_[-np.gradient(c[:, 1]), np.gradient(c[:, 0]), np.zeros(len(c))]
-        n /= np.linalg.norm(n, axis=1, keepdims=True)
-        w = np.linspace(r, r * 0.3, len(c))[:, None]
-        base = sum(len(x) for x in stems_v)
-        stems_v.append(np.concatenate([c - n * w, c + n * w]))
-        i = np.arange(len(c) - 1)
-        stems_f.append(base + np.c_[i, i + 1, i + 1 + len(c), i + len(c)])
-    mesh(scene, "stems", np.concatenate(stems_v), np.concatenate(stems_f), [wood])
-    scene.render.filepath = str(out / f"{name}.png")
-    bpy.ops.render.render(write_still=True)
 
 
 def leaf_material(folder):
@@ -197,9 +134,6 @@ def broadleaf(name, folder, cells, size, count):
 only = sys.argv[sys.argv.index("--") + 3]
 grid33 = [(x / 3, y / 3, (x + 1) / 3, (y + 1) / 3) for x in range(3) for y in range(3)]
 grid32 = [(x / 3, y / 2, (x + 1) / 3, (y + 1) / 2) for x in range(3) for y in range(2)]
-if only == "cedar":
-    cedar("cedar_a", 0.62, 26)
-    cedar("cedar_b", 0.5, 22)
 if only == "leaf":
     broadleaf("leaf_a", leaves / "LeafSet024", grid33, 0.15, 24)
     broadleaf("leaf_b", leaves / "LeafSet014", grid32, 0.17, 20)

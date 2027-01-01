@@ -68,7 +68,7 @@ uv run --with matplotlib python tools/figures.py
 | `trees.npy` | 点群から拾った木の位置と高さ | `points.crop_sheet` で切り出した点群から |
 | `cc0/ph` | Poly Haven のテクスチャとモデル | `assets.py`（一覧 `TEXTURES`・`MODELS`） |
 | `fonts` | Google Fonts の書体（OFL） | `assets.py`（一覧 `FONTS`） |
-| `branches/*.png` | 葉・草の絵 | `tools/blender/branches.py`、`weeds.py` |
+| `branches/*.png` | 葉・草の絵 | `tools/blender/sprays.py`（杉）、`branches.py`（広葉樹）、`weeds.py` |
 | `osm.json` | Overpass API で取った道と橋 | `source.load_ways` |
 
 看板の文字は `lettering.PENS` の順に書体を探します。HG 系の書体（Office に付くもの）や Noto Sans JP、Bahnschrift が PC に入っていればそれを使い、無ければ `cache/fonts` の OFL の書体で代わりに描きます。入っている書体によって看板の見た目が少し変わります。

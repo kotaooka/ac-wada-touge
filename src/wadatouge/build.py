@@ -15,6 +15,7 @@ from . import (
     cladding,
     corner,
     facades,
+    foliage,
     fx,
     hardware,
     hit,
@@ -140,9 +141,6 @@ def asset_textures(assets, branches):
         out[f"{name}.dds"] = dds(toned(bark, (0.76, 0.86, 1.0) if name == "cedar_bark" else (0.78, 0.8, 0.84)))
     out.update({f"{name}.dds": dds(picture) for name, picture in trunks.pictures(ph).items()})
     b = Path(branches)
-    cedar = Image.new("RGBA", (2048, 1024))
-    for i, n in enumerate(("cedar_a", "cedar_b")):
-        cedar.paste(Image.open(b / f"{n}.png"), (1024 * i, 0))
     leaf = Image.new("RGBA", (2048, 2048))
     for i, n in enumerate(("leaf_a", "leaf_b", "leaf_c")):
         leaf.paste(Image.open(b / f"{n}.png"), (1024 * (i % 2), 1024 * (i // 2)))
@@ -173,7 +171,7 @@ def asset_textures(assets, branches):
     if weed.exists():
         out["weed.dds"] = dds(toned(Image.open(weed).convert("RGBA"), (0.71, 0.97, 0.64), 1.1), cutout=0.4)
     out["litter_edge.dds"] = dds(thicket.litter_picture(ph), cutout=0.4)
-    out["cedar_leaf.dds"] = dds(toned(cedar, (0.8, 0.86, 0.9)), cutout=0.45)
+    out["cedar_leaf.dds"] = dds(foliage.picture(b), cutout=0.45)
     out["leaf.dds"] = dds(toned(leaf, (0.52, 0.6, 0.56), 1.1), cutout=0.45)
     faces = walls.pictures(ph)
     skins = slopes.pictures(ph, faces)
@@ -324,6 +322,8 @@ def trees(road, dem, table, seed=3, rows=(), pads=(), sides=(), skins=()):
         turn = rng.uniform(0, 2 * np.pi)
         for material, part in made.items():
             stood = scenery.put(part, position[k], turn)
+            if material == "cedar_leaf":
+                stood = foliage.crown(stood, d[k])
             for name, shape in (trunks.dressed(stood[0], d[k]) if material == "cedar_bark" else {material: stood}).items():
                 groups.setdefault((name, int(s[k] // 100)), []).append(shape)
         if d[k] < road.width[i[k]] / 2 + TRUNK_REACH:
