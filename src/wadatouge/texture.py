@@ -44,6 +44,13 @@ def level(image, size, cutout, share):
     return Image.fromarray(a.astype(np.uint8))
 
 
+def softened(image, size, keep):
+    a = np.asarray(level(image, size, None, None)).astype(np.float32)
+    mean = np.asarray(image)[..., 3].mean()
+    a[..., 3] = mean + (a[..., 3] - mean) * keep
+    return Image.fromarray(a.round().astype(np.uint8))
+
+
 def sharp(image, cutout):
     a = np.asarray(image).astype(np.float32)
     a[..., 3] = crisp(a[..., 3], cutout)
@@ -61,7 +68,7 @@ def blocks(image, kind):
     return out.getvalue()[HEADER:]
 
 
-def dds(image, cutout=None):
+def dds(image, cutout=None, fade=None):
     alpha = image.mode == "RGBA"
     image = image.convert("RGBA")
     if cutout is not None:
@@ -75,7 +82,10 @@ def dds(image, cutout=None):
         raise ValueError(f"texture size must be a power of two, got {w}x{h}")
     body, count = [], 0
     while True:
-        here = level(image, (w, h), cutout, share) if count else image if cutout is None else sharp(image, cutout)
+        if count and fade is not None:
+            here = softened(image, (w, h), fade[count - 1] if count <= len(fade) else 0)
+        else:
+            here = level(image, (w, h), cutout, share) if count else image if cutout is None else sharp(image, cutout)
         body.append(blocks(here, kind))
         count += 1
         if w == h == 1:

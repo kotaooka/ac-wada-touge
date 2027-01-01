@@ -157,7 +157,7 @@ def asset_textures(assets, branches):
         out[f"{name}.dds"] = dds(Image.new("RGB", (16, 16), colour))
     for name, picture in markings.pictures(font).items():
         out[f"{name}.dds"] = dds(picture, cutout=0.35)
-    out["chain.dds"] = dds(metalpaint.chain_link(), cutout=0.35)
+    out["chain.dds"] = dds(metalpaint.chain_link(), fade=(0.9, 0.45, 0.1))
     out.update({f"{name}.dds": dds(image) for name, image in metalpaint.pictures().items()})
     for name, cells in (("fern", "fern_02"),):
         out[f"{name}.dds"] = dds(toned(plant_picture(ph / cells), (0.7, 0.78, 0.92), 1.1), cutout=0.4)
@@ -708,6 +708,9 @@ def objects(road, rows, dem=None, sides=(), ground=None):
         meshes += scenery.merge(f"OBJ_EAVES_{k}", k, [part for name, part in airy if name == k])
     for k in dict.fromkeys(k for k, _ in floors):
         meshes += scenery.merge(FLOORS[k], k, [(*part[:3], hit.whole(part[0], part[3])) for name, part in floors if name == k])
+    for mesh in meshes:
+        if mesh.material == "chain":
+            mesh.transparent, mesh.shadows = True, False
     level = None if ground is None else (lambda x, z: ground.sample(x + ORIGIN[0], ORIGIN[1] - z))
     faces = [part for k, parts in groups.items() if named(names, k)[0] == "1" for part in parts] + [part for _, part in floors] + unseen
     unseen = unseen + hit.boxes([part for k in BOXED if not k.startswith("drum_") for part in groups.get(k, []) if id(part) not in bent], level) + short_guards(road, rows) + [made for k in BOXED if k.startswith("drum_") for made in hit.boxes(groups.get(k, []), level)] + (shut(road, sides, level) if level else [])
@@ -726,7 +729,7 @@ def objects(road, rows, dem=None, sides=(), ground=None):
             materials.append(Material(k, "ksPerPixelAT", dull, {"txDiffuse": f"{k}.dds"}, alpha_test=True))
             continue
         if k == "chain":
-            materials.append(Material(k, "ksPerPixelAT", paint, {"txDiffuse": f"{k}.dds"}, alpha_test=True))
+            materials.append(Material(k, "ksPerPixel", paint, {"txDiffuse": f"{k}.dds"}, blend=1))
             continue
         if k == "leaf_dark":
             materials.append(Material(k, "ksTree", {**PLAIN, "ksAmbient": 0.23, "ksDiffuse": 0.15, "ksSpecular": 0, "ksAlphaRef": 0.45}, {"txDiffuse": "leaf.dds"}, alpha_test=True))

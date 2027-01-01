@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from test_road import synthetic
 
-from wadatouge import hardware, metalpaint, street
+from wadatouge import hardware, metalpaint, street, texture
 from wadatouge.road import extract_road
 
 ZERO = (0.0, 0.0)
@@ -83,3 +83,12 @@ def test_every_metal_picture_is_a_power_of_two():
     assert {"rail", "orange", "mirror", "steel_old", "chain"} <= set(pictures)
     assert all(n & (n - 1) == 0 for image in pictures.values() for n in image.size)
     assert pictures["chain"].mode == "RGBA"
+
+
+def test_wire_mesh_keeps_its_weight_far_away_and_loses_its_grid():
+    data = texture.dds(metalpaint.chain_link(), fade=(0.9, 0.45, 0.1))
+    alpha = [np.asarray(im)[..., 3] / 255 for im in texture.read_dds_levels(data, images=True)]
+    assert all(0.16 < a.mean() < 0.24 for a in alpha)
+    spread = [a.std() for a in alpha]
+    assert spread[0] > spread[1] > spread[2] > spread[3]
+    assert max(spread[4:]) < 0.02

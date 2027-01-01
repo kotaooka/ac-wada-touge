@@ -166,6 +166,7 @@ def make_track(out, flat=False):
         str(out), r, materials, [], textures, groups=groups, extension=build.extension(r, ground, object_nodes), hard=[*ailine.hard_sides(rows, used), *ailine.AWAY]
     )
     subprocess.run([sys.executable, str(ROOT / "tools" / "vao.py"), str(folder)], check=True)
+    subprocess.run([sys.executable, str(ROOT / "tools" / "split.py"), str(folder)], check=True)
     return folder
 
 
