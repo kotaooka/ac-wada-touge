@@ -19,7 +19,7 @@ SMOOTH = (
     *GLASS, "v_machine_lit_?", "v_vend_?", "tea_bay_?", "mirror", "rail", "steel", "chain", "orange", "cone_red", "paint_?", "drum_?", "diamond_?", "round_?", "sign_?", "plate_?",
     "v_tin_?", "v_shutter?", "v_sheet", "v_panels", "v_buspanel", "v_phone", "tea_sheet", "tea_shutter", "redroof", "lamp_glow", "lamp_warm",
 )
-ROUGH = (*GRASS, *LOOSE, "far", "leaf", "leaf_dark", "cedar_leaf", "fern", "weed", "tuft", "cedar_full", "leaf_full", "cedar_bark", "oak_bark", "bark", "rope", "logwood", "tea_log")
+ROUGH = (*GRASS, *LOOSE, "far", "leaf", "leaf_dark", "cedar_leaf", "fern", "weed", "tuft", "cedar_full", "leaf_full", "cedar_bark", "cedar_trunk", "cedar_foot", "oak_bark", "bark", "rope", "logwood", "tea_log")
 COVERED = (*ROADS, *LINES, *LOOSE, *STONE, *WATER)
 USED = {
     "PUDDLES_MATERIALS": ROADS, "SOAKING_MATERIALS": SOAKED, "SMOOTH_MATERIALS": SMOOTH, "ROUGH_MATERIALS": ROUGH, "LINES_MATERIALS": LINES,

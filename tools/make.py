@@ -19,6 +19,7 @@ from wadatouge import (
     build,
     cladding,
     facades,
+    foliage,
     hardware,
     ironwork,
     junction,
@@ -50,6 +51,7 @@ from wadatouge import (
     townwalls,
     track,
     trailside,
+    trunks,
     verge,
     village,
     walls,
@@ -62,8 +64,7 @@ SIDES = ROOT / "data" / "sideroads.csv"
 LINE_FROM = 18.0
 PICTURED = (
     walls, ironwork, facades, trailside, signs, pass_signs, lettering, shopfronts, roadworks, passart, towndetail, townwalls, slopes,
-    bridges, lights, props, metalpaint, hardware, markings, junction, stonework, cladding, texture,
-)
+    bridges, lights, props, metalpaint, hardware, markings, junction, stonework, cladding, texture, trunks, foliage)
 
 
 def saved(name):
